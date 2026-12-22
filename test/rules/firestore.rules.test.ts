@@ -192,6 +192,40 @@ describe('Managing members', () => {
   });
 });
 
+describe('Deleting an account', () => {
+  it('the only member deletes the household with its content', async () => {
+    const db = as('garrit');
+    await assertSucceeds(deleteDoc(doc(db, 'households/h1/shoppingItems/i1')));
+    await setDoc(doc(db, 'households/h1/people/p1'), { displayName: 'Garrit', uid: 'garrit' });
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'households/h1/people/p1'));
+    batch.delete(doc(db, 'households/h1'));
+    await assertSucceeds(batch.commit());
+  });
+
+  it('a shared household cannot be deleted, only left together with the own person', async () => {
+    await join('lia', 'VALID1');
+    const db = as('lia');
+    await setDoc(doc(db, 'households/h1/people/p2'), { displayName: 'Lia', uid: 'lia' });
+    await assertFails(deleteDoc(doc(db, 'households/h1')));
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'households/h1/people/p2'));
+    batch.update(doc(db, 'households/h1'), { memberUids: arrayRemove('lia'), adminUids: arrayRemove('lia') });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('strangers cannot delete a household', async () => {
+    await assertFails(deleteDoc(doc(as('mallory'), 'households/h1')));
+  });
+
+  it('only the own invitations can be found and deleted', async () => {
+    const own = (uid: string, createdBy: string) => query(collection(as(uid), 'invites'), where('createdBy', '==', createdBy));
+    await assertSucceeds(getDocs(own('garrit', 'garrit')));
+    await assertFails(getDocs(own('mallory', 'garrit')));
+    await assertSucceeds(deleteDoc(doc(as('garrit'), 'invites/VALID1')));
+  });
+});
+
 describe('Invitation', () => {
   it('joining with a valid code', async () => {
     await assertSucceeds(join('lia', 'VALID1'));
@@ -283,6 +317,17 @@ describe('Legacy: data of the previous Flutter app', () => {
     await assertSucceeds(setDoc(doc(db, 'households/old2'), { name: 'New in the old app' }));
     await assertSucceeds(setDoc(doc(db, 'households/old2/members/carl'), {}));
     await assertSucceeds(setDoc(doc(db, 'households/old2/lists/l1'), { name: 'Groceries' }));
+  });
+
+  it('the last member deletes an old household together with their membership', async () => {
+    const db = as('anna');
+    await assertSucceeds(getDocs(collection(db, 'households/old1/members')));
+    await assertSucceeds(deleteDoc(doc(db, 'households/old1/lists/l1/items/i1')));
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'households/old1/members/anna'));
+    batch.delete(doc(db, 'households/old1'));
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(deleteDoc(doc(db, 'users/anna')));
   });
 
   it('strangers cannot access old households', async () => {

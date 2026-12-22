@@ -3,6 +3,7 @@ import { collection, query, where } from '@react-native-firebase/firestore';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { Household, Person, type WithId } from '../../schema';
+import { isDeletingAccount } from './account';
 import { auth, db } from './firebase';
 import { migrateHouseholdToLabels } from '../catalog/seed';
 import { openHouseholds, pickHousehold } from '../lib/households';
@@ -61,14 +62,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // confirms that there is none. (An empty cache snapshot only means "nothing loaded yet".)
   const known = useRef<{ uid: string; ids: Set<string>; createdId?: string } | null>(null);
   useEffect(() => {
-    if (!user || storedId === undefined) return;
+    if (!user) {
+      known.current = null;
+      return;
+    }
+    if (storedId === undefined || isDeletingAccount(user.uid)) return;
     if (known.current?.uid !== user.uid) known.current = { uid: user.uid, ids: new Set() };
-    const { ids, createdId } = known.current;
-    households.forEach((h) => ids.add(h.id));
+    const { ids } = known.current;
+    households.forEach((h) => {
+      ids.add(h.id);
+      // With other members it has reached the server, so if it disappears now, the user was removed.
+      if (h.id === known.current?.createdId && h.memberUids.length > 1) known.current.createdId = undefined;
+    });
     if (households.length > 0 || !memberships.loaded || memberships.fromCache) return;
     // The query can be empty briefly while joining: the joined household is selected but not here yet.
     if (ids.size > 0 && storedId && !ids.has(storedId)) return;
-    if (createdId && storedId === createdId) return;
+    // Do not create another one if the server rejects the household just created.
+    if (known.current.createdId && storedId === known.current.createdId) return;
     known.current.createdId = createHousehold(user.uid, user.displayName?.split(' ')[0] || t('whoAmI.me'));
     setActiveHousehold(known.current.createdId);
   }, [user, memberships.loaded, memberships.fromCache, households, storedId, setActiveHousehold]);
@@ -77,7 +87,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Users who leave on their own have selected another household before.
   const lastActive = useRef<{ uid: string; household: WithId<Household> } | null>(null);
   useEffect(() => {
-    if (!uid || storedId === undefined || !memberships.loaded || memberships.fromCache) return;
+    if (!uid || isDeletingAccount(uid)) {
+      lastActive.current = null;
+      return;
+    }
+    if (storedId === undefined || !memberships.loaded || memberships.fromCache) return;
     const last = lastActive.current;
     if (
       last?.uid === uid &&

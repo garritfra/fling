@@ -50,6 +50,7 @@ function RootNavigator() {
           <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
           {/* In cook mode, swiping moves between steps instead of going back. */}
           <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false }} />
+          <Stack.Screen name="delete-account" options={{ title: t('account.delete') }} />
           <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>

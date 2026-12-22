@@ -116,7 +116,8 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.activeModules is list;
       allow update: if isMemberUpdate() || isJoining(hid);
-      allow delete: if false;
+      // Only the last member, when deleting their account. Leaving is a soft delete (`deletedAt`).
+      allow delete: if signedIn() && resource.data.memberUids == [request.auth.uid];
 
       // Legacy: memberUids must not be added here, otherwise the household would become a new one.
       allow get, delete: if isLegacyMember(hid);
@@ -143,9 +144,9 @@ service cloud.firestore {
     }
 
     match /invites/{code} {
-      // Fetching a single invite by code is allowed (for joining), listing is not.
+      // Fetching a single invite by code is allowed (for joining). Only one's own can be listed.
       allow get: if signedIn();
-      allow list: if false;
+      allow list: if signedIn() && resource.data.createdBy == request.auth.uid;
       allow create: if signedIn()
         && request.resource.data.createdBy == request.auth.uid
         && isMember(request.resource.data.householdId)
