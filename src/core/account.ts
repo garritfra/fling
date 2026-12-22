@@ -1,0 +1,66 @@
+import { deleteUser, type User } from '@react-native-firebase/auth';
+import { arrayRemove, collection, getDocsFromServer, query, where } from '@react-native-firebase/firestore';
+import { deleteLegacyData } from '../legacy/api';
+import { forgetGoogleAccount, reauthenticate, signOut } from './auth';
+import { commitInBatches, db, type Batch } from './firebase';
+import { contentCollections, householdCollection, householdRef } from './paths';
+
+/** Deletes a household the user is the only member of, with everything in it. */
+async function deleteHousehold(householdId: string): Promise<void> {
+  const contents = await Promise.all(
+    contentCollections.map((name) => getDocsFromServer(householdCollection(householdId, name))),
+  );
+  await commitInBatches(contents.flatMap(({ docs }) => docs.map((d) => (batch) => void batch.delete(d.ref))));
+  // Access depends on the household document, so it goes last. The people go along with it: without
+  // their person, the session would ask who the user is.
+  const people = await getDocsFromServer(householdCollection(householdId, 'people'));
+  await commitInBatches(
+    [...people.docs.map((d) => d.ref), householdRef(householdId)].map((ref) => (batch) => void batch.delete(ref)),
+  );
+}
+
+/** Leaves a shared household and removes the user's person. Their entries stay for the others. */
+async function leaveSharedHousehold(householdId: string, uid: string): Promise<void> {
+  const people = await getDocsFromServer(query(householdCollection(householdId, 'people'), where('uid', '==', uid)));
+  await commitInBatches([
+    ...people.docs.map((d) => (batch: Batch) => void batch.delete(d.ref)),
+    (batch) => void batch.update(householdRef(householdId), { memberUids: arrayRemove(uid) }),
+  ]);
+}
+
+async function deleteUserData(uid: string): Promise<void> {
+  const invites = await getDocsFromServer(query(collection(db, 'invites'), where('createdBy', '==', uid)));
+  await commitInBatches(invites.docs.map((d) => (batch) => void batch.delete(d.ref)));
+  await deleteLegacyData(uid);
+  // Last, because the app has nothing to show without a household.
+  const households = await getDocsFromServer(
+    query(collection(db, 'households'), where('memberUids', 'array-contains', uid)),
+  );
+  for (const household of households.docs) {
+    const isOnlyMember = household.data().memberUids.length === 1;
+    await (isOnlyMember ? deleteHousehold(household.id) : leaveSharedHousehold(household.id, uid));
+  }
+}
+
+/** Some data may already be gone. The user is signed out and can sign in again to repeat the deletion. */
+export class IncompleteDeletionError extends Error {}
+
+/**
+ * Deletes the account and its data. Returns false if the user cancels the Google dialog.
+ *
+ * The user confirms who they are first: Firebase only deletes accounts with a recent sign-in, and
+ * that must not fail after the data is gone.
+ */
+export async function deleteAccount(user: User, password: string): Promise<boolean> {
+  if (!(await reauthenticate(user, password))) return false;
+  try {
+    await deleteUserData(user.uid);
+    await deleteUser(user);
+  } catch (error) {
+    console.warn('Account deletion failed', error);
+    await signOut();
+    throw new IncompleteDeletionError();
+  }
+  await forgetGoogleAccount();
+  return true;
+}

@@ -1,0 +1,16 @@
+import { describe, expect, it } from 'vitest';
+import { authErrorKey } from '../../src/lib/authErrors';
+
+describe('authErrorKey', () => {
+  it('does not reveal whether the account exists', () => {
+    const keys = ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found'].map((code) => authErrorKey({ code }));
+    expect(new Set(keys)).toEqual(new Set(['signIn.wrongCredentials']));
+  });
+
+  it('has no text for unknown errors', () => {
+    expect(authErrorKey({ code: 'auth/something-else' })).toBeUndefined();
+    expect(authErrorKey({ code: 'toString' })).toBeUndefined();
+    expect(authErrorKey(new Error('failed'))).toBeUndefined();
+    expect(authErrorKey(null)).toBeUndefined();
+  });
+});

@@ -5,12 +5,11 @@ import {
   doc,
   getDocFromServer,
   getDocsFromServer,
-  writeBatch,
 } from '@react-native-firebase/firestore';
 import type { z } from 'zod';
 import { Ingredient, Label, List, type WithId } from '../../schema';
 import { currentLanguage, t } from '../i18n/core';
-import { db } from '../core/firebase';
+import { commitInBatches, db, type Batch } from '../core/firebase';
 import { householdCollection, householdRef } from '../core/paths';
 import {
   LegacyHouseholdDoc,
@@ -28,11 +27,6 @@ import { planImport } from './plan';
  * As a one-time migration, this writes directly to the catalog, shopping list and recipes so that
  * everything arrives together. Reading and writing require a connection.
  */
-
-const BATCH_SIZE = 400;
-const COMMIT_TIMEOUT_MS = 20_000;
-
-type Batch = ReturnType<typeof writeBatch>;
 
 /** `undefined` if the rules deny access, e.g. to a household the user has left since. */
 async function ifAllowed<T>(read: Promise<T>): Promise<T | undefined> {
@@ -90,14 +84,6 @@ export async function loadLegacyHouseholds(uid: string, householdId: string): Pr
   return loaded.filter((household) => household !== undefined);
 }
 
-/** Offline, a commit never resolves. Give up after a while, the next attempt writes the same again. */
-function commit(batch: Batch): Promise<void> {
-  return Promise.race([
-    batch.commit(),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out')), COMMIT_TIMEOUT_MS)),
-  ]);
-}
-
 /** Imports the old households into the new one. Can be repeated, see `planImport`. */
 export async function importLegacyHouseholds(
   householdId: string,
@@ -141,9 +127,33 @@ export async function importLegacyHouseholds(
     }),
   ];
 
-  for (let i = 0; i < writes.length; i += BATCH_SIZE) {
-    const batch = writeBatch(db);
-    writes.slice(i, i + BATCH_SIZE).forEach((write) => write(batch));
-    await commit(batch);
+  await commitInBatches(writes);
+}
+
+/**
+ * Deletes what the old app stored about a user, when they delete their account: their profile, their
+ * membership in old households, and the households nobody else is in.
+ */
+export async function deleteLegacyData(uid: string): Promise<void> {
+  const userRef = doc(db, 'users', uid);
+  const user = await getDocFromServer(userRef);
+  for (const id of legacyHouseholdIds(user.data())) {
+    const household = await ifAllowed(getDocFromServer(householdRef(id)));
+    if (!household?.exists() || household.data()?.memberUids) continue;
+    const members = await getDocsFromServer(householdCollection(id, 'members'));
+    const last: (typeof userRef)[] = [doc(householdCollection(id, 'members'), uid)];
+    if (members.docs.every((member) => member.id === uid)) {
+      const collections = await Promise.all(
+        ['lists', 'templates'].map((name) => getDocsFromServer(householdCollection(id, name))),
+      );
+      const parents = collections.flatMap((snapshot) => snapshot.docs.map((d) => d.ref));
+      const items = await Promise.all(parents.map((parent) => getDocsFromServer(collection(parent, 'items'))));
+      const refs = [...items.flatMap((snapshot) => snapshot.docs.map((d) => d.ref)), ...parents];
+      await commitInBatches(refs.map((ref) => (batch) => void batch.delete(ref)));
+      last.push(householdRef(id));
+    }
+    // The membership grants access to everything else, so it goes last.
+    await commitInBatches(last.map((ref) => (batch) => void batch.delete(ref)));
   }
+  await commitInBatches([(batch) => void batch.delete(userRef)]);
 }

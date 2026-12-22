@@ -1,0 +1,22 @@
+import type { TranslationKey } from '../i18n/core';
+
+const messages: Record<string, TranslationKey> = {
+  // Which of the two is wrong is not told apart, so that nobody can find out who has an account.
+  'auth/invalid-credential': 'signIn.wrongCredentials',
+  'auth/wrong-password': 'signIn.wrongCredentials',
+  'auth/user-not-found': 'signIn.wrongCredentials',
+  'auth/invalid-email': 'signIn.invalidEmail',
+  'auth/user-disabled': 'signIn.disabled',
+  'auth/too-many-requests': 'signIn.tooManyRequests',
+  'auth/network-request-failed': 'signIn.offline',
+  // Google sign-in with an address that belongs to an email account and that Firebase does not link on its own.
+  'auth/account-exists-with-different-credential': 'signIn.useEmail',
+  // Confirming with a different Google account than the one that is signed in.
+  'auth/user-mismatch': 'signIn.otherAccount',
+};
+
+/** The text for an error of Firebase Auth, or `undefined` if there is none for it. */
+export function authErrorKey(error: unknown): TranslationKey | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && Object.hasOwn(messages, code) ? messages[code] : undefined;
+}
