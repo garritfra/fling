@@ -120,6 +120,7 @@ export const de: Translations = {
   'signIn.wrongCredentials': 'E-Mail oder Passwort ist falsch. Wenn du dich sonst mit Google anmeldest, wähle „Mit Google anmelden“.',
   'signIn.invalidEmail': 'Das ist keine gültige E-Mail-Adresse.',
   'signIn.disabled': 'Dieses Konto wurde gesperrt.',
+  'signIn.unavailable': 'Diese Anmeldemethode ist derzeit nicht verfügbar.',
   'signIn.tooManyRequests': 'Zu viele Versuche. Warte einen Moment oder setze dein Passwort zurück.',
   'signIn.offline': 'Keine Verbindung. Zum Anmelden brauchst du Internet.',
   'signIn.useEmail': 'Mit dieser E-Mail-Adresse gibt es schon ein Konto. Melde dich mit E-Mail und Passwort an.',

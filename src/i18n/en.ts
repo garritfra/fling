@@ -119,6 +119,7 @@ export const en = {
   'signIn.wrongCredentials': 'The email or password is wrong. If you use Google to sign in, choose “Sign in with Google”.',
   'signIn.invalidEmail': 'This is not a valid email address.',
   'signIn.disabled': 'This account has been disabled.',
+  'signIn.unavailable': 'This sign-in method is not available at the moment.',
   'signIn.tooManyRequests': 'Too many attempts. Wait a moment or reset your password.',
   'signIn.offline': 'No connection. Signing in requires the internet.',
   'signIn.useEmail': 'There is already an account with this email address. Sign in with email and password.',

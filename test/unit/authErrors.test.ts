@@ -7,6 +7,10 @@ describe('authErrorKey', () => {
     expect(new Set(keys)).toEqual(new Set(['signIn.wrongCredentials']));
   });
 
+  it('has a text for a sign-in method that is turned off', () => {
+    expect(authErrorKey({ code: 'auth/operation-not-allowed' })).toBe('signIn.unavailable');
+  });
+
   it('has no text for unknown errors', () => {
     expect(authErrorKey({ code: 'auth/something-else' })).toBeUndefined();
     expect(authErrorKey({ code: 'toString' })).toBeUndefined();
