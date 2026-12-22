@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
+import { useLegacyImport } from '../../legacy/LegacyImport';
 import { modules } from '../../modules';
 import { Button, Chip, CommitInput, Input, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
@@ -24,6 +25,7 @@ import { useReadySession } from '../session';
 
 export function HouseholdScreen() {
   const { user, households, household, setActiveHousehold, me, people } = useReadySession();
+  const legacy = useLegacyImport();
   const [guestName, setGuestName] = useState('');
   const [invite, setInvite] = useState<WithId<Invite> | null>(null);
   const [inviting, setInviting] = useState(false);
@@ -228,6 +230,13 @@ export function HouseholdScreen() {
             </Text>
           )}
         </Section>
+
+        {legacy.available.length > 0 && (
+          <Section title="Alte App">
+            <Button title="Alte Listen übernehmen" variant="secondary" onPress={legacy.openImport} />
+            <Text style={styles.muted}>Holt Listen und Vorlagen aus der bisherigen Fling-App in diesen Haushalt.</Text>
+          </Section>
+        )}
 
         <Section title="Konto">
           <Text style={styles.muted}>{user.email}</Text>

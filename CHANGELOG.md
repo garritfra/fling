@@ -16,6 +16,17 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Joining a household with a code no longer makes you leave your current one
 
+## v1.1.0 (2026-12-22)
+
+### Added
+
+- Import from v0.11.x: lists become labels and lists, open items go on the shopping list, templates become recipes. The old data stays untouched
+- One-time welcome that introduces the new app and offers the import. It is also available in the household tab
+
+### Fixed
+
+- After the first sign-in, changes to people, labels and lists only showed up after restarting the app
+
 ## v1.0.0 (2026-12-22)
 
 Fling is a new app: rewritten from Flutter to Expo (React Native) for a shared household.
