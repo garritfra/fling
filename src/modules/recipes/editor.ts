@@ -1,20 +1,17 @@
 import type { Ingredient, Recipe, RecipeDraft, Unit, WithId } from '../../../schema';
 import { findIngredient, normalizeName } from '../../lib/catalog';
-import { guessCategory, isLikelyPantryStaple } from '../../lib/ingredientDefaults';
 import { parseRecipeLine } from './ingredientLine';
 
 /**
  * Zustand des Rezept-Formulars. Dasselbe Formular prüft importierte Entwürfe, legt Rezepte von
  * Hand an und bearbeitet gespeicherte.
  *
- * Eine Zutatenzeile ist Freitext wie auf der Einkaufsliste ("200 g Mehl"). Menge und Katalog-Zutat
- * werden daraus abgeleitet; nichts muss von Hand zugeordnet werden. Neue Zutaten bekommen eine
- * geratene Kategorie und entstehen erst beim Speichern im Katalog.
+ * Eine Zutatenzeile ist Freitext wie auf der Einkaufsliste ("200 g Mehl"). Menge und Artikel
+ * werden daraus abgeleitet; nichts muss von Hand zugeordnet werden. Neue Artikel entstehen erst
+ * beim Speichern im Katalog – ohne Label und ohne Vorrat, die App rät nichts.
  */
 
-export type EditorTarget =
-  | { type: 'existing'; ingredientId: string }
-  | { type: 'new'; name: string; category: string; pantryStaple: boolean };
+export type EditorTarget = { type: 'existing'; ingredientId: string } | { type: 'new'; name: string };
 
 export interface EditorLine {
   raw: string;
@@ -41,30 +38,14 @@ function cleanName(name: string): string {
   return name.trim().replace(/\s+/g, ' ');
 }
 
-/**
- * Ziel für einen Zutatennamen: Ein Katalog-Treffer gewinnt, sonst wird es eine neue Zutat.
- * Bleibt der Name einer neuen Zutat gleich, bleiben auch ihre Kategorie und ihr Vorrat-Status.
- */
-export function targetForName(
-  name: string,
-  catalog: WithId<Ingredient>[],
-  previous?: EditorTarget,
-  category?: string,
-): EditorTarget {
+/** Ziel für einen Artikelnamen: Ein Katalog-Treffer gewinnt, sonst wird es ein neuer Artikel. */
+export function targetForName(name: string, catalog: WithId<Ingredient>[]): EditorTarget {
   const cleaned = cleanName(name);
   const match = findIngredient(cleaned, catalog);
-  if (match) return { type: 'existing', ingredientId: match.id };
-  const kept =
-    previous?.type === 'new' && normalizeName(previous.name) === normalizeName(cleaned) ? previous : undefined;
-  return {
-    type: 'new',
-    name: cleaned,
-    category: category ?? kept?.category ?? guessCategory(cleaned),
-    pantryStaple: kept?.pantryStaple ?? isLikelyPantryStaple(cleaned),
-  };
+  return match ? { type: 'existing', ingredientId: match.id } : { type: 'new', name: cleaned };
 }
 
-/** Eine getippte Zeile: Menge und Zutat werden aus dem Text abgeleitet. */
+/** Eine getippte Zeile: Menge und Artikel werden aus dem Text abgeleitet. */
 export function lineFromText(text: string, catalog: WithId<Ingredient>[]): EditorLine {
   const raw = cleanName(text);
   const parsed = parseRecipeLine(raw);
@@ -79,7 +60,7 @@ export function lineFromText(text: string, catalog: WithId<Ingredient>[]): Edito
 export function initialLines(base: EditorBase, catalog: WithId<Ingredient>[]): EditorLine[] {
   return base.ext.ingredients.map((entry) => {
     const name = entry.suggestedName?.trim() || parseRecipeLine(entry.raw).ingredientName;
-    // Der Katalog kann sich seit dem Import geändert haben (Zutat angelegt oder zusammengeführt).
+    // Der Katalog kann sich seit dem Import geändert haben (Artikel angelegt oder zusammengeführt).
     const match = catalog.find((i) => i.id === entry.ingredientId);
     return {
       raw: entry.raw,
@@ -90,36 +71,43 @@ export function initialLines(base: EditorBase, catalog: WithId<Ingredient>[]): E
   });
 }
 
-function sameNewIngredient(a: EditorTarget, b: EditorTarget): boolean {
-  return a.type === 'new' && b.type === 'new' && normalizeName(a.name) === normalizeName(b.name);
-}
-
-/**
- * Ersetzt eine Zeile. Kategorie und Vorrat einer neuen Zutat gelten für alle Zeilen mit
- * demselben Namen ("300 g Mehl" für den Teig, "275 g Mehl" für die Streusel).
- */
-export function updateLine(lines: EditorLine[], index: number, line: EditorLine): EditorLine[] {
-  return lines.map((other, i) => {
-    if (i === index) return line;
-    return sameNewIngredient(other.target, line.target) ? { ...other, target: line.target } : other;
-  });
-}
-
-/** Hängt eine Zeile an. Gibt es dieselbe neue Zutat schon, übernimmt die Zeile deren Einstellungen. */
-export function addLine(lines: EditorLine[], line: EditorLine): EditorLine[] {
-  const twin = lines.find((other) => sameNewIngredient(other.target, line.target));
-  return [...lines, twin ? { ...line, target: twin.target } : line];
-}
-
-/** Neue Katalog-Zutaten, je Name einmal. */
-export function newIngredients(lines: EditorLine[]): { name: string; category: string; pantryStaple: boolean }[] {
-  const byName = new Map<string, { name: string; category: string; pantryStaple: boolean }>();
+/** Namen der Artikel, die beim Speichern neu angelegt werden, je Name einmal. */
+export function newIngredients(lines: EditorLine[]): string[] {
+  const byName = new Map<string, string>();
   for (const { target } of lines) {
     if (target.type !== 'new') continue;
     const key = normalizeName(target.name);
-    if (!byName.has(key)) byName.set(key, { name: target.name, category: target.category, pantryStaple: target.pantryStaple });
+    if (!byName.has(key)) byName.set(key, target.name);
   }
   return [...byName.values()];
+}
+
+/**
+ * Zuordnungen merken: Steht eine Zeile bei einem vorhandenen Artikel, obwohl ihr Text von sich
+ * aus zu keinem Artikel führt ("2 Knoblauchzehen" bei "Knoblauch"), wird der Name aus der Zeile
+ * ein Alias dieses Artikels – das nächste Rezept trifft dann automatisch.
+ *
+ * Nichts gelernt wird, wenn der Text schon zu einem Artikel führt (dem zugeordneten oder einem
+ * anderen) oder wenn derselbe Name auf mehrere Artikel zeigen würde.
+ */
+export function aliasesToLearn(
+  lines: EditorLine[],
+  catalog: WithId<Ingredient>[],
+): { ingredientId: string; alias: string }[] {
+  // Namen, die beim selben Speichern eigene Artikel werden, sind als Alias vergeben.
+  const taken = new Set(newIngredients(lines).map(normalizeName));
+  const byAlias = new Map<string, Set<string>>();
+  for (const { raw, target } of lines) {
+    if (target.type !== 'existing' || !catalog.some((i) => i.id === target.ingredientId)) continue;
+    const parsed = parseRecipeLine(raw);
+    if (findIngredient(parsed.name, catalog) ?? findIngredient(parsed.ingredientName, catalog)) continue;
+    const alias = normalizeName(parsed.ingredientName);
+    if (!alias || taken.has(alias)) continue;
+    byAlias.set(alias, (byAlias.get(alias) ?? new Set()).add(target.ingredientId));
+  }
+  return [...byAlias.entries()].flatMap(([alias, ingredientIds]) =>
+    ingredientIds.size === 1 ? [{ ingredientId: [...ingredientIds][0], alias }] : [],
+  );
 }
 
 /** Ein Schritt pro Absatz. */
@@ -135,7 +123,7 @@ export function stepsToText(steps: { text: string }[]): string {
 }
 
 /**
- * Baut aus dem Formular das Rezept. `createdIds` enthält die IDs der neu angelegten Zutaten,
+ * Baut aus dem Formular das Rezept. `createdIds` enthält die IDs der neu angelegten Artikel,
  * Schlüssel ist der normalisierte Name.
  */
 export function buildRecipe(

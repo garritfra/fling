@@ -18,7 +18,7 @@ const page = (...jsonLd: unknown[]) =>
 
 const ing = (id: string, name: string, aliases: string[] = []): WithId<Ingredient> => ({
   id,
-  ...newIngredient(name, 'Sonstiges'),
+  ...newIngredient(name),
   aliases,
 });
 

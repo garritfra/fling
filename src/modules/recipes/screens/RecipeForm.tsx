@@ -1,16 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useMemo, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
-import { createIngredient, updateIngredient } from '../../../catalog/api';
+import { ArticleSheet } from '../../../catalog/ArticleSheet';
+import { addAlias, createIngredient } from '../../../catalog/api';
 import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
-import { CategoryPicker } from '../../../ui/CategoryPicker';
-import { Button, Input, Section, Stepper } from '../../../ui/components';
+import { Button, Input, KeyboardAvoid, Section, Stepper } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
 import {
-  addLine,
+  aliasesToLearn,
   buildRecipe,
   initialLines,
   lineFromText,
@@ -18,7 +19,6 @@ import {
   stepsFromText,
   stepsToText,
   targetForName,
-  updateLine,
   type EditorBase,
   type EditorLine,
 } from '../editor';
@@ -48,106 +48,99 @@ export function RecipeForm({
   const [stepsText, setStepsText] = useState(() => stepsToText(base.recipeInstructions));
   const [newLine, setNewLine] = useState('');
   const [editing, setEditing] = useState<number | null>(null);
+  /** Artikel, dessen Blatt offen ist. Nie gleichzeitig mit dem Zeilen-Editor. */
+  const [openedArticle, setOpenedArticle] = useState<string | null>(null);
 
+  const headerHeight = useHeaderHeight();
   const catalogById = useMemo(() => new Map(catalog.map((i) => [i.id, i])), [catalog]);
 
   function addIngredient() {
     if (!newLine.trim()) return;
-    setLines(addLine(lines, lineFromText(newLine, catalog)));
+    setLines([...lines, lineFromText(newLine, catalog)]);
     setNewLine('');
   }
 
-  function isPantryStaple(line: EditorLine): boolean {
-    return line.target.type === 'new'
-      ? line.target.pantryStaple
-      : (catalogById.get(line.target.ingredientId)?.pantryStaple ?? false);
-  }
-
-  function togglePantryStaple(index: number) {
-    const line = lines[index];
-    const next = !isPantryStaple(line);
-    // Vorrat ist eine Eigenschaft der Zutat, nicht des Rezepts – bei vorhandenen Zutaten gilt es sofort überall.
-    if (line.target.type === 'existing') updateIngredient(householdId, line.target.ingredientId, { pantryStaple: next });
-    else setLines(updateLine(lines, index, { ...line, target: { ...line.target, pantryStaple: next } }));
+  function replaceLine(index: number, line: EditorLine) {
+    setLines(lines.map((other, i) => (i === index ? line : other)));
+    setEditing(null);
   }
 
   function save() {
     // Eine noch nicht bestätigte Eingabe im Zutatenfeld gehört dazu.
-    const allLines = newLine.trim() ? addLine(lines, lineFromText(newLine, catalog)) : lines;
+    const allLines = newLine.trim() ? [...lines, lineFromText(newLine, catalog)] : lines;
     const createdIds = new Map<string, string>();
-    for (const ingredient of newIngredients(allLines)) {
-      createdIds.set(
-        normalizeName(ingredient.name),
-        createIngredient(householdId, ingredient.name, ingredient.category, ingredient.pantryStaple),
-      );
+    for (const ingredientName of newIngredients(allLines)) {
+      createdIds.set(normalizeName(ingredientName), createIngredient(householdId, ingredientName));
     }
+    // Von Hand getroffene Zuordnungen merken, damit das nächste Rezept von selbst trifft.
+    for (const { ingredientId, alias } of aliasesToLearn(allLines, catalog)) addAlias(householdId, ingredientId, alias);
     onSave(buildRecipe(base, { name, servings, lines: allLines, steps: stepsFromText(stepsText) }, createdIds));
   }
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {base.image && <Image source={{ uri: base.image }} style={styles.image} />}
-        <View style={styles.body}>
-          <Section title="Name">
-            <Input value={name} onChangeText={setName} placeholder="z. B. Linsensuppe" multiline />
-          </Section>
+      <KeyboardAvoid offset={headerHeight}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {base.image && <Image source={{ uri: base.image }} style={styles.image} />}
+          <View style={styles.body}>
+            <Section title="Name">
+              <Input value={name} onChangeText={setName} placeholder="z. B. Linsensuppe" multiline />
+            </Section>
 
-          <View style={styles.servings}>
-            <View style={styles.servingsText}>
-              <Text style={styles.servingsLabel}>Portionen</Text>
-              {base.recipeYield && <Text style={styles.muted}>Angabe im Rezept: {base.recipeYield}</Text>}
+            <View style={styles.servings}>
+              <View style={styles.servingsText}>
+                <Text style={styles.servingsLabel}>Portionen</Text>
+                {base.recipeYield && <Text style={styles.muted}>Angabe im Rezept: {base.recipeYield}</Text>}
+              </View>
+              <Stepper value={servings} onChange={setServings} />
             </View>
-            <Stepper value={servings} onChange={setServings} />
-          </View>
 
-          <Section title="Zutaten">
-            {lines.length > 0 && (
-              <Text style={styles.muted}>
-                „Vorrat“ ist, was ihr immer da habt. Das kommt nicht automatisch auf die Einkaufsliste.
-              </Text>
-            )}
-            {lines.map((line, index) => (
-              <LineRow
-                key={index}
-                line={line}
-                ingredient={line.target.type === 'existing' ? catalogById.get(line.target.ingredientId) : undefined}
-                pantryStaple={isPantryStaple(line)}
-                onPress={() => setEditing(index)}
-                onTogglePantryStaple={() => togglePantryStaple(index)}
+            <Section title="Zutaten">
+              {lines.some((line) => line.target.type === 'new') && (
+                <Text style={styles.muted}>
+                  „neu“: Diesen Artikel gibt es noch nicht. Er wird beim Speichern angelegt.
+                </Text>
+              )}
+              {lines.map((line, index) => (
+                <LineRow
+                  key={index}
+                  line={line}
+                  ingredient={line.target.type === 'existing' ? catalogById.get(line.target.ingredientId) : undefined}
+                  onPress={() => setEditing(index)}
+                />
+              ))}
+              <Input
+                value={newLine}
+                onChangeText={setNewLine}
+                placeholder="Zutat hinzufügen, z. B. 200 g Mehl"
+                returnKeyType="done"
+                submitBehavior="submit"
+                onSubmitEditing={addIngredient}
               />
-            ))}
-            <Input
-              value={newLine}
-              onChangeText={setNewLine}
-              placeholder="Zutat hinzufügen, z. B. 200 g Mehl"
-              returnKeyType="done"
-              submitBehavior="submit"
-              onSubmitEditing={addIngredient}
-            />
-          </Section>
+            </Section>
 
-          <Section title="Zubereitung">
-            <Input
-              style={styles.steps}
-              value={stepsText}
-              onChangeText={setStepsText}
-              placeholder="Ein Schritt pro Absatz"
-              multiline
-              textAlignVertical="top"
-            />
-            <Text style={styles.muted}>Jeder Absatz wird im Kochmodus ein eigener Schritt.</Text>
-          </Section>
+            <Section title="Zubereitung">
+              <Input
+                style={styles.steps}
+                value={stepsText}
+                onChangeText={setStepsText}
+                placeholder="Ein Schritt pro Absatz"
+                multiline
+                textAlignVertical="top"
+              />
+              <Text style={styles.muted}>Jeder Absatz wird im Kochmodus ein eigener Schritt.</Text>
+            </Section>
 
-          {secondaryAction && (
-            <Button title={secondaryAction.title} variant="danger" onPress={secondaryAction.onPress} />
-          )}
+            {secondaryAction && (
+              <Button title={secondaryAction.title} variant="danger" onPress={secondaryAction.onPress} />
+            )}
+          </View>
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <Button title={saveTitle} disabled={!name.trim()} onPress={save} />
         </View>
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <Button title={saveTitle} disabled={!name.trim()} onPress={save} />
-      </View>
+      </KeyboardAvoid>
 
       {editing !== null && lines[editing] && (
         <LineEditor
@@ -155,15 +148,21 @@ export function RecipeForm({
           line={lines[editing]}
           catalog={catalog}
           onClose={() => setEditing(null)}
-          onSave={(line) => {
-            setLines(updateLine(lines, editing, line));
-            setEditing(null);
+          onSave={(line) => replaceLine(editing, line)}
+          onOpenArticle={(line, ingredientId) => {
+            // Der Zeilen-Editor schließt, bevor das Artikel-Blatt aufgeht – nie zwei Modals übereinander.
+            replaceLine(editing, line);
+            setOpenedArticle(ingredientId);
           }}
           onRemove={() => {
             setLines(lines.filter((_, i) => i !== editing));
             setEditing(null);
           }}
         />
+      )}
+
+      {openedArticle && (
+        <ArticleSheet householdId={householdId} ingredientId={openedArticle} onClose={() => setOpenedArticle(null)} />
       )}
     </SafeAreaView>
   );
@@ -176,40 +175,30 @@ function targetName(line: EditorLine, ingredient: WithId<Ingredient> | undefined
 function LineRow({
   line,
   ingredient,
-  pantryStaple,
   onPress,
-  onTogglePantryStaple,
 }: {
   line: EditorLine;
   ingredient?: WithId<Ingredient>;
-  pantryStaple: boolean;
   onPress: () => void;
-  onTogglePantryStaple: () => void;
 }) {
   const recognized = [
     line.amount !== undefined ? formatAmount(line.amount, line.unit ?? 'stk') : undefined,
-    targetName(line, ingredient) + (line.target.type === 'new' ? ' (neu)' : ''),
+    targetName(line, ingredient),
   ]
     .filter(Boolean)
     .join(' · ');
   return (
-    <View style={styles.line}>
-      <Pressable style={styles.lineText} onPress={onPress}>
+    <Pressable style={styles.line} onPress={onPress}>
+      <View style={styles.lineText}>
         <Text style={styles.raw}>{line.raw}</Text>
         <Text style={styles.recognized}>{recognized}</Text>
-      </Pressable>
-      <Pressable
-        hitSlop={8}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: pantryStaple }}
-        accessibilityLabel="Vorrat"
-        onPress={onTogglePantryStaple}
-        style={[styles.pantry, pantryStaple && styles.pantryActive]}
-      >
-        <Ionicons name="home-outline" size={14} color={pantryStaple ? colors.primaryText : colors.muted} />
-        <Text style={[styles.pantryText, pantryStaple && styles.pantryTextActive]}>Vorrat</Text>
-      </Pressable>
-    </View>
+      </View>
+      {line.target.type === 'new' && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>neu</Text>
+        </View>
+      )}
+    </Pressable>
   );
 }
 
@@ -218,19 +207,21 @@ function LineEditor({
   catalog,
   onClose,
   onSave,
+  onOpenArticle,
   onRemove,
 }: {
   line: EditorLine;
   catalog: WithId<Ingredient>[];
   onClose: () => void;
   onSave: (line: EditorLine) => void;
+  /** Übernimmt die Zeile wie „Fertig“ und öffnet danach das Artikel-Blatt. */
+  onOpenArticle: (line: EditorLine, ingredientId: string) => void;
   onRemove: () => void;
 }) {
   const [text, setText] = useState(line.raw);
-  /** Vom Nutzer geänderter Zutatenname; `null` heißt: aus dem Text ableiten. */
+  /** Vom Nutzer geänderter Artikelname; `null` heißt: aus dem Text ableiten. */
   const [nameOverride, setNameOverride] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const [category, setCategory] = useState<string | null>(null);
 
   // Solange der Text unverändert ist, gilt die Zeile, wie sie war (z. B. mit Mengen aus dem Import).
   const derived = text.trim() === line.raw ? line : lineFromText(text, catalog);
@@ -242,9 +233,9 @@ function LineEditor({
   const name = nameOverride ?? derivedName;
   const target = pickedId
     ? ({ type: 'existing', ingredientId: pickedId } as const)
-    : nameOverride === null && category === null
+    : nameOverride === null
       ? derivedTarget
-      : targetForName(name, catalog, derivedTarget, category ?? undefined);
+      : targetForName(name, catalog);
 
   const currentId = target.type === 'existing' ? target.ingredientId : undefined;
   const candidates = useMemo(() => {
@@ -261,10 +252,24 @@ function LineEditor({
 
   const valid = text.trim() !== '' && (target.type === 'existing' || target.name !== '');
 
+  function edited(): EditorLine {
+    const { amount, unit } = derived;
+    return {
+      raw: text.trim().replace(/\s+/g, ' '),
+      ...(amount !== undefined ? { amount, unit } : {}),
+      ...(line.stepIndices ? { stepIndices: line.stepIndices } : {}),
+      target,
+    };
+  }
+
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <ScrollView style={styles.sheet} contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoid style={styles.backdrop}>
+        <ScrollView
+          style={styles.sheet}
+          contentContainerStyle={styles.sheetContent}
+          keyboardShouldPersistTaps="handled"
+        >
           <Section title="Zeile im Rezept">
             <Input value={text} onChangeText={setText} placeholder="z. B. 200 g Mehl" />
             <Text style={styles.muted}>
@@ -273,14 +278,14 @@ function LineEditor({
             </Text>
           </Section>
 
-          <Section title="Zutat im Katalog">
+          <Section title="Artikel">
             <Input
               value={name}
               onChangeText={(value) => {
                 setNameOverride(value);
                 setPickedId(null);
               }}
-              placeholder="Name der Zutat"
+              placeholder="Name des Artikels"
             />
             {candidates.map((candidate) => (
               <Pressable
@@ -291,38 +296,30 @@ function LineEditor({
                   setNameOverride(candidate.name);
                 }}
               >
-                <View style={styles.lineText}>
-                  <Text style={styles.candidateName}>{candidate.name}</Text>
-                  <Text style={styles.muted}>{candidate.category}</Text>
-                </View>
+                <Text style={styles.candidateName}>{candidate.name}</Text>
                 {candidate.id === currentId && <Ionicons name="checkmark" size={20} color={colors.primary} />}
               </Pressable>
             ))}
+            {target.type === 'new' && target.name !== '' && (
+              <Text style={styles.muted}>
+                „{target.name}“ gibt es noch nicht. Der Artikel wird beim Speichern angelegt.
+              </Text>
+            )}
+            {target.type === 'existing' && (
+              <Button
+                title="Artikel öffnen"
+                variant="secondary"
+                disabled={!valid}
+                onPress={() => onOpenArticle(edited(), target.ingredientId)}
+              />
+            )}
           </Section>
 
-          {target.type === 'new' && target.name !== '' && (
-            <Section title={`„${target.name}“ wird neu angelegt in`}>
-              <CategoryPicker value={target.category} onChange={setCategory} />
-            </Section>
-          )}
-
-          <Button
-            title="Fertig"
-            disabled={!valid}
-            onPress={() => {
-              const { amount, unit } = derived;
-              onSave({
-                raw: text.trim().replace(/\s+/g, ' '),
-                ...(amount !== undefined ? { amount, unit } : {}),
-                ...(line.stepIndices ? { stepIndices: line.stepIndices } : {}),
-                target,
-              });
-            }}
-          />
+          <Button title="Fertig" disabled={!valid} onPress={() => onSave(edited())} />
           <Button title="Zeile entfernen" variant="danger" onPress={onRemove} />
           <Button title="Abbrechen" variant="secondary" onPress={onClose} />
         </ScrollView>
-      </View>
+      </KeyboardAvoid>
     </Modal>
   );
 }
@@ -352,19 +349,14 @@ const styles = StyleSheet.create({
   lineText: { flex: 1 },
   raw: { fontSize: 16, color: colors.text },
   recognized: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  pantry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.xs + 2,
-    paddingHorizontal: spacing.s + 2,
-    borderRadius: 14,
+  badge: {
+    paddingVertical: 2,
+    paddingHorizontal: spacing.s,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.primary,
   },
-  pantryActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  pantryText: { fontSize: 13, color: colors.muted },
-  pantryTextActive: { color: colors.primaryText, fontWeight: '600' },
+  badgeText: { fontSize: 13, fontWeight: '600', color: colors.primary },
   steps: { minHeight: 180 },
   footer: {
     padding: spacing.l,
@@ -382,5 +374,5 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: spacing.m,
   },
-  candidateName: { fontSize: 16, color: colors.text },
+  candidateName: { flex: 1, fontSize: 16, color: colors.text },
 });

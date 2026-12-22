@@ -3,6 +3,7 @@ import { collection, query, where } from '@react-native-firebase/firestore';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Household, Person, type WithId } from '../../schema';
 import { auth, db } from './firebase';
+import { migrateHouseholdToLabels } from '../catalog/seed';
 import { createHousehold } from './household';
 import { householdCollection } from './paths';
 import { useQuery } from './useQuery';
@@ -57,6 +58,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     creating.current = user.uid;
     createHousehold(user.uid, user.displayName?.split(' ')[0] || 'Ich');
   }, [user, households.loaded, households.fromCache, household]);
+
+  // Haushalte aus der Zeit vor den Labels einmalig umstellen – erst, wenn der Server den Stand bestätigt.
+  const migrating = useRef<string | null>(null);
+  const needsLabels = !!household && !household.labelsSeeded && !households.fromCache;
+  const householdId = household?.id;
+  useEffect(() => {
+    if (!householdId || !needsLabels || migrating.current === householdId) return;
+    migrating.current = householdId;
+    migrateHouseholdToLabels(householdId).catch((error) => {
+      console.warn('Umstellung auf Labels fehlgeschlagen', error);
+      migrating.current = null;
+    });
+  }, [householdId, needsLabels]);
 
   const hid = household?.id;
   const people = useQuery(`people:${hid}`, () => (hid ? householdCollection(hid, 'people') : null), Person);

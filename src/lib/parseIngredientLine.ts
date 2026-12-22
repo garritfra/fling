@@ -146,3 +146,16 @@ export function parseIngredientLine(input: string): ParsedLine {
 
   return splitNote(line);
 }
+
+/**
+ * Nur eine Menge, ohne Name: "2 l", "300 g", "3", "1,5 kg". Für Felder, in denen die Menge eines
+ * vorhandenen Eintrags geändert wird. Leerer Text heißt "ohne Menge"; `undefined` heißt: nicht lesbar.
+ */
+export function parseAmount(text: string): { amount?: number; unit?: Unit } | undefined {
+  if (!text.trim()) return {};
+  // Mit einem Platzhalter als Name durch den gemeinsamen Parser: Bleibt genau der Platzhalter übrig,
+  // war der Rest eine reine Mengenangabe.
+  const parsed = parseIngredientLine(`${text.trim()} artikel`);
+  if (parsed.amount === undefined || parsed.name !== 'artikel' || parsed.note) return undefined;
+  return { amount: parsed.amount, unit: parsed.unit };
+}

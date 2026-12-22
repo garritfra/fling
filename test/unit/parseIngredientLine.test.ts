@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseIngredientLine } from '../../src/lib/parseIngredientLine';
+import { parseAmount, parseIngredientLine } from '../../src/lib/parseIngredientLine';
 
 describe('parseIngredientLine', () => {
   it.each([
@@ -40,5 +40,22 @@ describe('parseIngredientLine', () => {
 
   it('liefert einen leeren Namen, wenn nur eine Menge angegeben ist', () => {
     expect(parseIngredientLine('2 l')).toEqual({ amount: 2000, unit: 'ml', name: '' });
+  });
+});
+
+describe('parseAmount', () => {
+  it('liest eine Menge ohne Namen, auch so, wie die App sie anzeigt', () => {
+    expect(parseAmount('2 l')).toEqual({ amount: 2000, unit: 'ml' });
+    expect(parseAmount('1,5 kg')).toEqual({ amount: 1500, unit: 'g' });
+    expect(parseAmount('3')).toEqual({ amount: 3, unit: 'stk' });
+    expect(parseAmount('3 Stk.')).toEqual({ amount: 3, unit: 'stk' });
+    expect(parseAmount('2 Dosen')).toEqual({ amount: 2, unit: 'dose' });
+    expect(parseAmount('1 Pkg.')).toEqual({ amount: 1, unit: 'packung' });
+  });
+
+  it('versteht leeren Text als „ohne Menge“ und meldet Unlesbares', () => {
+    expect(parseAmount('  ')).toEqual({});
+    expect(parseAmount('viel')).toBeUndefined();
+    expect(parseAmount('2 Eimer')).toBeUndefined();
   });
 });

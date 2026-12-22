@@ -2,6 +2,8 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SessionProvider, useSession } from '../core/session';
 import { colors } from '../ui/theme';
 
@@ -26,7 +28,9 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={status === 'ready'}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="catalog" options={{ title: 'Katalog' }} />
+        <Stack.Screen name="labels" options={{ title: 'Labels' }} />
+        <Stack.Screen name="lists" options={{ title: 'Listen' }} />
+        <Stack.Screen name="list/[id]" options={{ title: 'Liste bearbeiten' }} />
         <Stack.Screen name="recipe/[id]" options={{ title: 'Rezept' }} />
         <Stack.Screen name="recipe-draft/[id]" options={{ title: 'Rezept prüfen' }} />
         <Stack.Screen name="recipe-new" options={{ title: 'Neues Rezept' }} />
@@ -42,9 +46,14 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <SessionProvider>
-      <StatusBar style="dark" />
-      <RootNavigator />
-    </SessionProvider>
+    // Gesten (Ziehen beim Sortieren der Labels) funktionieren nur innerhalb dieser View.
+    <GestureHandlerRootView style={styles.root}>
+      <SessionProvider>
+        <StatusBar style="dark" />
+        <RootNavigator />
+      </SessionProvider>
+    </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({ root: { flex: 1 } });

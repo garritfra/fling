@@ -1,6 +1,6 @@
 # Haushalts-App – Spezifikation
 
-Stand: 6. November 2026
+Stand: 22. Dezember 2026
 
 ## 1. Ziel und Rahmen
 
@@ -8,6 +8,7 @@ Eine Haushaltsverwaltungs-App für zwei Personen (Garrit und Lia), crossplattfor
 
 - Gebaut für den eigenen Haushalt. SaaS ist eine mögliche Ausbaustufe, aber kein Ziel.
 - Der **Haushalt** ist von Anfang an die zentrale Einheit: Jedes Datum gehört genau einem Haushalt.
+- Eingekauft wird in mehreren Läden: Es gibt einen gemeinsamen Einkaufsbedarf; Listen wie „Supermarkt“, „dm“ oder „Hornbach“ sind Sichten darauf.
 - Leitprinzip: **so einfach wie möglich**. Kein zusätzlicher Dienst im Kern.
 
 ### Offline-Definition
@@ -25,6 +26,8 @@ Bewusst nicht Teil des Projekts (bis auf Weiteres):
 - Nährwerte, Schwierigkeitsgrade, Timer pro Schritt
 - Feste Mahlzeiten-Slots (Frühstück/Mittag/Abend)
 - Globale Lebensmitteldatenbank
+- Automatisches Zuordnen von Labels oder Vorrat-Status (Vorschläge für Labels sind eine mögliche Ausbaustufe)
+- Listen mit eigenen Einträgen, die kein Einkauf sind, z. B. Packlisten (siehe Abschnitt 9)
 - Von der AI frei erfundene Rezepte
 - Plugin-System mit dynamisch nachladbaren Modulen
 - Cloud Functions und Cloud Storage im MVP
@@ -52,8 +55,8 @@ Diese Regeln gelten für den Kern und jedes Modul:
 1. **Alles liegt unter `households/{householdId}/`.** Keine haushaltsübergreifenden Daten außer Einladungen.
 2. **Einträge werden angehängt, Summen und Zustände berechnet.** Mengen auf der Einkaufsliste, Salden, Fortschritt werden nie als gemeinsam bearbeitetes Feld gespeichert. Neue Dokumente kollidieren offline nie.
 3. **Module verweisen auf Personen (`personId`), nie direkt auf Accounts (`uid`).**
-4. **Module ändern keine Daten anderer Module.** Einzige Ausnahme: Die Einkaufsliste stellt eine definierte Funktion zum Hinzufügen bereit (siehe 6.4).
-5. **Alles, was von außen kommt (URL-Import, n8n), ist zuerst ein Entwurf** und wird vor dem Speichern geprüft.
+4. **Module ändern keine Daten anderer Module.** Einzige Ausnahme: Die Einkaufsliste stellt eine definierte Funktion zum Hinzufügen bereit, die Rezepte und Wochenplan nutzen (siehe 6.2).
+5. **Alles, was von außen kommt (URL-Import, n8n), ist zuerst ein Entwurf** und wird vor dem Speichern geprüft. Von Hand Angelegtes wird direkt gespeichert.
 
 ## 5. Datenmodell (Firestore)
 
@@ -63,6 +66,8 @@ Diese Regeln gelten für den Kern und jedes Modul:
 households/{householdId}
   people/{personId}
   ingredients/{ingredientId}
+  labels/{labelId}
+  lists/{listId}
   shoppingItems/{itemId}
   recipes/{recipeId}
   recipeDrafts/{draftId}
@@ -87,6 +92,7 @@ interface Household {
   name: string;
   memberUids: string[];        // Zugriff, Grundlage der Security Rules
   activeModules: string[];     // z. B. ['shopping', 'recipes', 'mealplan']
+  labelsSeeded?: boolean;      // Startzustand der Labels und Listen ist hergestellt (siehe 6.2)
   deletedAt?: Timestamp;       // Soft Delete, wenn das letzte Mitglied verlässt
   createdAt: Timestamp;
 }
@@ -96,17 +102,30 @@ interface Person {
   uid?: string;                // verknüpfter Account; fehlt bei Gästen ohne App
 }
 
-interface Ingredient {
+interface Label {
+  name: string;
+  createdAt: Timestamp;
+}
+
+interface List {
+  name: string;
+  labelIds: string[];          // Labels dieser Liste in Laufreihenfolge
+  createdAt: Timestamp;
+}
+// lists/all ist eingebaut: enthält immer alle Labels, labelIds bestimmt nur die Reihenfolge.
+
+interface Ingredient {         // in der Oberfläche: "Artikel"
   name: string;
   nameNormalized: string;      // klein, getrimmt, für Abgleich
   aliases: string[];           // normalisiert
-  category: string;            // z. B. 'Obst & Gemüse', 'Kühlregal', 'Drogerie'
+  labelIds: string[];          // beliebig viele, leer = "Ohne Label"
   defaultUnit?: Unit;
-  pantryStaple: boolean;       // Grundvorrat: wird nie automatisch auf die Liste gesetzt
+  pantryStaple: boolean;       // Vorrat: im Prüfschritt vor der Einkaufsliste abgewählt
 }
 
 type ShoppingSource =
   | { type: 'manual' }
+  | { type: 'recipe'; recipeId: string }
   | { type: 'mealPlan'; mealPlanEntryId: string; recipeId: string };
 
 interface ShoppingItem {
@@ -143,6 +162,10 @@ interface Invite {
 
 Rezepte und Rezept-Entwürfe: siehe Abschnitt 7.
 
+Benennung: In der Oberfläche heißen die Einträge des Katalogs „Artikel“ und die Zeilen eines Rezepts „Zutaten“. In Code und Firestore bleibt es bewusst bei `ingredients`, `Ingredient` und `ingredientId`.
+
+Welche Liste gerade gewählt ist, steht nicht in Firestore; das merkt sich jedes Gerät lokal.
+
 ### Security Rules (Grundidee)
 
 ```
@@ -167,24 +190,59 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 - Ein beim ersten Login automatisch angelegter, noch leerer Haushalt wird beim Beitritt verworfen.
 - MVP: ein Haushalt pro Nutzer. Das Modell erlaubt mehrere (Liste `memberUids`).
 - Personen ohne Account (z. B. Freunde im Urlaub) können angelegt werden. Tritt eine solche Person später bei, wird `uid` an ihrer bestehenden Person gesetzt; alle bisherigen Einträge gehören damit automatisch ihr.
+- Module (z. B. Rezepte) werden pro Haushalt im Haushalt-Tab ein- und ausgeschaltet (`activeModules`).
 
 ### 6.2 Einkaufsliste (MVP)
 
-- Eingabe als Freitext, z. B. „2 l Milch“. Ein **gemeinsamer Parser** zerlegt in Menge, Einheit und Name. Derselbe Parser wird beim Rezept-Import verwendet.
-- Der Name wird über `nameNormalized` und `aliases` im Zutaten-Katalog gesucht. Gibt es keinen Treffer, wird ein neuer Katalog-Eintrag angelegt und die Kategorie einmalig abgefragt.
-- Doppelte Katalog-Einträge können zusammengeführt werden; einer wird zum Alias des anderen.
+- Es gibt **einen gemeinsamen Einkaufsbedarf** pro Haushalt (`shoppingItems`). Listen sind Sichten darauf (siehe „Listen“); beim Hinzufügen wird nie eine Liste gewählt.
+- Eingabe als Freitext, z. B. „2 l Milch“. Ein **gemeinsamer Parser** zerlegt in Menge, Einheit und Name. Derselbe Parser wird für die Zutatenzeilen von Rezepten verwendet.
+- Der Name wird über `nameNormalized` und `aliases` im Artikel-Katalog gesucht (siehe 6.5). Gibt es keinen Treffer, wird ohne Rückfrage ein neuer Artikel ohne Label angelegt.
+- Tippen auf einen Eintrag öffnet sein Artikel-Blatt (siehe 6.5). Dort stehen auch die Quellen des Eintrags.
 - **Gespeichert wird ein Eintrag pro Herkunft. Zusammengefasst wird nur in der Anzeige:**
   - Gruppierung nach `ingredientId`, innerhalb davon Summe pro Dimension.
   - Nicht umrechenbare Einheiten erscheinen nebeneinander: „Petersilie – 200 g + 1 Bund“.
-  - Gruppe ist aufklappbar und zeigt die Quellen.
-- Sortierung nach Kategorie.
-- Abhaken einer Gruppe setzt `checkedAt` auf allen offenen Einträgen der Gruppe.
-- Braucht ein neues Rezept eine bereits abgehakte Zutat, entsteht ein neuer, offener Eintrag.
+  - Die Quellen einer Gruppe (Menge, Herkunft, Person) zeigt das Artikel-Blatt. Dort lässt sich die Menge jedes Eintrags ändern und der Eintrag löschen; die Herkunft „Rezept“ führt zum Rezept.
+- Abhaken einer Gruppe setzt `checkedAt` auf allen offenen Einträgen der Gruppe. Abgehakt wird im gemeinsamen Bedarf und damit in allen Listen.
+- Abgehakte Einträge stehen unter „Erledigt“; eine Liste zeigt dort nur, was zu ihr gehört. Sie verschwinden per „Erledigte leeren“. Geleert wird, was die aktuelle Liste zeigt.
+- Braucht ein Rezept einen bereits abgehakten Artikel, entsteht ein neuer, offener Eintrag.
+- Für andere Module stellt die Einkaufsliste Funktionen bereit, z. B. `addShoppingItems(items, source)` und `removeShoppingItemsBySource(mealPlanEntryId)`. Andere Module schreiben nie direkt in `shoppingItems`.
+
+#### Listen
+
+- Eine Liste ist eine benannte, geordnete Auswahl von Labels (`lists/{listId}`), z. B. „Supermarkt“, „dm“, „Hornbach“. Listen gehören dem Haushalt.
+- Eine Liste zeigt die offenen Einträge, deren Artikel mindestens eines ihrer Labels trägt, in Abschnitten je Label in der Reihenfolge der Liste.
+- Ein Artikel erscheint in einer Liste genau einmal: unter dem ersten Label der Liste, das er trägt.
+- Ein Artikel mit mehreren Labels erscheint in jeder Liste, die eines davon führt: „Waschmittel“ mit den Labels „Drogerie“ und „Haushalt“ steht in jeder Liste mit „Drogerie“ oder „Haushalt“.
+- Artikel ohne Label erscheinen in jeder Liste am Ende im Abschnitt „Ohne Label“. Dort beginnt „Einsortieren“ (siehe 6.5).
+- Einträge, deren Artikel Labels trägt, aber keines der gewählten Liste, zeigt die Liste nicht. Eine Hinweiszeile am Ende nennt ihre Anzahl („3 weitere Einträge in anderen Listen“); ein Tipp darauf wechselt zu „Alle“.
+- „Alle“ ist eine eingebaute, nicht löschbare Liste (`lists/all`), die immer jedes Label enthält. Ihre Reihenfolge ist wie bei jeder Liste einstellbar; Labels, die in ihrer gespeicherten Reihenfolge fehlen, hängen hinten an.
+- Gewechselt wird über eine Chip-Leiste über der Einkaufsliste. Langes Drücken auf einen Chip öffnet die Liste zum Bearbeiten. Von dort aus werden Listen auch angelegt, bearbeitet und gelöscht: Name, Auswahl der Labels und deren Reihenfolge per Ziehen (Drag-and-drop). Wird eine Liste gelöscht, bleiben die Einträge im gemeinsamen Bedarf.
+- Fügt jemand einen Artikel hinzu, den die gewählte Liste nicht zeigt, weist die App kurz darauf hin.
+- Welche Liste gerade gewählt ist, merkt sich jedes Gerät lokal.
+
+#### Startzustand
+
+- Ein Haushalt startet mit den Labels „Obst & Gemüse“, „Brot & Backwaren“, „Kühlregal“, „Fleisch & Fisch“, „Tiefkühl“, „Nudeln, Reis & Konserven“, „Gewürze & Backen“, „Süßes & Snacks“, „Getränke“, „Drogerie“, „Haushalt“ und einer Liste „Supermarkt“ mit diesen Labels in dieser Reihenfolge. Alles davon ist frei änderbar.
+- Die Start-Labels haben feste IDs, damit zwei Geräte nichts doppelt anlegen. `labelsSeeded` am Haushalt markiert, dass der Startzustand hergestellt ist.
+- Haushalte, deren Artikel noch ein einzelnes Feld `category` tragen, werden beim ersten Start einmalig umgestellt: Die Kategorie jedes Artikels wird sein erstes Label. Die Kategorie „Vorrat“ wird dabei zum Label „Nudeln, Reis & Konserven“, die Kategorie „Sonstiges“ zu „kein Label“.
 
 ### 6.3 Rezepte
 
-- **Import per URL, komplett in der App:** HTML laden, schema.org-JSON-LD auslesen, Zutatenzeilen mit dem gemeinsamen Parser zerlegen, auf den Katalog abbilden. Ergebnis ist ein Entwurf im Prüf-Bildschirm.
+- Rezepte entstehen **per URL-Import oder von Hand**. Gespeicherte Rezepte sind bearbeitbar.
+- **Import per URL, komplett in der App:** HTML laden, schema.org-JSON-LD auslesen, Zutatenzeilen mit dem gemeinsamen Parser zerlegen, auf den Katalog abbilden. Ergebnis ist ein Entwurf.
+- **Ein gemeinsames Formular** dient zum Prüfen eines Entwurfs, zum Anlegen und zum Bearbeiten. Nur was von außen kommt, ist zuerst ein Entwurf; von Hand angelegte Rezepte werden direkt gespeichert. Beim Annehmen eines Entwurfs bekommt das Rezept die ID des Entwurfs.
+- **Zutatenzeilen** sind Freitext wie auf der Einkaufsliste („200 g Mehl“). Menge und Artikel werden mit dem gemeinsamen Parser daraus abgeleitet.
+  - Nichts muss von Hand zugeordnet werden: Gibt es keinen passenden Artikel, wird beim Speichern ein neuer Artikel ohne Label angelegt. Solche Zeilen sind im Formular als „neu“ markiert.
+  - Ordnet der Nutzer eine Zeile von Hand einem vorhandenen Artikel zu, wird der aus der Zeile abgeleitete Name als Alias an diesem Artikel gespeichert. Spätere Rezepte treffen dann automatisch. Aliase sind im Artikel-Blatt sichtbar und löschbar (siehe 6.5).
+- Zubereitung im Formular: ein Textfeld, jeder Absatz ist ein Schritt.
+- Der Rezepte-Tab hat eine Suche über Rezeptnamen und Zutaten. Eigene Labels für Rezepte kommen erst mit dem Wochenplan.
 - Portionen skalieren: Jedes Rezept hat Basis-Portionen; skaliert wird in der Anzeige und bei der Übernahme auf die Einkaufsliste.
+- **Übernahme auf die Einkaufsliste**, direkt aus den Rezepten und ohne Wochenplan:
+  1. Ein oder mehrere Rezepte wählen.
+  2. Prüfschritt: Portionen pro Rezept, Häkchen pro Artikel. Vorbelegt ist alles außer Artikeln mit Vorrat; diese sind abgewählt, aber sichtbar.
+  3. Steht ein Artikel schon offen auf der Einkaufsliste, zeigt die Zeile das an („schon auf der Liste: 500 g“).
+  4. Mengen: Gleiche Artikel eines Rezepts werden addiert, Stückzahlen aufgerundet. Küchenmaße (EL, TL, Prise) und Kleinstmengen („2 Zehen Knoblauch“) kommen ohne Menge auf die Liste.
+  5. Pro Artikel und Rezept entsteht ein `ShoppingItem` mit `source: { type: 'recipe', recipeId }`, angelegt über die Funktion der Einkaufsliste (siehe 6.2).
 - **Kochmodus:** ein Schritt pro Bildschirm, große Schrift, Display bleibt an, Wischen zum nächsten Schritt. Oben die Zutaten des Schritts. Fehlt die Verknüpfung im Rezept, wird sie per Namensabgleich im Schritttext ermittelt.
 - Bild: Link aus den schema.org-Daten. Eigene Fotos erst später (erfordert Storage und Blaze-Tarif).
 
@@ -198,18 +256,37 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 - **Übernahme auf die Einkaufsliste:**
   1. Alle Einträge mit Status `planned` und Rezept sammeln.
   2. Zutatenmengen mit `servings / recipe.servings` skalieren.
-  3. Zutaten mit `pantryStaple: true` weglassen.
-  4. Prüfschritt: Liste der Zutaten mit Häkchen, abwählen, was noch da ist.
-  5. Pro Zutat und Plan-Eintrag ein `ShoppingItem` mit `source.type = 'mealPlan'` anlegen.
-  6. Plan-Einträge auf `transferred` setzen.
-- Wird ein Plan-Eintrag entfernt, werden seine Einkaufsliste-Einträge gelöscht. Manuelle Einträge bleiben unberührt.
-- Die Einkaufsliste stellt dafür eine Funktion bereit, z. B. `addShoppingItems(items, source)` und `removeShoppingItemsBySource(mealPlanEntryId)`. Andere Module schreiben nie direkt in `shoppingItems`.
+  3. Prüfschritt wie in 6.3: Häkchen pro Artikel, Artikel mit Vorrat sind abgewählt, aber sichtbar. Mengenregeln und der Hinweis auf offene Einträge gelten wie dort.
+  4. Pro Artikel und Plan-Eintrag ein `ShoppingItem` mit `source.type = 'mealPlan'` anlegen.
+  5. Plan-Einträge auf `transferred` setzen.
+- Wird ein Plan-Eintrag entfernt, werden seine Einkaufsliste-Einträge gelöscht. Einträge anderer Herkunft bleiben unberührt.
+- Geschrieben und gelöscht wird über die Funktionen der Einkaufsliste (siehe 6.2).
+
+### 6.5 Artikel und Labels
+
+- Es gibt **einen Katalog für alles Kaufbare** (Lebensmittel, Drogerie, Baumarkt …). Die Einträge heißen „Artikel“. Die Zutaten eines Rezepts sind mit Artikeln verknüpft.
+- Ein Artikel trägt beliebig viele Labels. Labels gehören dem Haushalt und sind frei anlegbar, umbenennbar und löschbar.
+  - Umbenennen wirkt überall.
+  - Löschen entfernt das Label nach Rückfrage von allen Artikeln und aus allen Listen.
+  - Labels haben kein verstecktes Verhalten.
+- **Vorrat** ist ein eigener Schalter am Artikel (`pantryStaple`), kein Label. Bedeutung: Im Prüfschritt vor der Einkaufsliste ist der Artikel abgewählt, aber sichtbar (siehe 6.3).
+- Die App rät weder Labels noch Vorrat. Neue Artikel starten ohne Label; beim Anlegen gibt es keinen Pflichtdialog.
+- **Alles ist bearbeitbar und löschbar** oder führt zu der Seite, auf der das geht. Das gilt für Artikel, Labels, Listen, Einträge der Einkaufsliste und Rezepte.
+- **Artikel-Blatt:** alles zu einem Artikel an einer Stelle. Änderungen gelten sofort, ohne Speichern. Dasselbe Blatt wird aus Einkaufsliste, Artikel-Tab und Rezept geöffnet.
+  - Name, Labels als Chips (mehrere wählbar, neues Label direkt dort anlegbar, Verweis zur Label-Verwaltung), Vorrat-Schalter.
+  - Aliase: anzeigen, entfernen, von Hand hinzufügen.
+  - Rezepte, die den Artikel verwenden, als Verweise.
+  - Zusammenführen mit einem anderen Artikel.
+  - Löschen: Seine Einträge auf der Einkaufsliste werden mit entfernt. Rezepte behalten ihre Zutatenzeilen; für eine Zeile, deren Artikel fehlt, zählt der Name aus der Zeile. Gibt es (wieder) einen Artikel dieses Namens, gilt der, sonst entsteht er neu, sobald das Rezept auf die Einkaufsliste kommt.
+- **Einsortieren:** ein Durchlauf, der nacheinander alle Artikel ohne Label im Artikel-Blatt zeigt.
+- Doppelte Artikel können zusammengeführt werden; einer wird zum Alias des anderen.
+- **Artikel-Tab:** Katalog mit Suche, Filter nach Label (inklusive „Ohne Label“) und Artikel anlegen; dazu die Label-Verwaltung. Dort führt die Artikelzahl eines Labels zum darauf gefilterten Katalog.
 
 ## 7. Rezeptformat
 
 ### Vertrag
 
-**Jede Quelle liefert ein schema.org/Recipe als JSON-LD.** URL-Import, n8n-Foto-Parsing und alle späteren Quellen nutzen dasselbe Format. Eine neue Quelle anzubinden heißt immer: schema.org/Recipe erzeugen und als Entwurf ablegen.
+**Jede Quelle liefert ein schema.org/Recipe als JSON-LD.** URL-Import, n8n-Foto-Parsing und alle späteren Quellen nutzen dasselbe Format. Eine neue Quelle anzubinden heißt immer: schema.org/Recipe erzeugen und als Entwurf ablegen. Von Hand angelegte Rezepte werden im selben Format gespeichert, aber ohne Entwurf.
 
 ### Gespeicherte Felder
 
@@ -218,7 +295,7 @@ Aus schema.org (Auszug):
 - `name`, `description`
 - `image` (URL)
 - `recipeYield`
-- `recipeIngredient: string[]` (Originalzeilen, bleiben erhalten)
+- `recipeIngredient: string[]` (Zutatenzeilen, wie sie im Rezept stehen; identisch mit `ext.ingredients[].raw`)
 - `recipeInstructions: HowToStep[]`
 - `isBasedOn` (Quell-URL)
 
@@ -228,15 +305,17 @@ Erweiterung unter einem eigenen Schlüssel, z. B. `ext`:
 interface RecipeExtension {
   servings: number;                    // Basis-Portionen, normalisiert aus recipeYield
   ingredients: Array<{
-    raw: string;                       // Originalzeile aus recipeIngredient
-    ingredientId: string | null;       // null nur im Entwurf, wenn noch nicht zugeordnet
-    suggestedName?: string;            // Vorschlag für neuen Katalog-Eintrag
+    raw: string;                       // Zeile, wie sie im Rezept steht; identisch mit recipeIngredient
+    ingredientId: string | null;       // null nur im Entwurf: kein passender Artikel gefunden
+    suggestedName?: string;            // aus der Zeile abgeleiteter Name für den neuen Artikel
     amount?: number;                   // pro Basis-Portionen, in Basiseinheit
     unit?: Unit;
     stepIndices?: number[];            // optional: in welchen Schritten gebraucht
   }>;
 }
 ```
+
+Bearbeitet der Nutzer eine Zutatenzeile, ändern sich `recipeIngredient` und `raw` gemeinsam.
 
 ### Entwürfe
 
@@ -251,7 +330,7 @@ interface RecipeDraft {
 }
 ```
 
-Beim Annehmen werden alle `ingredientId: null` aufgelöst (vorhandene Zutat wählen oder neue anlegen), dann wird ein `Recipe` gespeichert.
+Beim Annehmen werden alle `ingredientId: null` automatisch aufgelöst: Passt ein vorhandener Artikel über Name oder Alias, wird er verknüpft; sonst wird ein neuer Artikel ohne Label angelegt. Der Nutzer kann die Zuordnung im Formular korrigieren (siehe 6.3). Dann wird ein `Recipe` unter der ID des Entwurfs gespeichert.
 
 ### Schema als Code
 
@@ -295,7 +374,18 @@ Ein Modul besteht aus:
 - optional eigenen n8n-Workflows nach dem Muster aus Abschnitt 8
 - einem Eintrag in `household.activeModules`
 
-Der Kern umfasst nur Login, Haushalt, Personen und Navigation.
+Der Kern umfasst nur Login, Haushalt, Personen, den Artikel-Katalog mit Labels und die Navigation. Der Katalog wird von allen Modulen genutzt, die mit Kaufbarem arbeiten.
+
+### Navigation
+
+Vier Tabs:
+
+| Tab | Inhalt |
+|---|---|
+| Einkauf | Einkaufsliste mit Chip-Leiste der Listen; Listen werden von dort aus bearbeitet (siehe 6.2) |
+| Rezepte | Rezeptsammlung mit Suche, Formular, Kochmodus und Übernahme auf die Einkaufsliste (siehe 6.3) |
+| Artikel | Katalog und Label-Verwaltung (siehe 6.5) |
+| Haushalt | Personen, Einladung, Module ein- und ausschalten (siehe 6.1) |
 
 ### Absehbare Module (nicht im MVP)
 
@@ -304,6 +394,7 @@ Der Kern umfasst nur Login, Haushalt, Personen und Navigation.
 | Notizen | Eigene Collection | Optionaler Verweis auf Rezept o. Ä. |
 | Finanzen/Schulden | Jede Ausgabe ein Eintrag (wer zahlte, Aufteilung auf `personId`s); Salden nur berechnet | „Ausgabe erfassen?“ nach abgeschlossenem Einkauf; relevant für Urlaubs-Haushalte mit Freunden |
 | Pflanzen gießen | Wiederkehrende Aufgaben, lokale Benachrichtigungen auf dem Gerät | Baustein „wiederkehrende Aufgabe“ wird erst herausgelöst, wenn ein zweites Modul (z. B. Putzplan) ihn braucht |
+| Packlisten | Zweite Art von Liste für alles, was kein Einkauf ist: eigene Einträge, eigenes Abhaken | Unabhängig vom gemeinsamen Einkaufsbedarf |
 | Haushalts-Switcher | Erstellen, Wechseln, Verlassen; letztes Mitglied → `deletedAt` | Aktiver Haushalt pro Gerät; relevant für Urlaub mit Freunden |
 
 ## 10. Technische Hinweise
@@ -320,19 +411,19 @@ Der Kern umfasst nur Login, Haushalt, Personen und Navigation.
 Jeder Schritt ist erst fertig, wenn sein Erfolgskriterium im Alltag erfüllt ist.
 
 1. **Einkaufsliste mit Login und Einladungscode**
-   - Umfang: Haushalt, Personen, Katalog, Parser, Kategorien, Offline
+   - Umfang: Haushalt, Personen, Artikel-Katalog mit Artikel-Tab, Parser, Labels, Listen, Offline
    - Erfolg: Lia nutzt die App statt der bisherigen Listen-Lösung.
 2. **Rezepte**
-   - Umfang: URL-Import mit Prüf-Bildschirm, Portionen, Kochmodus
+   - Umfang: URL-Import und Anlegen von Hand über ein gemeinsames Formular, Bearbeiten, Suche, Portionen, Kochmodus, Übernahme auf die Einkaufsliste mit Prüfschritt
    - Erfolg: Ihr kocht mindestens ein Rezept aus der App.
 3. **Wochenplan**
-   - Umfang: Plan-Einträge, Grundvorrat, Übernahme mit Prüfschritt
+   - Umfang: Plan-Einträge, Übernahme mit demselben Prüfschritt, Labels für Rezepte
    - Erfolg: Eine komplette Woche läuft über die App.
 4. **n8n-Workflows**
    - Umfang: Foto- und Text-Parsing, automatischer Wochenplan
    - Erfolg: Ein Plan aus „4 Gerichte, ballaststoffreich“ wird angenommen und gekocht.
 5. **Weitere Module**
-   - Umfang: Haushalts-Switcher, Finanzen, Notizen, Pflanzen
+   - Umfang: Haushalts-Switcher, Finanzen, Notizen, Pflanzen, Packlisten
    - Erfolg: jeweils bei Bedarf festlegen
 
 ## 12. Offene Punkte
@@ -340,7 +431,5 @@ Jeder Schritt ist erst fertig, wenn sein Erfolgskriterium im Alltag erfüllt ist
 Keiner davon blockiert Schritt 1.
 
 - Welches LLM n8n für Parsing und Planvorschläge nutzt.
-- Reihenfolge der Kategorien: global oder pro Laden.
-- Wann und wie abgehakte Einträge von der Liste verschwinden (automatisch nach Zeit oder per „Erledigte leeren“).
 - Ob mehrtägiges Offline-Arbeiten (z. B. Urlaub ohne Netz) unterstützt werden muss, das über das Supermarkt-Szenario hinausgeht.
 - Ob neben Abendessen auch Mittagessen oder Meal Prep geplant werden.

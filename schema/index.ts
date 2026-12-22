@@ -34,6 +34,8 @@ export const Household = z.object({
   memberUids: z.array(z.string()),
   /** z. B. ['shopping'] */
   activeModules: z.array(z.string()),
+  /** Start-Labels und -Liste sind angelegt, bestehende Artikel auf Labels umgestellt. */
+  labelsSeeded: z.boolean().optional(),
   /** Einladungscode, mit dem zuletzt jemand beigetreten ist (von den Rules beim Beitritt verlangt). */
   inviteCode: z.string().optional(),
   /** Soft Delete, wenn das letzte Mitglied verlässt. */
@@ -59,8 +61,30 @@ export const Invite = z.object({
 export type Invite = z.infer<typeof Invite>;
 
 // ---------------------------------------------------------------------------
-// Zutaten-Katalog (geteilt von Einkaufsliste und später Rezepten)
+// Katalog (geteilt von allen Modulen): Artikel, Labels, Listen
+//
+// In der Oberfläche heißen die Einträge "Artikel" – im Katalog steht alles Kaufbare, nicht nur
+// Lebensmittel. Im Code und in Firestore bleibt es bei `Ingredient` / `ingredients`.
 // ---------------------------------------------------------------------------
+
+/** Frei anlegbar, umbenennbar, löschbar. Labels haben kein verstecktes Verhalten. */
+export const Label = z.object({
+  name: z.string(),
+  createdAt: timestamp,
+});
+export type Label = z.infer<typeof Label>;
+
+/**
+ * Eine Liste ist eine Sicht auf den gemeinsamen Einkaufsbedarf: eine geordnete Auswahl von Labels.
+ * `lists/all` ist eingebaut und enthält immer alle Labels; `labelIds` bestimmt dort nur die Reihenfolge.
+ */
+export const List = z.object({
+  name: z.string(),
+  /** Labels dieser Liste in Laufreihenfolge. */
+  labelIds: z.array(z.string()),
+  createdAt: timestamp,
+});
+export type List = z.infer<typeof List>;
 
 export const Ingredient = z.object({
   name: z.string(),
@@ -68,10 +92,10 @@ export const Ingredient = z.object({
   nameNormalized: z.string(),
   /** normalisiert */
   aliases: z.array(z.string()),
-  /** z. B. 'Obst & Gemüse', 'Kühlregal', 'Drogerie' */
-  category: z.string(),
+  /** Beliebig viele; leer heißt "Ohne Label". */
+  labelIds: z.array(z.string()).default([]),
   defaultUnit: Unit.optional(),
-  /** Grundvorrat: wird nie automatisch auf die Liste gesetzt. */
+  /** Vorrat: Haben wir immer da. Im Prüfschritt vor der Einkaufsliste abgewählt. */
   pantryStaple: z.boolean(),
 });
 export type Ingredient = z.infer<typeof Ingredient>;

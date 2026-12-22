@@ -31,7 +31,7 @@ describe('Zutaten pro Schritt', () => {
   });
 
   it('nutzt Namen und Aliase aus dem Katalog', () => {
-    const catalog: WithId<Ingredient>[] = [{ id: 'i0', ...newIngredient('Paprika', 'Obst & Gemüse'), aliases: ['peperoni'] }];
+    const catalog: WithId<Ingredient>[] = [{ id: 'i0', ...newIngredient('Paprika'), aliases: ['peperoni'] }];
     const r = recipe(['2 Spitzpaprika'], ['Peperoni in Streifen schneiden.', 'Servieren.']);
     expect(ingredientsByStep(r, catalog)).toEqual([[0], []]);
     expect(ingredientsByStep(r, [])).toEqual([[], []]);

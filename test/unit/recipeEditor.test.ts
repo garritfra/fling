@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Recipe, type Ingredient, type RecipeDraft, type WithId } from '../../schema';
 import { newIngredient } from '../../src/lib/catalog';
 import {
-  addLine,
+  aliasesToLearn,
   buildRecipe,
   emptyRecipe,
   initialLines,
@@ -11,12 +11,12 @@ import {
   stepsFromText,
   stepsToText,
   targetForName,
-  updateLine,
+  type EditorLine,
 } from '../../src/modules/recipes/editor';
 
 const catalog: WithId<Ingredient>[] = [
-  { id: 'flour', ...newIngredient('Mehl', 'Gewürze & Backen') },
-  { id: 'garlic', ...newIngredient('Knoblauch', 'Obst & Gemüse'), aliases: ['knoblauchzehe'] },
+  { id: 'flour', ...newIngredient('Mehl', ['backen']) },
+  { id: 'garlic', ...newIngredient('Knoblauch'), aliases: ['knoblauchzehe'] },
 ];
 
 const draft: RecipeDraft['recipe'] = {
@@ -45,28 +45,19 @@ const draft: RecipeDraft['recipe'] = {
 describe('Rezept-Formular', () => {
   const lines = initialLines(draft, catalog);
 
-  it('ordnet alles ohne Zutun zu: Katalog-Treffer oder neue Zutat mit geratener Kategorie', () => {
-    expect(lines.map((l) => l.target)).toEqual([
+  it('ordnet alles ohne Zutun zu: Katalog-Treffer oder neuer Artikel – ohne Kategorie und Vorrat', () => {
+    expect(lines.map((l) => l.target)).toStrictEqual([
       { type: 'existing', ingredientId: 'flour' },
-      { type: 'new', name: 'Butter', category: 'Kühlregal', pantryStaple: false },
-      { type: 'new', name: 'Butter', category: 'Kühlregal', pantryStaple: false },
+      { type: 'new', name: 'Butter' },
+      { type: 'new', name: 'Butter' },
       { type: 'existing', ingredientId: 'garlic' },
-      { type: 'new', name: 'Wasser', category: 'Getränke', pantryStaple: true },
+      { type: 'new', name: 'Wasser' },
     ]);
   });
 
-  it('legt neue Zutaten je Name einmal an', () => {
-    expect(newIngredients(lines)).toEqual([
-      { name: 'Butter', category: 'Kühlregal', pantryStaple: false },
-      { name: 'Wasser', category: 'Getränke', pantryStaple: true },
-    ]);
-  });
-
-  it('überträgt Vorrat und Kategorie einer neuen Zutat auf alle Zeilen mit demselben Namen', () => {
-    const butter = { type: 'new', name: 'Butter', category: 'Vorrat', pantryStaple: true } as const;
-    const next = updateLine(lines, 1, { ...lines[1], target: butter });
-    expect(next[2].target).toEqual(butter);
-    expect(addLine(next, lineFromText('1 EL Butter', catalog))[5].target).toEqual(butter);
+  it('legt neue Artikel je Name einmal an', () => {
+    expect(newIngredients(lines)).toEqual(['Butter', 'Wasser']);
+    expect(newIngredients([...lines, lineFromText('1 EL  butter', catalog)])).toEqual(['Butter', 'Wasser']);
   });
 
   it('liest getippte Zeilen wie die Einkaufsliste', () => {
@@ -77,23 +68,16 @@ describe('Rezept-Formular', () => {
       target: { type: 'existing', ingredientId: 'flour' },
     });
     expect(lineFromText('2 Zehen Knoblauch', catalog).target).toEqual({ type: 'existing', ingredientId: 'garlic' });
-    expect(lineFromText('etwas Zimt', catalog)).toEqual({
+    expect(lineFromText('etwas Zimt', catalog)).toStrictEqual({
       raw: 'etwas Zimt',
-      target: { type: 'new', name: 'Zimt', category: 'Gewürze & Backen', pantryStaple: false },
+      target: { type: 'new', name: 'Zimt' },
     });
   });
 
-  it('behält beim Umbenennen die Einstellungen, solange der Name gleich bleibt', () => {
-    const previous = { type: 'new', name: 'Zimt', category: 'Vorrat', pantryStaple: true } as const;
-    expect(targetForName(' zimt ', catalog, previous)).toEqual({ ...previous, name: 'zimt' });
-    expect(targetForName('Zimt', catalog, previous, 'Sonstiges')).toEqual({ ...previous, category: 'Sonstiges' });
-    expect(targetForName('Nelken', catalog, previous)).toEqual({
-      type: 'new',
-      name: 'Nelken',
-      category: 'Gewürze & Backen',
-      pantryStaple: false,
-    });
-    expect(targetForName('mehl', catalog, previous)).toEqual({ type: 'existing', ingredientId: 'flour' });
+  it('macht aus einem Artikelnamen einen Katalog-Treffer oder einen neuen Artikel', () => {
+    expect(targetForName('  frischer  Zimt ', catalog)).toStrictEqual({ type: 'new', name: 'frischer Zimt' });
+    expect(targetForName('mehl', catalog)).toEqual({ type: 'existing', ingredientId: 'flour' });
+    expect(targetForName('Knoblauchzehen', catalog)).toEqual({ type: 'existing', ingredientId: 'garlic' });
   });
 
   it('teilt die Zubereitung an Absätzen', () => {
@@ -136,10 +120,12 @@ describe('Rezept-Formular', () => {
   });
 
   it('baut ein von Hand geschriebenes Rezept und lässt beim erneuten Bearbeiten alles, wie es ist', () => {
-    const typed = ['200 g Mehl', '2 Eier', '1 Prise Salz'].reduce(
-      (all, text) => addLine(all, lineFromText(text, catalog)),
-      initialLines(emptyRecipe, catalog),
-    );
+    const typed = [
+      ...initialLines(emptyRecipe, catalog),
+      ...['200 g Mehl', '2 Eier', '1 Prise Salz'].map((text) => lineFromText(text, catalog)),
+    ];
+    expect(newIngredients(typed)).toEqual(['Eier', 'Salz']);
+    expect(aliasesToLearn(typed, catalog)).toEqual([]);
     const created = new Map([
       ['eier', 'egg'],
       ['salz', 'salt'],
@@ -149,12 +135,86 @@ describe('Rezept-Formular', () => {
     expect(recipe.recipeIngredient).toEqual(['200 g Mehl', '2 Eier', '1 Prise Salz']);
     expect(recipe.ext.ingredients.map((i) => i.ingredientId)).toEqual(['flour', 'egg', 'salt']);
 
-    const saved = [
-      ...catalog,
-      { id: 'egg', ...newIngredient('Eier', 'Kühlregal') },
-      { id: 'salt', ...newIngredient('Salz', 'Gewürze & Backen', true) },
-    ];
-    const again = buildRecipe(recipe, { name: recipe.name, servings: 2, lines: initialLines(recipe, saved), steps: ['Rühren.'] }, new Map());
+    const saved = [...catalog, { id: 'egg', ...newIngredient('Eier') }, { id: 'salt', ...newIngredient('Salz') }];
+    const reopened = initialLines(recipe, saved);
+    expect(newIngredients(reopened)).toEqual([]);
+    expect(aliasesToLearn(reopened, saved)).toEqual([]);
+    const again = buildRecipe(recipe, { name: recipe.name, servings: 2, lines: reopened, steps: ['Rühren.'] }, new Map());
     expect(again).toEqual(recipe);
+  });
+});
+
+describe('Zuordnungen merken', () => {
+  const plain: WithId<Ingredient>[] = [
+    { id: 'flour', ...newIngredient('Mehl') },
+    { id: 'spelt', ...newIngredient('Dinkelmehl') },
+    { id: 'garlic', ...newIngredient('Knoblauch') },
+    { id: 'oil', ...newIngredient('Olivenöl') },
+    { id: 'onion', ...newIngredient('Zwiebel') },
+  ];
+  /** Eine Zeile, die der Nutzer von Hand einem vorhandenen Artikel zugeordnet hat. */
+  const assigned = (text: string, ingredientId: string): EditorLine => ({
+    ...lineFromText(text, plain),
+    target: { type: 'existing', ingredientId },
+  });
+
+  it('lernt den Namen aus der Zeile als Alias, wenn der Text von sich aus zu keinem Artikel führt', () => {
+    expect(lineFromText('2 Knoblauchzehen', plain).target).toEqual({ type: 'new', name: 'Knoblauchzehen' });
+    expect(aliasesToLearn([assigned('2 Knoblauchzehen', 'garlic')], plain)).toEqual([
+      { ingredientId: 'garlic', alias: 'knoblauchzehen' },
+    ]);
+    // Normalisiert, ohne Menge, Füll- und Zählwörter.
+    expect(aliasesToLearn([assigned('1 Schuss  Natives Öl (gutes)', 'oil')], plain)).toEqual([
+      { ingredientId: 'oil', alias: 'natives öl' },
+    ]);
+  });
+
+  it('trifft danach automatisch – auch beim erneuten Bearbeiten bleibt alles, wie es ist', () => {
+    const lines = [assigned('2 Knoblauchzehen', 'garlic')];
+    const recipe = buildRecipe(emptyRecipe, { name: 'Aioli', servings: 2, lines, steps: [] }, new Map());
+    const learned = plain.map((i) =>
+      i.id === 'garlic' ? { ...i, aliases: aliasesToLearn(lines, plain).map(({ alias }) => alias) } : i,
+    );
+
+    expect(lineFromText('3 Knoblauchzehen', learned).target).toEqual({ type: 'existing', ingredientId: 'garlic' });
+
+    const reopened = initialLines(recipe, learned);
+    expect(newIngredients(reopened)).toEqual([]);
+    expect(aliasesToLearn(reopened, learned)).toEqual([]);
+    expect(buildRecipe(recipe, { name: 'Aioli', servings: 2, lines: reopened, steps: [] }, new Map())).toEqual(recipe);
+  });
+
+  it('lernt nichts, wenn der Text schon automatisch trifft', () => {
+    expect(
+      aliasesToLearn(
+        [
+          lineFromText('300 g Mehl', plain),
+          lineFromText('2 Zehen Knoblauch', plain),
+          // Trifft über Singular/Plural bzw. über einen vorhandenen Alias.
+          assigned('2 Zwiebeln', 'onion'),
+          assigned('2 Knoblauchzehe(n)', 'garlic'),
+        ],
+        plain.map((i) => (i.id === 'garlic' ? { ...i, aliases: ['knoblauchzehe'] } : i)),
+      ),
+    ).toEqual([]);
+  });
+
+  it('lernt nichts, wenn der Text zu einem anderen Artikel führt', () => {
+    expect(aliasesToLearn([assigned('200 g Mehl', 'spelt')], plain)).toEqual([]);
+    expect(aliasesToLearn([assigned('2 Zehen Knoblauch', 'oil')], plain)).toEqual([]);
+  });
+
+  it('lernt je Name einmal und nichts Widersprüchliches', () => {
+    expect(aliasesToLearn([assigned('2 Knoblauchzehen', 'garlic'), assigned('1 Knoblauchzehen', 'garlic')], plain)).toEqual([
+      { ingredientId: 'garlic', alias: 'knoblauchzehen' },
+    ]);
+    // Derselbe Name bei zwei Artikeln: kein Alias, sonst wäre der nächste Treffer Zufall.
+    expect(aliasesToLearn([assigned('1 EL Öl', 'oil'), assigned('1 TL Öl', 'garlic')], plain)).toEqual([]);
+    // Der Name wird beim selben Speichern ein eigener Artikel.
+    expect(aliasesToLearn([lineFromText('1 EL Öl', plain), assigned('1 TL Öl', 'oil')], plain)).toEqual([]);
+  });
+
+  it('lernt nichts für neue Artikel und für Artikel, die es nicht mehr gibt', () => {
+    expect(aliasesToLearn([lineFromText('1 Prise Zimt', plain), assigned('2 Knoblauchzehen', 'gone')], plain)).toEqual([]);
   });
 });

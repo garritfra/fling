@@ -1,4 +1,13 @@
-import { Timestamp, doc, getDocs, query, where, writeBatch } from '@react-native-firebase/firestore';
+import {
+  Timestamp,
+  deleteField,
+  doc,
+  getDocs,
+  query,
+  updateDoc,
+  where,
+  writeBatch,
+} from '@react-native-firebase/firestore';
 import { ShoppingItem, type ShoppingSource, type Unit, type WithId } from '../../../schema';
 import { db, fireAndForget } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
@@ -63,6 +72,16 @@ export function setChecked(householdId: string, items: WithId<ShoppingItem>[], c
     );
   }
   fireAndForget(batch.commit());
+}
+
+/** Menge eines Eintrags ändern; ohne `amount` wird sie entfernt ("Brot" ohne Menge ist gültig). */
+export function setShoppingItemAmount(householdId: string, itemId: string, amount?: number, unit?: Unit): void {
+  fireAndForget(
+    updateDoc(
+      doc(itemsCollection(householdId), itemId),
+      amount === undefined ? { amount: deleteField(), unit: deleteField() } : { amount, unit: unit ?? 'stk' },
+    ),
+  );
 }
 
 export function deleteShoppingItems(householdId: string, items: WithId<ShoppingItem>[]): void {

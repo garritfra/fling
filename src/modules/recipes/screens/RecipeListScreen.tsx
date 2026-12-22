@@ -6,11 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { SchemaOrgRecipe } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
+import { normalizeName } from '../../../lib/catalog';
 import { formatNumber } from '../../../lib/units';
-import { Button, Input } from '../../../ui/components';
+import { Button, Input, KeyboardAvoid } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
 import { createDraft, usePendingDrafts, useRecipes } from '../api';
 import { ImportError, buildDraftRecipe, fetchRecipe, normalizeUrl, sourceHost } from '../importRecipe';
+import { matchesSearch } from '../search';
 
 interface Row {
   id: string;
@@ -34,14 +36,21 @@ export function RecipeListScreen() {
   const [importOpen, setImportOpen] = useState(false);
   /** Auswahl für die Einkaufsliste; `null` heißt: keine Auswahl aktiv. */
   const [selection, setSelection] = useState<string[] | null>(null);
+  const [search, setSearch] = useState('');
+
+  const hasAny = recipes.data.length > 0 || drafts.data.length > 0;
 
   const sections = useMemo(() => {
     const result: Section[] = [];
-    if (drafts.data.length > 0) {
+    const catalog = new Map(ingredients.data.map((i) => [i.id, i]));
+    // Entwürfe: nur Name und Zeilen. Rezepte: auch die Namen ihrer Artikel.
+    const foundDrafts = drafts.data.filter((d) => matchesSearch(d.recipe, search));
+    const foundRecipes = recipes.data.filter((r) => matchesSearch(r, search, catalog));
+    if (foundDrafts.length > 0) {
       result.push({
         title: 'Zu prüfen',
         draft: true,
-        data: [...drafts.data]
+        data: [...foundDrafts]
           .sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis())
           .map((d) => ({
             id: d.id,
@@ -51,11 +60,11 @@ export function RecipeListScreen() {
           })),
       });
     }
-    if (recipes.data.length > 0) {
+    if (foundRecipes.length > 0) {
       result.push({
         title: 'Rezepte',
         draft: false,
-        data: [...recipes.data]
+        data: [...foundRecipes]
           .sort((a, b) => a.name.localeCompare(b.name, 'de'))
           .map((r) => ({
             id: r.id,
@@ -66,7 +75,7 @@ export function RecipeListScreen() {
       });
     }
     return result;
-  }, [recipes.data, drafts.data]);
+  }, [recipes.data, drafts.data, ingredients.data, search]);
 
   function imported(recipe: SchemaOrgRecipe, url: string) {
     // Immer zuerst ein Entwurf – gespeichert wird erst nach dem Prüfen.
@@ -103,6 +112,24 @@ export function RecipeListScreen() {
           </View>
         )}
       </View>
+      {hasAny && (
+        <View style={styles.search}>
+          <Input
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Rezept oder Zutat suchen"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+          {search !== '' && (
+            <Pressable hitSlop={12} accessibilityLabel="Suche leeren" onPress={() => setSearch('')}>
+              <Ionicons name="close-circle" size={22} color={colors.muted} />
+            </Pressable>
+          )}
+        </View>
+      )}
       {selection && <Text style={styles.hint}>Tippe die Rezepte an, deren Zutaten auf die Einkaufsliste sollen.</Text>}
 
       <SectionList
@@ -110,10 +137,13 @@ export function RecipeListScreen() {
         keyExtractor={(row) => row.id}
         contentContainerStyle={styles.list}
         stickySectionHeadersEnabled={false}
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           recipes.loaded && drafts.loaded ? (
             <Text style={styles.empty}>
-              Noch keine Rezepte. Über das Plus kannst du eins per Link importieren oder selbst schreiben.
+              {hasAny && normalizeName(search)
+                ? 'Keine Treffer.'
+                : 'Noch keine Rezepte. Über das Plus kannst du eins per Link importieren oder selbst schreiben.'}
             </Text>
           ) : undefined
         }
@@ -125,7 +155,11 @@ export function RecipeListScreen() {
               style={styles.row}
               onPress={() => {
                 if (selection) toggleSelected(item.id);
-                else router.push({ pathname: section.draft ? '/recipe-draft/[id]' : '/recipe/[id]', params: { id: item.id } });
+                else
+                  router.push({
+                    pathname: section.draft ? '/recipe-draft/[id]' : '/recipe/[id]',
+                    params: { id: item.id },
+                  });
               }}
               onLongPress={() => !section.draft && !selection && setSelection([item.id])}
             >
@@ -156,7 +190,12 @@ export function RecipeListScreen() {
 
       {selection && (
         <View style={styles.footer}>
-          <Button title="Abbrechen" variant="secondary" style={styles.footerButton} onPress={() => setSelection(null)} />
+          <Button
+            title="Abbrechen"
+            variant="secondary"
+            style={styles.footerButton}
+            onPress={() => setSelection(null)}
+          />
           <Button
             title={selection.length > 0 ? `Einkaufen (${selection.length})` : 'Einkaufen'}
             style={styles.footerButton}
@@ -211,7 +250,7 @@ function ImportSheet({
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoid style={styles.backdrop}>
         <View style={styles.sheet}>
           <Text style={styles.sheetTitle}>Neues Rezept</Text>
           <Text style={styles.sheetText}>Füge den Link zu einer Rezeptseite ein, z. B. von Chefkoch.</Text>
@@ -228,10 +267,15 @@ function ImportSheet({
           />
           {error && <Text style={styles.error}>{error}</Text>}
           <Button title="Importieren" loading={loading} disabled={!url.trim()} onPress={submit} />
-          <Button title="Ohne Link: selbst schreiben" variant="secondary" disabled={loading} onPress={onWriteManually} />
+          <Button
+            title="Ohne Link: selbst schreiben"
+            variant="secondary"
+            disabled={loading}
+            onPress={onWriteManually}
+          />
           <Button title="Abbrechen" variant="secondary" onPress={onClose} />
         </View>
-      </View>
+      </KeyboardAvoid>
     </Modal>
   );
 }
@@ -247,6 +291,14 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.l },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.m,
+    paddingHorizontal: spacing.l,
+    marginTop: spacing.m,
+  },
+  searchInput: { flex: 1 },
   hint: { color: colors.muted, paddingHorizontal: spacing.l, marginTop: spacing.s },
   footer: {
     flexDirection: 'row',

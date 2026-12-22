@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
   StyleSheet,
   Text,
@@ -68,9 +69,19 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
-export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
+export function Chip({
+  label,
+  selected,
+  onPress,
+  onLongPress,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+}) {
   return (
-    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipSelected]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} style={[styles.chip, selected && styles.chipSelected]}>
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
     </Pressable>
   );
@@ -95,6 +106,27 @@ export function Stepper({ value, onChange, min = 1 }: { value: number; onChange:
         <Text style={styles.stepperSign}>+</Text>
       </Pressable>
     </View>
+  );
+}
+
+/**
+ * Hält den Inhalt über der Tastatur. Die App zeichnet bis unter die Systemleisten (edge-to-edge),
+ * deshalb verkleinert Android das Fenster nicht von selbst, wenn die Tastatur aufgeht.
+ */
+export function KeyboardAvoid({
+  children,
+  style,
+  offset = 0,
+}: {
+  children: ReactNode;
+  style?: ViewStyle;
+  /** Höhe dessen, was über diesem Bereich liegt – bei Screens mit Stack-Header dessen Höhe (`useHeaderHeight`). */
+  offset?: number;
+}) {
+  return (
+    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={offset} style={[styles.keyboardAvoid, style]}>
+      {children}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -148,5 +180,6 @@ const styles = StyleSheet.create({
   },
   stepperSign: { fontSize: 22, color: colors.primary, lineHeight: 26 },
   stepperValue: { fontSize: 20, fontWeight: '600', color: colors.text, minWidth: 32, textAlign: 'center' },
+  keyboardAvoid: { flex: 1 },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.l },
 });

@@ -31,14 +31,14 @@ export function findIngredient<T extends Ingredient>(name: string, catalog: With
   return fuzzy.length === 1 ? fuzzy[0] : undefined;
 }
 
-/** Legt fest, wie eine neue Zutat aus einem Namen aussieht. */
-export function newIngredient(name: string, category: string, pantryStaple = false): Ingredient {
+/** Legt fest, wie ein neuer Artikel aus einem Namen aussieht. */
+export function newIngredient(name: string, labelIds: string[] = [], pantryStaple = false): Ingredient {
   const trimmed = name.trim().replace(/\s+/g, ' ');
   return {
     name: trimmed.charAt(0).toUpperCase() + trimmed.slice(1),
     nameNormalized: normalizeName(trimmed),
     aliases: [],
-    category,
+    labelIds,
     pantryStaple,
   };
 }
@@ -48,4 +48,9 @@ export function mergedAliases(target: Ingredient, source: Ingredient): string[] 
   const all = new Set([...target.aliases, source.nameNormalized, ...source.aliases]);
   all.delete(target.nameNormalized);
   return [...all];
+}
+
+/** Zusammenführen: `target` bekommt zusätzlich die Labels von `source`. */
+export function mergedLabelIds(target: Ingredient, source: Ingredient): string[] {
+  return [...new Set([...target.labelIds, ...source.labelIds])];
 }

@@ -10,6 +10,7 @@ import {
   writeBatch,
 } from '@react-native-firebase/firestore';
 import { Invite, type Household, type Person, type WithId } from '../../schema';
+import { seedNewHousehold } from '../catalog/seed';
 import { db, fireAndForget } from './firebase';
 import { householdCollection, householdRef, inviteRef } from './paths';
 
@@ -22,12 +23,14 @@ export function createHousehold(uid: string, displayName: string): void {
     name: `Haushalt von ${displayName}`,
     memberUids: [uid],
     activeModules: defaultModules,
+    labelsSeeded: true,
     createdAt: Timestamp.now(),
   };
-  // Zwei getrennte Schreibvorgänge statt Batch: Die Rule für people prüft per get(), dass der
-  // Haushalt bereits existiert. Die Reihenfolge bleibt auch offline erhalten.
+  // Getrennte Schreibvorgänge statt eines Batches: Die Rule für Unterkollektionen prüft per get(),
+  // dass der Haushalt bereits existiert. Die Reihenfolge bleibt auch offline erhalten.
   fireAndForget(setDoc(ref, household));
   addPerson(ref.id, { displayName, uid });
+  fireAndForget(seedNewHousehold(ref.id));
 }
 
 export function renameHousehold(householdId: string, name: string): void {

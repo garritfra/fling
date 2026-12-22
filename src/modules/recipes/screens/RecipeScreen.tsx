@@ -1,14 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Recipe, WithId } from '../../../../schema';
+import { ArticleSheet } from '../../../catalog/ArticleSheet';
+import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { Button, Centered, Section, Stepper } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
 import { deleteRecipe, useRecipes } from '../api';
 import { sourceHost } from '../importRecipe';
+import { resolveIngredient } from '../resolve';
 import { displayIngredient, scaleFactor } from '../scaling';
 
 export function RecipeScreen() {
@@ -30,8 +33,10 @@ export function RecipeScreen() {
 }
 
 function RecipeView({ householdId, recipe }: { householdId: string; recipe: WithId<Recipe> }) {
+  const ingredients = useIngredients(householdId);
   // Skaliert wird nur in der Anzeige – die Basis-Portionen des Rezepts bleiben unverändert.
   const [servings, setServings] = useState(recipe.ext.servings);
+  const [openedArticle, setOpenedArticle] = useState<string | null>(null);
   const factor = scaleFactor(servings, recipe.ext.servings);
   const sourceUrl = recipe.isBasedOn;
 
@@ -75,15 +80,24 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
             {recipe.ext.ingredients.map((entry, index) => {
               const { amount, name, note } = displayIngredient(entry, factor);
               return (
-                <View key={index} style={styles.ingredient}>
+                <Pressable
+                  key={index}
+                  style={styles.ingredient}
+                  accessibilityRole="button"
+                  // Gibt es den Artikel nicht mehr, zählt der Name aus der Zeile.
+                  onPress={() => setOpenedArticle(resolveIngredient(entry, ingredients.data)?.id ?? entry.ingredientId)}
+                >
                   <Text style={styles.amount}>{amount}</Text>
                   <Text style={styles.ingredientName}>
                     {name}
                     {note && <Text style={styles.note}> {note}</Text>}
                   </Text>
-                </View>
+                </Pressable>
               );
             })}
+            {recipe.ext.ingredients.length > 0 && (
+              <Text style={styles.muted}>Tippe eine Zutat an, um Labels und Vorrat ihres Artikels zu ändern.</Text>
+            )}
           </Section>
 
           <Section title="Zubereitung">
@@ -122,6 +136,10 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
           onPress={() => router.push({ pathname: '/cook/[id]', params: { id: recipe.id, servings: String(servings) } })}
         />
       </View>
+
+      {openedArticle && (
+        <ArticleSheet householdId={householdId} ingredientId={openedArticle} onClose={() => setOpenedArticle(null)} />
+      )}
     </SafeAreaView>
   );
 }

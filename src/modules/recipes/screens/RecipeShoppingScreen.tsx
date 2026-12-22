@@ -4,29 +4,33 @@ import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
-import { useIngredients } from '../../../catalog/api';
+import { createIngredient, useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
+import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
 import { Button, Centered, Stepper } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
-import { addShoppingItems } from '../../shopping/api';
+import { addShoppingItems, useShoppingItems } from '../../shopping/api';
 import { useRecipes } from '../api';
-import { shoppingCandidates, type ShoppingCandidate } from '../shopping';
+import { alreadyOnList, shoppingCandidates, type ShoppingCandidate } from '../shopping';
 
 /**
  * Prüfschritt vor der Einkaufsliste: Zutaten der gewählten Rezepte mit Häkchen. Abwählen, was noch
- * da ist. Vorrat ist von vornherein abgewählt.
+ * da ist. Vorrat ist von vornherein abgewählt. Was schon offen auf der Liste steht, bekommt einen
+ * Vermerk – angehakt bleibt es trotzdem.
  */
 export function RecipeShoppingScreen() {
   const { ids, servings } = useLocalSearchParams<{ ids: string; servings?: string }>();
   const { household, me } = useReadySession();
   const recipes = useRecipes(household.id);
   const ingredients = useIngredients(household.id);
+  const shoppingItems = useShoppingItems(household.id);
 
   const selected = useMemo(() => {
     const wanted = (ids ?? '').split(',').filter(Boolean);
     return wanted.flatMap((id) => recipes.data.filter((r) => r.id === id));
   }, [ids, recipes.data]);
+  const onList = useMemo(() => alreadyOnList(shoppingItems.data), [shoppingItems.data]);
 
   if (!recipes.loaded || !ingredients.loaded) return null;
   if (selected.length === 0) {
@@ -43,6 +47,7 @@ export function RecipeShoppingScreen() {
       personId={me.id}
       recipes={selected}
       catalog={ingredients.data}
+      onList={onList}
       initialServings={Number(servings) || undefined}
     />
   );
@@ -53,18 +58,24 @@ function Checklist({
   personId,
   recipes,
   catalog,
+  onList,
   initialServings,
 }: {
   householdId: string;
   personId: string;
   recipes: WithId<Recipe>[];
   catalog: WithId<Ingredient>[];
+  /** Vermerk je Artikel, der schon offen auf der Einkaufsliste steht. */
+  onList: Map<string, string>;
   /** Nur bei einem einzelnen Rezept: die in der Rezeptansicht gewählten Portionen. */
   initialServings?: number;
 }) {
   const [servings, setServings] = useState<Record<string, number>>({});
   /** Abweichungen von der Vorbelegung (alles außer Vorrat ist angehakt). */
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  /** Stand der Vermerke beim Hinzufügen – die eigenen neuen Einträge zählten sonst sofort als „schon auf der Liste“. */
+  const [onListWhenAdded, setOnListWhenAdded] = useState<Map<string, string> | null>(null);
+  const notes = onListWhenAdded ?? onList;
 
   const servingsOf = (recipe: WithId<Recipe>) =>
     servings[recipe.id] ?? (recipes.length === 1 && initialServings ? initialServings : recipe.ext.servings);
@@ -84,11 +95,21 @@ function Checklist({
   );
 
   function add() {
+    setOnListWhenAdded(onList);
+    // Artikel, die es nicht mehr gibt (gelöscht), entstehen hier neu – je Name einmal.
+    const created = new Map<string, string>();
+    const idFor = (candidate: ShoppingCandidate) => {
+      if (candidate.ingredientId) return candidate.ingredientId;
+      const key = normalizeName(candidate.name);
+      const id = created.get(key) ?? createIngredient(householdId, candidate.name);
+      created.set(key, id);
+      return id;
+    };
     // Ein Eintrag pro Zutat und Rezept – zusammengefasst wird erst in der Anzeige der Einkaufsliste.
     for (const { recipe, candidates } of groups) {
       const items = candidates
         .filter((candidate) => isChecked(recipe, candidate))
-        .map(({ ingredientId, amount, unit }) => ({ ingredientId, amount, unit }));
+        .map((candidate) => ({ ingredientId: idFor(candidate), amount: candidate.amount, unit: candidate.unit }));
       if (items.length > 0) addShoppingItems(householdId, items, { type: 'recipe', recipeId: recipe.id }, personId);
     }
     if (Platform.OS === 'android') {
@@ -113,6 +134,7 @@ function Checklist({
             {candidates.length === 0 && <Text style={styles.muted}>Dieses Rezept hat keine Zutaten.</Text>}
             {candidates.map((candidate) => {
               const checked = isChecked(recipe, candidate);
+              const note = candidate.ingredientId ? notes.get(candidate.ingredientId) : undefined;
               return (
                 <Pressable
                   key={candidate.key}
@@ -126,7 +148,10 @@ function Checklist({
                     size={24}
                     color={checked ? colors.primary : colors.muted}
                   />
-                  <Text style={[styles.name, !checked && styles.unchecked]}>{candidate.name}</Text>
+                  <View style={styles.rowText}>
+                    <Text style={[styles.name, !checked && styles.unchecked]}>{candidate.name}</Text>
+                    {note && <Text style={styles.note}>{note}</Text>}
+                  </View>
                   {candidate.pantryStaple && <Text style={styles.tag}>Vorrat</Text>}
                   {candidate.amount !== undefined && candidate.unit && (
                     <Text style={styles.amount}>{formatAmount(candidate.amount, candidate.unit)}</Text>
@@ -171,7 +196,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.m,
     paddingVertical: spacing.m,
   },
-  name: { flex: 1, fontSize: 17, color: colors.text },
+  rowText: { flex: 1 },
+  name: { fontSize: 17, color: colors.text },
+  note: { fontSize: 13, color: colors.muted, marginTop: 2 },
   unchecked: { color: colors.muted },
   tag: { fontSize: 13, color: colors.muted },
   amount: { fontSize: 15, color: colors.muted },

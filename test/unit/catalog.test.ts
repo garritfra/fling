@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Ingredient, WithId } from '../../schema';
-import { findIngredient, mergedAliases, newIngredient, normalizeName } from '../../src/lib/catalog';
+import { findIngredient, mergedAliases, mergedLabelIds, newIngredient, normalizeName } from '../../src/lib/catalog';
 
 const ing = (id: string, name: string, aliases: string[] = []): WithId<Ingredient> => ({
   id,
-  ...newIngredient(name, 'Sonstiges'),
+  ...newIngredient(name),
   aliases,
 });
 
@@ -34,5 +34,21 @@ describe('Katalog-Abgleich', () => {
     const target = ing('a', 'Paprika', ['spitzpaprika']);
     const source = ing('b', 'Paprikaschote', ['paprika']);
     expect(mergedAliases(target, source).sort()).toEqual(['paprikaschote', 'spitzpaprika']);
+  });
+
+  it('legt neue Artikel ohne Label an', () => {
+    expect(newIngredient('  rote   linsen ')).toEqual({
+      name: 'Rote linsen',
+      nameNormalized: 'rote linsen',
+      aliases: [],
+      labelIds: [],
+      pantryStaple: false,
+    });
+  });
+
+  it('vereint beim Zusammenführen die Labels', () => {
+    const target = { ...newIngredient('Waschmittel', ['drogerie']) };
+    const source = { ...newIngredient('Persil', ['haushalt', 'drogerie']) };
+    expect(mergedLabelIds(target, source)).toEqual(['drogerie', 'haushalt']);
   });
 });

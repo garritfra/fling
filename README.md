@@ -6,8 +6,9 @@ Expo (React Native, TypeScript) + Firebase Auth/Firestore über `react-native-fi
 Die Spezifikation liegt in [`docs/spezifikation.md`](docs/spezifikation.md).
 Umgesetzt sind die **Roadmap-Schritte 1 und 2**:
 
-1. Einkaufsliste mit Google-Login, Haushalt, Personen, Einladungscode, Zutaten-Katalog, Parser,
-   Kategorien und Offline-Betrieb.
+1. Einkaufsliste mit Google-Login, Haushalt, Personen, Einladungscode, Artikel-Katalog mit freien
+   Labels, Listen als Sichten auf den gemeinsamen Bedarf (z. B. eine pro Laden), Parser und
+   Offline-Betrieb.
 2. Rezepte: Import per URL (schema.org-JSON-LD) mit Prüf-Bildschirm oder von Hand schreiben,
    Portionen skalieren, Kochmodus, Zutaten ausgewählter Rezepte auf die Einkaufsliste übernehmen.
 
@@ -21,8 +22,8 @@ schema/                  Zod-Datenmodell (einzige Quelle der Wahrheit)
 firestore.rules          Security Rules
 src/app/                 Routen (Expo Router) – nur dünne Re-Exports
 src/core/                Kern: Firebase, Login, Session, Haushalt, Personen, Einladung
-src/catalog/             Zutaten-Katalog (geteilt von allen Modulen)
-src/lib/                 Reine Logik: Parser, Einheiten, Katalog-Abgleich, Kategorien
+src/catalog/             Katalog (geteilt von allen Modulen): Artikel, Labels, Listen, Artikel-Blatt
+src/lib/                 Reine Logik: Parser, Einheiten, Katalog-Abgleich, Listen, Startinhalt
 src/modules/shopping/    Modul Einkaufsliste (api.ts = öffentliche Schnittstelle für andere Module)
 src/modules/recipes/     Modul Rezepte: Import, Formular, Skalieren, Kochmodus, Übernahme auf die Einkaufsliste
 src/modules/index.ts     Modul-Registry (Tab pro Modul, gesteuert über household.activeModules)
@@ -38,7 +39,7 @@ oder ein EAS-Account für Cloud-Builds.
 ```bash
 npm install
 npm run typecheck && npm run lint
-npm test                # Parser, Einheiten, Gruppierung, Katalog-Abgleich, Rezept-Import
+npm test                # Parser, Einheiten, Listen, Katalog-Abgleich, Rezepte
 npm run test:rules      # Security Rules im Emulator
 ```
 

@@ -20,6 +20,14 @@ export default function TabsLayout() {
           }}
         />
       ))}
+      {/* Der Katalog gehört zum Kern und ist immer da. */}
+      <Tabs.Screen
+        name="articles"
+        options={{
+          title: 'Artikel',
+          tabBarIcon: ({ color, size }) => <Ionicons name="pricetags-outline" color={color as string} size={size} />,
+        }}
+      />
       <Tabs.Screen
         name="household"
         options={{
