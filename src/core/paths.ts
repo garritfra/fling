@@ -7,4 +7,10 @@ export const householdRef = (householdId: string) => doc(db, 'households', house
 export const householdCollection = (householdId: string, name: string) =>
   collection(db, 'households', householdId, name);
 
+/**
+ * Everything in a household except its people. Add new collections here, otherwise they are left
+ * behind when an account is deleted.
+ */
+export const contentCollections = ['shoppingItems', 'recipes', 'recipeDrafts', 'ingredients', 'labels', 'lists'];
+
 export const inviteRef = (code: string) => doc(db, 'invites', code);

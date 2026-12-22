@@ -1,45 +1,116 @@
 import { statusCodes } from '@react-native-google-signin/google-signin';
-import { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../i18n';
-import { Button, Centered } from '../../ui/components';
-import { createStyles } from '../../ui/theme';
-import { signInWithGoogle } from '../auth';
+import { authErrorKey } from '../../lib/authErrors';
+import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components';
+import { createStyles, spacing } from '../../ui/theme';
+import { resetPassword, signInWithEmail, signInWithGoogle } from '../auth';
 
 export function SignInScreen() {
   const { t } = useI18n();
   const styles = useStyles();
-  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState<'google' | 'email' | 'reset' | null>(null);
+  const passwordInput = useRef<InputRef>(null);
+  const canSignIn = !!email.trim() && !!password;
 
-  async function signIn() {
-    setBusy(true);
+  async function run(action: 'google' | 'email', signIn: () => Promise<unknown>) {
+    setBusy(action);
     try {
-      await signInWithGoogle();
+      await signIn();
     } catch (error) {
-      const code = (error as { code?: string }).code;
-      if (code !== statusCodes.IN_PROGRESS) {
-        Alert.alert(t('signIn.failed'), error instanceof Error ? error.message : String(error));
+      if ((error as { code?: string }).code !== statusCodes.IN_PROGRESS) {
+        const key = authErrorKey(error);
+        Alert.alert(t('signIn.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
       }
     } finally {
-      setBusy(false);
+      setBusy(null);
+    }
+  }
+
+  const submitEmail = () => {
+    if (canSignIn && !busy) run('email', () => signInWithEmail(email, password));
+  };
+
+  async function reset() {
+    const address = email.trim();
+    if (!address) {
+      Alert.alert(t('signIn.resetTitle'), t('signIn.enterEmail'));
+      return;
+    }
+    setBusy('reset');
+    try {
+      await resetPassword(address);
+      Alert.alert(t('signIn.resetTitle'), t('signIn.resetSent', { email: address }));
+    } catch (error) {
+      Alert.alert(t('signIn.resetTitle'), t(authErrorKey(error) ?? 'signIn.resetFailed'));
+    } finally {
+      setBusy(null);
     }
   }
 
   return (
     <SafeAreaView style={styles.screen}>
-      <Centered>
-        <Text style={styles.title}>Fling</Text>
-        <Text style={styles.subtitle}>{t('signIn.subtitle')}</Text>
-        <Button title={t('signIn.google')} loading={busy} onPress={signIn} style={styles.button} />
-      </Centered>
+      <KeyboardAvoid>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={styles.title}>Fling</Text>
+          <Text style={styles.subtitle}>{t('signIn.subtitle')}</Text>
+          <Button
+            title={t('signIn.google')}
+            loading={busy === 'google'}
+            disabled={!!busy}
+            onPress={() => run('google', signInWithGoogle)}
+          />
+          <Text style={styles.or}>{t('signIn.or')}</Text>
+          <Input
+            value={email}
+            onChangeText={setEmail}
+            placeholder={t('signIn.email')}
+            accessibilityLabel={t('signIn.email')}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordInput.current?.focus()}
+          />
+          <Input
+            ref={passwordInput}
+            value={password}
+            onChangeText={setPassword}
+            placeholder={t('signIn.password')}
+            accessibilityLabel={t('signIn.password')}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+            returnKeyType="go"
+            onSubmitEditing={submitEmail}
+          />
+          <Button
+            title={t('signIn.withEmail')}
+            variant="secondary"
+            loading={busy === 'email'}
+            disabled={!canSignIn || !!busy}
+            onPress={submitEmail}
+          />
+          <Pressable accessibilityRole="button" disabled={!!busy} hitSlop={8} onPress={reset}>
+            <Text style={styles.link}>{t('signIn.forgot')}</Text>
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }
 
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  title: { fontSize: 40, fontWeight: '800', color: colors.primary },
-  subtitle: { fontSize: 16, color: colors.muted },
-  button: { alignSelf: 'stretch' },
+  content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, gap: spacing.m },
+  title: { fontSize: 40, fontWeight: '800', color: colors.primary, textAlign: 'center' },
+  subtitle: { fontSize: 16, color: colors.muted, textAlign: 'center', marginBottom: spacing.m },
+  or: { color: colors.muted, textAlign: 'center', marginTop: spacing.m },
+  link: { color: colors.primary, textAlign: 'center', paddingVertical: spacing.s },
 }));

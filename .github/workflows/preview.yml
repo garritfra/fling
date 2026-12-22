@@ -1,0 +1,41 @@
+name: PR preview
+
+# Publishes the JavaScript of a pull request with EAS Update and comments a QR code that opens it in
+# the installed development build. Skipped until EAS is set up, see "Pull request previews" in the README.
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    # Forks and Dependabot have no access to the Expo token.
+    if: >-
+      vars.EAS_PROJECT_ID != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    env:
+      APP_VARIANT: development
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci --no-audit
+      - uses: expo/expo-github-action/preview@v9
+        with:
+          command: >-
+            eas update --auto --branch pr-${{ github.event.pull_request.number }}
+            --platform android --environment development
