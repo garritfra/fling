@@ -27,6 +27,7 @@ src/catalog/             Katalog (geteilt von allen Modulen): Artikel, Labels, L
 src/lib/                 Reine Logik: Parser, Einheiten, Katalog-Abgleich, Listen, Startinhalt
 src/modules/shopping/    Modul Einkaufsliste (api.ts = öffentliche Schnittstelle für andere Module)
 src/modules/recipes/     Modul Rezepte: Import, Formular, Skalieren, Kochmodus, Übernahme auf die Einkaufsliste
+src/legacy/              Begrüßung und Übernahme von Listen und Vorlagen aus der Flutter-App
 src/modules/index.ts     Modul-Registry (Tab pro Modul, gesteuert über household.activeModules)
 test/unit/               Unit-Tests (vitest)
 test/rules/              Security-Rules-Tests gegen den Firestore-Emulator
@@ -110,9 +111,10 @@ EAS ist nicht eingerichtet; `eas.json` enthält nur ein Profil für Development 
 ## Hinweise
 
 - **Die bisherige Flutter-App (0.11.x) läuft auf demselben Projekt `fling-list` weiter**, als App und im
-  Web. Ihre Daten (`users`, `households/{id}/members`, `lists`, `templates`) liest die neue App nicht.
-  Die mit „Legacy“ markierten Teile von `firestore.rules`, die Indizes in `firestore.indexes.json` und
-  die deployten Cloud Functions werden nur noch für sie gebraucht.
+  Web. Ihre Daten (`users`, `households/{id}/members`, `lists`, `templates`) liest die neue App nur für die
+  Übernahme (`src/legacy/`, Spezifikation 6.6) und löscht sie nie; sie ergänzt am alten Haushalt nur
+  `importedInto`. Die Indizes in `firestore.indexes.json` und die deployten Cloud Functions werden nur noch
+  für die alte App gebraucht, die mit „Legacy“ markierten Teile von `firestore.rules` für beides.
 - Der Firestore-Emulator-Test nutzt `firebase@13.1.0` als devDependency. Die Version muss zu der von
   `@react-native-firebase/app` mitgebrachten passen, sonst lädt `@firebase/rules-unit-testing` zwei
   Kopien des compat-SDKs.

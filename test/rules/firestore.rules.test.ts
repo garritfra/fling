@@ -212,6 +212,27 @@ describe('Legacy: Daten der bisherigen Flutter-App', () => {
     await assertFails(deleteDoc(doc(db, 'households/h1')));
   });
 
+  it('Übernahme in einen neuen Haushalt: alles lesen, zusammen schreiben und den alten markieren', async () => {
+    const db = as('anna');
+    await assertSucceeds(
+      setDoc(doc(db, 'households/new1'), { name: 'Neu', memberUids: ['anna'], activeModules: [], createdAt: Timestamp.now() }),
+    );
+    await assertSucceeds(getDocs(collection(db, 'households/old1/lists/l1/items')));
+    await assertSucceeds(getDocs(collection(db, 'households/old1/templates/t1/items')));
+    const write = (target: string, legacy: string) => {
+      const batch = writeBatch(db);
+      batch.set(doc(db, `households/${target}/shoppingItems/legacy-i1`), { ingredientId: 'milk' });
+      batch.update(doc(db, `households/${target}`), { activeModules: arrayUnion('recipes') });
+      batch.update(doc(db, `households/${legacy}`), { importedInto: arrayUnion(target) });
+      return batch.commit();
+    };
+    await assertSucceeds(write('new1', 'old1'));
+    // Weder in fremde Haushalte hinein noch aus fremden heraus.
+    await assertFails(write('h1', 'old1'));
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'households/old9'), { name: 'Fremd' }));
+    await assertFails(write('new1', 'old9'));
+  });
+
   it('memberUids lässt sich nicht nachträglich in einen alten Haushalt schreiben', async () => {
     await assertFails(updateDoc(doc(as('anna'), 'households/old1'), { memberUids: ['anna'] }));
   });

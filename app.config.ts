@@ -9,7 +9,7 @@ const variant = process.env.APP_VARIANT === 'production' ? 'production' : 'devel
 const isProd = variant === 'production';
 
 // Google Play nimmt jede Nummer nur einmal an: vor jedem Upload erhöhen.
-const versionCode = 25;
+const versionCode = 26;
 
 const googleServicesFile = `./firebase/${isProd ? 'prod' : 'dev'}/google-services.json`;
 
