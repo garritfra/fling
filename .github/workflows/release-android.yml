@@ -1,0 +1,62 @@
+name: Deploy to Play Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: Fastlane lane
+        required: true
+        default: beta
+        type: choice
+        options:
+          - beta
+          - promote_to_production
+
+permissions: read-all
+
+concurrency: release-android
+
+jobs:
+  fastlane-deploy:
+    runs-on: ubuntu-latest
+    env:
+      APP_VARIANT: production
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: ruby/setup-ruby@v1.349.0
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      # Freigeben verschiebt nur den Stand aus dem Beta-Track, gebaut wird dafür nichts.
+      - if: inputs.lane == 'beta'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - if: inputs.lane == 'beta'
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '21'
+      - if: inputs.lane == 'beta'
+        run: npm ci --no-audit
+      - if: inputs.lane == 'beta'
+        run: npm run typecheck && npm test
+      - if: inputs.lane == 'beta'
+        run: npx expo prebuild --platform android --no-install
+      - name: Configure Keystore
+        if: inputs.lane == 'beta'
+        run: |
+          echo "$PLAY_STORE_UPLOAD_KEY" | base64 --decode > "$RUNNER_TEMP/upload-keystore.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
+        env:
+          PLAY_STORE_UPLOAD_KEY: ${{ secrets.PLAY_STORE_UPLOAD_KEY }}
+
+      - run: bundle exec fastlane "$LANE"
+        env:
+          LANE: ${{ inputs.lane }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          PLAY_STORE_CONFIG_JSON: ${{ secrets.PLAY_STORE_CONFIG_JSON }}

@@ -1,11 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { version } from './package.json';
 
 // Zwei Firebase-Projekte: `development` (Tests, Emulator) und `production` (echte Liste).
 // Die Variante wird über APP_VARIANT gesetzt (eas.json setzt sie pro Build-Profil).
 const variant = process.env.APP_VARIANT === 'production' ? 'production' : 'development';
 const isProd = variant === 'production';
+
+// Google Play nimmt jede Nummer nur einmal an: vor jedem Upload erhöhen.
+const versionCode = 25;
 
 const googleServicesFile = `./firebase/${isProd ? 'prod' : 'dev'}/google-services.json`;
 
@@ -25,7 +29,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: isProd ? 'Fling' : 'Fling (dev)',
   slug: 'fling',
   scheme: 'fling',
-  version: '1.0.0',
+  version,
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   userInterfaceStyle: 'light',
@@ -33,7 +37,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   updates: easProjectId ? { url: `https://u.expo.dev/${easProjectId}` } : undefined,
   android: {
     package: isProd ? 'de.garritfra.fling' : 'de.garritfra.fling.dev',
+    versionCode,
     googleServicesFile,
+    // Nur der Development Build braucht das Overlay-Recht (Fehleranzeige); Dateizugriff braucht die App nie.
+    blockedPermissions: [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      ...(isProd ? ['android.permission.SYSTEM_ALERT_WINDOW'] : []),
+    ],
     adaptiveIcon: {
       backgroundColor: '#E6F4FE',
       foregroundImage: './assets/images/android-icon-foreground.png',

@@ -2,7 +2,7 @@
   "project_info": {
     "project_number": "282771899974",
     "project_id": "fling-list",
-    "storage_bucket": "fling-list.appspot.com"
+    "storage_bucket": "fling-list.firebasestorage.app"
   },
   "client": [
     {
@@ -14,7 +14,15 @@
       },
       "oauth_client": [
         {
-          "client_id": "282771899974-kjgfi70k6pu25hlvf38eou0knm2dmscj.apps.googleusercontent.com",
+          "client_id": "282771899974-0bh5agldl7c9lhgs4in111deao6fivep.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "de.garritfra.fling",
+            "certificate_hash": "8e0ee96ade052ecb86f84521b8050a02f3de146f"
+          }
+        },
+        {
+          "client_id": "282771899974-79olbrhjnig5vs2airjl69kkivp0flou.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
@@ -27,15 +35,8 @@
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "282771899974-kjgfi70k6pu25hlvf38eou0knm2dmscj.apps.googleusercontent.com",
+              "client_id": "282771899974-79olbrhjnig5vs2airjl69kkivp0flou.apps.googleusercontent.com",
               "client_type": 3
-            },
-            {
-              "client_id": "282771899974-el4c2ta3difk8h5c5mefb26s1qn2v2sf.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "com.example.fling"
-              }
             }
           ]
         }

@@ -46,7 +46,7 @@ Bewusst nicht Teil des Projekts (bis auf Weiteres):
 | Rezeptformat | schema.org/Recipe plus dokumentierte Erweiterung | Etablierter Standard, Rezeptseiten liefern ihn bereits |
 | Schema-Definition | Einmal in Zod, daraus JSON Schema generiert | Eine Quelle der Wahrheit für App, n8n und LLM-Ausgabe |
 | AI/Automatisierung | n8n als optionaler Zulieferer | App funktioniert vollständig ohne n8n |
-| Verteilung | Google Play, interner Test-Track; EAS Build; EAS Update | Normale Installation und automatische Updates, schnelle Hotfixes |
+| Verteilung | Google Play, Beta-Track, dann Produktion; Build mit GitHub Actions und fastlane | Normale Installation und automatische Updates; derselbe Weg und dieselben Schlüssel wie bei der Flutter-App. EAS Update für schnelle Hotfixes ist vorbereitet, aber nicht eingerichtet |
 
 ## 4. Grundregeln
 

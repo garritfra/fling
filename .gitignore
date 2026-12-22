@@ -28,3 +28,8 @@ npm-debug.*
 firebase-debug.*
 firestore-debug.log
 ui-debug.log
+
+vendor/bundle
+.bundle/
+fastlane/report.xml
+fastlane/README.md

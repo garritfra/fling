@@ -1,0 +1,43 @@
+# Läuft in .github/workflows/release-android.yml. android/ muss vorher mit
+# `APP_VARIANT=production npx expo prebuild --platform android` erzeugt worden sein.
+
+default_platform(:android)
+
+platform :android do
+  desc "Baut das signierte App Bundle"
+  lane :build do
+    gradle(
+      project_dir: "android",
+      task: "bundle",
+      build_type: "Release",
+      flags: "-Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=1g'",
+      print_command: false,
+      properties: {
+        "android.injected.signing.store.file" => ENV.fetch("KEYSTORE_FILE"),
+        "android.injected.signing.store.password" => ENV.fetch("KEYSTORE_STORE_PASSWORD"),
+        "android.injected.signing.key.alias" => ENV.fetch("KEYSTORE_KEY_ALIAS"),
+        "android.injected.signing.key.password" => ENV.fetch("KEYSTORE_KEY_PASSWORD"),
+      }
+    )
+  end
+
+  desc "Baut die App und lädt sie in den Beta-Track von Google Play"
+  lane :beta do
+    build
+    upload_to_play_store(
+      track: "beta",
+      aab: "android/app/build/outputs/bundle/release/app-release.aab",
+      json_key_data: ENV.fetch("PLAY_STORE_CONFIG_JSON"),
+    )
+  end
+
+  desc "Gibt den Stand aus dem Beta-Track für alle frei"
+  lane :promote_to_production do
+    upload_to_play_store(
+      track: "beta",
+      track_promote_to: "production",
+      skip_upload_changelogs: true,
+      json_key_data: ENV.fetch("PLAY_STORE_CONFIG_JSON"),
+    )
+  end
+end

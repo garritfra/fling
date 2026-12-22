@@ -81,29 +81,35 @@ EXPO_PUBLIC_USE_EMULATOR=true npm start
 # Physisches Gerät statt Android-Emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP des Rechners>
 ```
 
-## Builds und Verteilung (EAS)
+## Release (Google Play)
 
-Einmalig: `npx eas-cli init`, dann die Projekt-ID als `EAS_PROJECT_ID` in den EAS-Umgebungsvariablen
-und lokal setzen (aktiviert EAS Update in `app.config.ts`).
+Gebaut und hochgeladen wird in GitHub Actions mit fastlane (`fastlane/Fastfile`). Signiert wird mit dem
+Upload-Key der bisherigen Flutter-App; Schlüssel und Play-Zugang liegen in den Secrets des Repositorys.
 
-```bash
-npx eas-cli build --profile development --platform android   # Dev-Client für dev-Projekt
-npx eas-cli build --profile production --platform android    # AAB für Google Play
-npx eas-cli submit --profile production --platform android   # interner Test-Track
-npx eas-cli update --channel production                      # OTA-Hotfix
-```
+1. `version` in `package.json` (`npm version <version> --no-git-tag-version`) und `versionCode` in
+   `app.config.ts` erhöhen. Google Play nimmt jeden `versionCode` nur einmal an.
+2. `CHANGELOG.md` ergänzen und mit dem Namen der Version committen.
+3. `git tag -a v<version> -m "$(git shortlog <letzter Tag>..HEAD)"` und `git push --follow-tags`.
+4. In den Beta-Track laden: `gh workflow run release-android.yml --ref v<version> -f lane=beta`
+5. Beta testen, dann für alle freigeben:
+   `gh workflow run release-android.yml --ref v<version> -f lane=promote_to_production`
+6. GitHub-Release mit dem Changelog der Version anlegen.
 
-Der Production-Build nutzt dasselbe Paket `de.garritfra.fling` wie die bisherige Flutter-App
-(letzter versionCode: 24). Vor dem ersten Upload den EAS-versionCode höher setzen:
-`npx eas-cli build:version:set --platform android`.
-Den SHA-1 des EAS-Upload-Keys bzw. des Play-App-Signing-Keys im Firebase-Projekt `fling-list` eintragen,
-sonst schlägt Google Sign-In fehl.
+Google Sign-In funktioniert nur, wenn der SHA-1 des Play-App-Signing-Keys im Firebase-Projekt
+`fling-list` eingetragen ist (ist er seit 1.0.0). Danach muss `firebase/prod/google-services.json` neu
+heruntergeladen werden.
+
+Security Rules und Indizes deployt der CI-Workflow bei jedem Push auf `main` nach `fling-list`.
+
+EAS ist nicht eingerichtet; `eas.json` enthält nur ein Profil für Development Builds. EAS Update
+(Hotfixes ohne Play Store) schaltet sich in `app.config.ts` ein, sobald `EAS_PROJECT_ID` gesetzt ist.
 
 ## Hinweise
 
-- **Rules erst beim Umstieg nach `fling-list` deployen.** Die neuen Rules ersetzen die der bisherigen
-  App; deren Daten (`households/{id}/members`, `lists`) wären danach nicht mehr erreichbar.
-  Bis dahin nur gegen das dev-Projekt und den Emulator arbeiten.
+- **Die bisherige Flutter-App (0.11.x) läuft auf demselben Projekt `fling-list` weiter**, als App und im
+  Web. Ihre Daten (`users`, `households/{id}/members`, `lists`, `templates`) liest die neue App nicht.
+  Die mit „Legacy“ markierten Teile von `firestore.rules`, die Indizes in `firestore.indexes.json` und
+  die deployten Cloud Functions werden nur noch für sie gebraucht.
 - Der Firestore-Emulator-Test nutzt `firebase@13.1.0` als devDependency. Die Version muss zu der von
   `@react-native-firebase/app` mitgebrachten passen, sonst lädt `@firebase/rules-unit-testing` zwei
   Kopien des compat-SDKs.

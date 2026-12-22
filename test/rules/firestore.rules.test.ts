@@ -11,6 +11,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -153,5 +154,65 @@ describe('Einladung', () => {
 
   it('Code kann nicht ohne Beitritt als benutzt markiert werden', async () => {
     await assertFails(updateDoc(doc(as('mallory'), 'invites/VALID1'), { usedAt: Timestamp.now() }));
+  });
+});
+
+describe('Legacy: Daten der bisherigen Flutter-App', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'households/old1'), { name: 'Alt' });
+      await setDoc(doc(db, 'households/old1/members/anna'), {});
+      await setDoc(doc(db, 'households/old1/lists/l1'), { name: 'Einkauf' });
+      await setDoc(doc(db, 'households/old1/lists/l1/items/i1'), { text: 'Milch', checked: false });
+      await setDoc(doc(db, 'households/old1/templates/t1'), { name: 'Vorlage' });
+    });
+  });
+
+  it('eigenes Nutzerprofil lesen und schreiben, fremde nicht', async () => {
+    await assertSucceeds(setDoc(doc(as('anna'), 'users/anna'), { households: ['old1'] }));
+    await assertSucceeds(getDoc(doc(as('anna'), 'users/anna')));
+    await assertFails(getDoc(doc(as('bob'), 'users/anna')));
+  });
+
+  it('Mitglieder arbeiten weiter mit Haushalt, Listen und Vorlagen', async () => {
+    const db = as('anna');
+    await assertSucceeds(getDoc(doc(db, 'households/old1')));
+    await assertSucceeds(updateDoc(doc(db, 'households/old1'), { name: 'Umbenannt' }));
+    await assertSucceeds(getDocs(collection(db, 'households/old1/lists')));
+    await assertSucceeds(getDocs(query(collection(db, 'households/old1/lists/l1/items'), where('checked', '==', false))));
+    await assertSucceeds(setDoc(doc(db, 'households/old1/lists/l1/items/i2'), { text: 'Brot', checked: false }));
+    await assertSucceeds(updateDoc(doc(db, 'households/old1/lists/l1/items/i1'), { checked: true }));
+    await assertSucceeds(getDocs(collection(db, 'households/old1/templates')));
+    await assertSucceeds(deleteDoc(doc(db, 'households/old1/members/anna')));
+  });
+
+  it('Haushalt anlegen: erst das Dokument, dann sich selbst als Mitglied', async () => {
+    const db = as('carl');
+    await assertSucceeds(setDoc(doc(db, 'households/old2'), { name: 'Neu in der alten App' }));
+    await assertSucceeds(setDoc(doc(db, 'households/old2/members/carl'), {}));
+    await assertSucceeds(setDoc(doc(db, 'households/old2/lists/l1'), { name: 'Einkauf' }));
+  });
+
+  it('Fremde kommen nicht an alte Haushalte', async () => {
+    await assertFails(getDoc(doc(as('bob'), 'households/old1')));
+    await assertFails(getDoc(doc(as('bob'), 'households/old1/lists/l1/items/i1')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'households/old1')));
+  });
+
+  it('alte Regeln öffnen keine neuen Haushalte', async () => {
+    const db = as('mallory');
+    await assertFails(setDoc(doc(db, 'households/h1/members/mallory'), {}));
+    // Auch ein schon vorhandenes members-Dokument gibt in einem neuen Haushalt keine Rechte.
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'households/h1/members/mallory'), {}));
+    await assertFails(getDoc(doc(db, 'households/h1')));
+    await assertFails(getDoc(doc(db, 'households/h1/shoppingItems/i1')));
+    await assertFails(getDocs(collection(db, 'households/h1/lists')));
+    await assertFails(updateDoc(doc(db, 'households/h1'), { name: 'Übernommen' }));
+    await assertFails(deleteDoc(doc(db, 'households/h1')));
+  });
+
+  it('memberUids lässt sich nicht nachträglich in einen alten Haushalt schreiben', async () => {
+    await assertFails(updateDoc(doc(as('anna'), 'households/old1'), { memberUids: ['anna'] }));
   });
 });

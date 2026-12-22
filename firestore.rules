@@ -2,6 +2,10 @@ rules_version = '2';
 
 // Grundregel: Alles liegt unter households/{householdId}/. Zugriff hat, wer in memberUids steht.
 // Einzige haushaltsübergreifende Daten: invites/{code}.
+//
+// Übergangsweise gelten daneben die Regeln der bisherigen Flutter-App (0.11.x), damit deren Nutzer
+// weiter an ihre Listen kommen. Alles dazu heißt „legacy“ und betrifft nur Haushalte ohne
+// memberUids. Es kann weg, sobald niemand die alte App mehr benutzt.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -53,6 +57,22 @@ service cloud.firestore {
                 && after.size() == before.size() - 1));
     }
 
+    // Haushalt der alten App: Mitglied ist, wer ein Dokument unter members/{uid} hat.
+    function isLegacyHousehold(hid) {
+      return !('memberUids' in get(householdPath(hid)).data);
+    }
+
+    function isLegacyMember(hid) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid))
+        && isLegacyHousehold(hid);
+    }
+
+    // Legacy: Nutzerprofil der alten App.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
     match /households/{hid} {
       // Lesen über resource.data, damit die Abfrage "memberUids array-contains uid" erlaubt ist.
       allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
@@ -62,6 +82,24 @@ service cloud.firestore {
         && request.resource.data.activeModules is list;
       allow update: if isMemberUpdate() || isJoining(hid);
       allow delete: if false;
+
+      // Legacy: memberUids darf dabei nicht dazukommen, sonst würde aus dem Haushalt ein neuer.
+      allow get, delete: if isLegacyMember(hid);
+      allow create: if signedIn() && !('memberUids' in request.resource.data);
+      allow update: if isLegacyMember(hid) && !('memberUids' in request.resource.data);
+
+      // Legacy: Die alte App trägt beim Anlegen das erste Mitglied selbst ein. Dadurch kann sich wie
+      // bisher jeder in einen alten Haushalt eintragen, dessen ID er kennt – in einen neuen nicht.
+      match /members/{uid} {
+        allow read, write: if isLegacyMember(hid);
+        allow create: if signedIn() && request.auth.uid == uid && isLegacyHousehold(hid);
+      }
+      match /lists/{document=**} {
+        allow read, write: if isLegacyMember(hid);
+      }
+      match /templates/{document=**} {
+        allow read, write: if isLegacyMember(hid);
+      }
 
       // Nur Unterkollektionen: {document=**} allein würde in Rules v2 auch den Haushalt selbst treffen.
       match /{collection}/{document=**} {
