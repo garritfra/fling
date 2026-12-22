@@ -11,6 +11,9 @@ export interface QueryState<T> {
   fromCache: boolean;
 }
 
+const RETRY_MIN_MS = 1_000;
+const RETRY_MAX_MS = 60_000;
+
 const initial: QueryState<never> = { data: [], loaded: false, fromCache: true };
 
 function parse<T>(schema: z.ZodType<T>, id: string, raw: unknown): WithId<T> | undefined {
@@ -33,17 +36,36 @@ export function useQuery<T>(key: string, makeQuery: () => Query | null, schema: 
   useEffect(() => {
     const q = makeQuery();
     if (!q) return;
-    return onSnapshot(
-      q,
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        const data = snapshot.docs
-          .map((d) => parse(schema, d.id, d.data()))
-          .filter((d): d is WithId<T> => d !== undefined);
-        setState({ key, data, loaded: true, fromCache: snapshot.metadata.fromCache });
-      },
-      (error) => console.warn(`Listener ${key} fehlgeschlagen`, error),
-    );
+    let unsubscribe = () => {};
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let delay = RETRY_MIN_MS;
+
+    const subscribe = () => {
+      unsubscribe = onSnapshot(
+        q,
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (!snapshot.metadata.fromCache) delay = RETRY_MIN_MS;
+          const data = snapshot.docs
+            .map((d) => parse(schema, d.id, d.data()))
+            .filter((d): d is WithId<T> => d !== undefined);
+          setState({ key, data, loaded: true, fromCache: snapshot.metadata.fromCache });
+        },
+        // Nach einem Fehler liefert ein Listener nichts mehr. Das passiert beim ersten Login: Der neue
+        // Haushalt steht schon im Cache, der Server kennt ihn aber noch nicht und lehnt ab.
+        (error) => {
+          console.warn(`Listener ${key} fehlgeschlagen`, error);
+          unsubscribe();
+          retry = setTimeout(subscribe, delay);
+          delay = Math.min(delay * 2, RETRY_MAX_MS);
+        },
+      );
+    };
+    subscribe();
+    return () => {
+      clearTimeout(retry);
+      unsubscribe();
+    };
     // makeQuery und schema sind über key abgedeckt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

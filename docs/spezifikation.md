@@ -56,7 +56,8 @@ Diese Regeln gelten für den Kern und jedes Modul:
 2. **Einträge werden angehängt, Summen und Zustände berechnet.** Mengen auf der Einkaufsliste, Salden, Fortschritt werden nie als gemeinsam bearbeitetes Feld gespeichert. Neue Dokumente kollidieren offline nie.
 3. **Module verweisen auf Personen (`personId`), nie direkt auf Accounts (`uid`).**
 4. **Module ändern keine Daten anderer Module.** Einzige Ausnahme: Die Einkaufsliste stellt eine definierte Funktion zum Hinzufügen bereit, die Rezepte und Wochenplan nutzen (siehe 6.2).
-5. **Alles, was von außen kommt (URL-Import, n8n), ist zuerst ein Entwurf** und wird vor dem Speichern geprüft. Von Hand Angelegtes wird direkt gespeichert.
+   Die einmalige Übernahme aus der alten App (siehe 6.6) ist kein Modul und legt Artikel, Einträge und Rezepte direkt an.
+5. **Alles, was von außen kommt (URL-Import, n8n), ist zuerst ein Entwurf** und wird vor dem Speichern geprüft. Von Hand Angelegtes und die eigenen Vorlagen aus der alten App werden direkt gespeichert.
 
 ## 5. Datenmodell (Firestore)
 
@@ -293,6 +294,26 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 - **Einsortieren:** ein Durchlauf, der nacheinander alle Artikel ohne Label im Artikel-Blatt zeigt.
 - Doppelte Artikel können zusammengeführt werden; einer wird zum Alias des anderen.
 - **Artikel-Tab:** Katalog mit Suche, Filter nach Label (inklusive „Ohne Label“) und Artikel anlegen; dazu die Label-Verwaltung. Dort führt die Artikelzahl eines Labels zum darauf gefilterten Katalog.
+
+### 6.6 Begrüßung und Übernahme aus der alten App
+
+- Beim ersten Start stellt ein Pop-up die neue App vor: gemeinsame Einkaufsliste, Rezepte, gemeinsamer Haushalt. Es führt auch zur Eingabe eines Einladungscodes. Es erscheint einmal je Gerät und Account; ohne Netz wartet es auf den nächsten Start.
+- Hat der Account Daten aus der Flutter-App (0.11.x), bietet das Pop-up an, sie in den aktuellen Haushalt zu übernehmen. Wer mehrere alte Haushalte hat, wählt aus. Wer ablehnt, findet die Übernahme weiter im Haushalt-Tab.
+
+| Alt | Neu |
+|---|---|
+| Liste | Label und Liste mit diesem Namen |
+| Offener Eintrag | Artikel mit diesem Label, dazu ein Eintrag auf der Einkaufsliste |
+| Erledigter Eintrag | nur der Artikel |
+| Tag | weiteres Label |
+| Vorlage | Rezept ohne Zubereitung, mit den Basis-Portionen eines leeren Formulars |
+
+- Vorhandene Labels, Listen und Artikel werden am Namen erkannt und weiterverwendet.
+- Tags, die wie eine Vorlage heißen, werden nicht zu Labels: Die alte App hat sie beim Anwenden der Vorlage selbst vergeben.
+- **Die alten Daten werden nicht gelöscht.** Der alte Haushalt merkt sich in `importedInto`, in welche neuen Haushalte er übernommen wurde, und wird dort nicht mehr angeboten. Gelöscht wird alles auf einmal, wenn die alte App abgeschaltet ist.
+- Hat ein anderes Mitglied den alten Haushalt schon in einen anderen neuen übernommen, ist er nicht vorausgewählt. Die App rät, sich dorthin einladen zu lassen.
+- Eine abgebrochene Übernahme lässt sich wiederholen, ohne dass etwas doppelt entsteht.
+- Gefunden werden die Daten nur, wenn der Google-Login zum selben Firebase-Account führt. Für Gmail-Adressen verknüpft Firebase das von selbst.
 
 ## 7. Rezeptformat
 
