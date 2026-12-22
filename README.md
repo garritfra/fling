@@ -89,6 +89,35 @@ EXPO_PUBLIC_USE_EMULATOR=true npm start
 # Physical device instead of the Android emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP of your computer>
 ```
 
+### Pull request previews
+
+`.github/workflows/preview.yml` publishes the JavaScript of each pull request with EAS Update and comments
+a QR code that opens it in the installed development build ("Fling (dev)", dev Firebase project). Changes
+to native dependencies, the app config or the app version need a new development build, and changed
+Firestore rules are not deployed. Pull requests from forks and Dependabot get no preview.
+
+The workflow is skipped until this one-time setup is done:
+
+1. `npx eas-cli login`, create a project with the slug `fling` on [expo.dev](https://expo.dev) and copy its ID.
+2. `gh variable set EAS_PROJECT_ID --body <project-id>`, and `gh secret set EXPO_TOKEN` with an
+   [access token](https://expo.dev/settings/access-tokens).
+3. Make the ID available to EAS builds: add `EAS_PROJECT_ID` to the project's `development` environment on
+   expo.dev.
+4. `EAS_PROJECT_ID=<project-id> npx eas-cli build --profile development --platform android`, register the
+   keystore's SHA-1 in the dev Firebase project (see above) and install the build on the phone.
+
+## Test APK
+
+`.github/workflows/android-apk.yml` builds a signed production APK (64-bit ARM) for every push to `main` and
+every version tag. Download it from the artifacts of the
+[latest run](https://github.com/garritfra/fling/actions/workflows/android-apk.yml); GitHub deletes artifacts
+after 90 days by default.
+
+- The APK is signed with the upload key, the Play Store version with the Play app signing key. Android does not
+  install one over the other: uninstall the Play Store version first.
+- Google Sign-In needs the upload key's SHA-1 (shown in the summary of each run) to be registered for
+  `de.garritfra.fling` in the Firebase project `fling-list`.
+
 ## Release (Google Play)
 
 GitHub Actions builds and uploads the app with fastlane (`fastlane/Fastfile`). It is signed with the
