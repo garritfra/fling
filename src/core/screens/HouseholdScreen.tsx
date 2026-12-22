@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
 import { changeLanguage, languages, useI18n, type Language } from '../../i18n';
 import { useLegacyImport } from '../../legacy/LegacyImport';
+import { nextAdmin, residentsOf, type Resident } from '../../lib/households';
 import { modules } from '../../modules';
 import { Button, Chip, CommitInput, Input, Section } from '../../ui/components';
 import { createStyles, spacing, useColors } from '../../ui/theme';
@@ -19,10 +20,10 @@ import {
   createInvite,
   leaveHousehold,
   renameHousehold,
-  renamePerson,
   setModuleActive,
 } from '../household';
 import { useReadySession } from '../session';
+import { PersonSheet } from './PersonSheet';
 
 /** Each language is listed under its own name, so it can be found in any setting. */
 const languageNames: Record<Language, string> = { en: 'English', de: 'Deutsch' };
@@ -34,6 +35,7 @@ export function HouseholdScreen() {
   const { user, households, household, setActiveHousehold, me, people } = useReadySession();
   const legacy = useLegacyImport();
   const [guestName, setGuestName] = useState('');
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [invite, setInvite] = useState<WithId<Invite> | null>(null);
   const [inviting, setInviting] = useState(false);
   const [newName, setNewName] = useState('');
@@ -65,14 +67,21 @@ export function HouseholdScreen() {
     setActiveHousehold(createHousehold(user.uid, me.displayName, name));
   }
 
+  const residents = residentsOf(household, people, user.uid);
+  const selected = residents.find((r) => r.key === selectedKey);
+
   const nextHousehold = households.find((h) => h.id !== household.id);
 
   function confirmLeave(next: WithId<Household>) {
+    const successor = nextAdmin(household, user.uid);
+    const successorName = people.find((p) => p.uid === successor)?.displayName ?? t('household.unnamed');
     Alert.alert(
       t('household.leaveTitle', { name: household.name }),
       household.memberUids.length === 1
         ? t('household.leaveLast')
-        : t('household.leaveText'),
+        : [t('household.leaveText'), successor ? t('household.leaveSuccessor', { name: successorName }) : '']
+            .filter(Boolean)
+            .join('\n\n'),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -86,11 +95,16 @@ export function HouseholdScreen() {
     );
   }
 
-  function role(person: (typeof people)[number]): string {
-    if (person.id === me.id) return t('household.roleYou');
-    if (!person.uid) return t('household.roleGuest');
-    return household.memberUids.includes(person.uid) ? t('household.roleMember') : t('household.roleFormer');
+  function residentName({ uid, person }: Resident): string {
+    const name = person?.displayName ?? t('household.unnamed');
+    return uid === user.uid ? t('household.you', { name }) : name;
   }
+
+  const roleNames: Record<Resident['role'], string> = {
+    admin: t('household.roleAdmin'),
+    member: t('household.roleMember'),
+    guest: t('household.roleGuest'),
+  };
 
   async function invitePerson() {
     setInviting(true);
@@ -154,15 +168,28 @@ export function HouseholdScreen() {
         </Section>
 
         <Section title={t('household.people')}>
-          {people.map((person) => (
-            <View key={person.id} style={styles.personRow}>
-              <CommitInput
-                style={styles.personName}
-                value={person.displayName}
-                onCommit={(name) => renamePerson(household.id, person.id, name)}
-              />
-              <Text style={styles.badge}>{role(person)}</Text>
-            </View>
+          {residents.map((resident) => (
+            <Pressable
+              key={resident.key}
+              style={styles.householdRow}
+              accessibilityRole="button"
+              onPress={() => setSelectedKey(resident.key)}
+            >
+              <View style={styles.avatar}>
+                {resident.person ? (
+                  <Text style={styles.avatarText}>{[...resident.person.displayName][0]?.toUpperCase()}</Text>
+                ) : (
+                  <Ionicons name="person-outline" size={18} color={colors.muted} />
+                )}
+              </View>
+              <View style={styles.personName}>
+                <Text style={styles.residentName} numberOfLines={1}>
+                  {residentName(resident)}
+                </Text>
+                <Text style={styles.muted}>{roleNames[resident.role]}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
           ))}
           <View style={styles.personRow}>
             <Input
@@ -180,25 +207,6 @@ export function HouseholdScreen() {
                 setGuestName('');
               }}
             />
-          </View>
-        </Section>
-
-        <Section title={t('household.modules')}>
-          <View style={styles.modules}>
-            {/* The shopping list is the start tab and always active. */}
-            {modules
-              .filter((m) => m.route !== 'index')
-              .map((m) => {
-                const active = household.activeModules.includes(m.id);
-                return (
-                  <Chip
-                    key={m.id}
-                    label={t(m.titleKey)}
-                    selected={active}
-                    onPress={() => setModuleActive(household.id, m.id, !active)}
-                  />
-                );
-              })}
           </View>
         </Section>
 
@@ -221,6 +229,25 @@ export function HouseholdScreen() {
           ) : (
             <Button title={t('invite.create')} loading={inviting} onPress={invitePerson} />
           )}
+        </Section>
+
+        <Section title={t('household.modules')}>
+          <View style={styles.modules}>
+            {/* The shopping list is the start tab and always active. */}
+            {modules
+              .filter((m) => m.route !== 'index')
+              .map((m) => {
+                const active = household.activeModules.includes(m.id);
+                return (
+                  <Chip
+                    key={m.id}
+                    label={t(m.titleKey)}
+                    selected={active}
+                    onPress={() => setModuleActive(household.id, m.id, !active)}
+                  />
+                );
+              })}
+          </View>
         </Section>
 
         <Section title={t('household.leaveSection')}>
@@ -282,6 +309,15 @@ export function HouseholdScreen() {
           Fling {Constants.expoConfig?.version} · {String(Constants.expoConfig?.extra?.variant)}
         </Text>
       </ScrollView>
+      {selected && (
+        <PersonSheet
+          key={selected.key}
+          household={household}
+          resident={selected}
+          ownUid={user.uid}
+          onClose={() => setSelectedKey(null)}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -303,7 +339,16 @@ const useStyles = createStyles((colors) => ({
   personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   personName: { flex: 1 },
   modules: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
-  badge: { color: colors.muted, minWidth: 64, textAlign: 'right' },
+  residentName: { fontSize: 17, color: colors.text },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+  },
+  avatarText: { fontSize: 16, fontWeight: '600', color: colors.primary },
   invite: { alignItems: 'center', gap: spacing.m, padding: spacing.l, backgroundColor: colors.surface, borderRadius: 10 },
   code: { fontSize: 40, fontWeight: '700', letterSpacing: 6, color: colors.text, fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted },
