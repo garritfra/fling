@@ -2,15 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useReadySession } from '../../core/session';
 import { ALL_LIST_ID, ALL_LIST_NAME, customLists, listLabelIds } from '../../lib/lists';
 import { Input, KeyboardAvoid } from '../../ui/components';
-import { colors, spacing } from '../../ui/theme';
+import { createStyles, spacing, useColors } from '../../ui/theme';
 import { createList, useLabels, useLists } from '../api';
 
 export function ListsScreen() {
+  const styles = useStyles();
   const { household } = useReadySession();
   const headerHeight = useHeaderHeight();
   const hid = household.id;
@@ -76,6 +77,8 @@ export function ListsScreen() {
 }
 
 function ListRow({ name, detail, onPress }: { name: string; detail: string; onPress: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Pressable style={styles.row} onPress={onPress}>
       <View style={styles.rowText}>
@@ -91,7 +94,7 @@ function ListRow({ name, detail, onPress }: { name: string; detail: string; onPr
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.l, paddingBottom: 80 },
   intro: { color: colors.muted, lineHeight: 20, marginBottom: spacing.l },
@@ -109,4 +112,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, color: colors.text },
   detail: { fontSize: 13, color: colors.muted, marginTop: 2 },
   link: { color: colors.primary, textAlign: 'center', marginTop: spacing.xl },
-});
+}));

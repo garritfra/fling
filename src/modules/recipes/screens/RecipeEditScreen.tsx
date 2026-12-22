@@ -1,12 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import type { SchemaOrgRecipe } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { Button, Centered } from '../../../ui/components';
-import { colors } from '../../../ui/theme';
+import { createStyles } from '../../../ui/theme';
 import { createDraft, createRecipe, deleteRecipe, updateRecipe, useRecipes } from '../api';
 import { emptyRecipe } from '../editor';
 import { buildDraftRecipe } from '../importRecipe';
@@ -50,6 +50,7 @@ export function RecipeNewScreen() {
 }
 
 export function RecipeEditScreen() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { household } = useReadySession();
   const recipes = useRecipes(household.id);
@@ -91,4 +92,4 @@ export function RecipeEditScreen() {
   );
 }
 
-const styles = StyleSheet.create({ muted: { color: colors.muted } });
+const useStyles = createStyles((colors) => ({ muted: { color: colors.muted } }));

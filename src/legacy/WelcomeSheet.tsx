@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Household, WithId } from '../../schema';
 import { Button, Section } from '../ui/components';
-import { colors, spacing } from '../ui/theme';
+import { createStyles, spacing, useColors } from '../ui/theme';
 import { importLegacyHouseholds } from './api';
 import { describeLegacyHousehold, importedElsewhereHint, type LegacyHousehold } from './data';
 
@@ -51,6 +51,8 @@ export function WelcomeSheet({
   onImported: (legacyIds: string[]) => void;
   onClose: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   // Was schon in einem anderen Haushalt liegt, gehört nicht ungefragt ein zweites Mal übernommen.
   const [selected, setSelected] = useState(() => legacy.filter((h) => h.importedInto.length === 0).map((h) => h.id));
@@ -173,11 +175,11 @@ export function WelcomeSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
   sheet: {
     flexShrink: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.sheet,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
@@ -202,4 +204,4 @@ const styles = StyleSheet.create({
   footer: { padding: spacing.l, gap: spacing.s, borderTopWidth: 1, borderTopColor: colors.border },
   error: { color: colors.danger },
   hint: { color: colors.muted, textAlign: 'center', fontSize: 13 },
-});
+}));

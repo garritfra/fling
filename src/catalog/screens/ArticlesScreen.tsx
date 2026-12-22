@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Label, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
 import { findIngredient, normalizeName } from '../../lib/catalog';
 import { labelsInDefaultOrder } from '../../lib/lists';
 import { Button, Chip, Input } from '../../ui/components';
-import { colors, spacing } from '../../ui/theme';
+import { createStyles, spacing, useColors } from '../../ui/theme';
 import { ArticleSheet, ArticleSortingRun } from '../ArticleSheet';
 import { createIngredient, useIngredients, useLabels, useLists } from '../api';
 
@@ -31,6 +31,8 @@ function matchesQuery(ingredient: Ingredient, query: string): boolean {
 
 /** Der Katalog: alle Artikel des Haushalts, nach Labels gefiltert. Bearbeitet wird im Artikel-Blatt. */
 export function ArticlesScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const { household } = useReadySession();
   const hid = household.id;
   const ingredients = useIngredients(hid);
@@ -205,7 +207,7 @@ export function ArticlesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
     flexDirection: 'row',
@@ -243,4 +245,4 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   name: { fontSize: 17, color: colors.text },
   detail: { fontSize: 13, color: colors.muted, marginTop: 2 },
-});
+}));

@@ -1,15 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { Button, Centered } from '../../../ui/components';
-import { colors } from '../../../ui/theme';
+import { createStyles } from '../../../ui/theme';
 import { acceptDraft, discardDraft, usePendingDrafts } from '../api';
 import { RecipeForm } from './RecipeForm';
 
 /** Prüf-Bildschirm: Alles, was von außen kommt, wird hier geprüft, bevor es ein Rezept wird. */
 export function DraftReviewScreen() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { household } = useReadySession();
   const hid = household.id;
@@ -53,4 +54,4 @@ export function DraftReviewScreen() {
   );
 }
 
-const styles = StyleSheet.create({ muted: { color: colors.muted } });
+const useStyles = createStyles((colors) => ({ muted: { color: colors.muted } }));
