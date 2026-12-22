@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { HowToStep, Ingredient, Recipe, WithId } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
@@ -10,7 +10,7 @@ import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { useI18n } from '../../../i18n';
 import { Button, Centered } from '../../../ui/components';
-import { colors, spacing } from '../../../ui/theme';
+import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useRecipes } from '../api';
 import { displayIngredient, scaleFactor } from '../scaling';
 import { ingredientsByStep } from '../stepIngredients';
@@ -18,6 +18,7 @@ import { ingredientsByStep } from '../stepIngredients';
 /** Cooking mode: one step per screen, large text, the display stays on, swipe to the next step. */
 export function CookModeScreen() {
   const { t } = useI18n();
+  const styles = useStyles();
   const { id, servings } = useLocalSearchParams<{ id: string; servings?: string }>();
   const { household } = useReadySession();
   const recipes = useRecipes(household.id);
@@ -44,6 +45,8 @@ export function CookModeScreen() {
 }
 
 function CookMode({ recipe, catalog, factor }: { recipe: WithId<Recipe>; catalog: WithId<Ingredient>[]; factor: number }) {
+  const colors = useColors();
+  const styles = useStyles();
   useKeepAwake();
   const { t } = useI18n();
   const { width } = useWindowDimensions();
@@ -126,7 +129,7 @@ function CookMode({ recipe, catalog, factor }: { recipe: WithId<Recipe>; catalog
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   muted: { color: colors.muted },
   header: {
@@ -147,4 +150,4 @@ const styles = StyleSheet.create({
   stepText: { fontSize: 26, lineHeight: 37, color: colors.text },
   footer: { flexDirection: 'row', gap: spacing.m, padding: spacing.l },
   footerButton: { flex: 1 },
-});
+}));

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePreventRemove } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { memo, useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Dimensions, Image, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Dimensions, Image, Keyboard, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
@@ -13,7 +13,7 @@ import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
 import { Button, Input, KeyboardAvoid, Section, Stepper, type InputRef } from '../../../ui/components';
-import { colors, spacing } from '../../../ui/theme';
+import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { minutesFromText } from '../duration';
 import {
   aliasesToLearn,
@@ -84,6 +84,8 @@ export function RecipeForm({
   autoFocusName?: boolean;
 }) {
   const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
   const [initial] = useState(() => initialFields(base));
   const [name, setName] = useState(initial.name);
   const [servings, setServings] = useState(initial.servings);
@@ -516,6 +518,8 @@ const IngredientRow = memo(function IngredientRow({
   onPick: (key: string, ingredientId: string) => void;
 }) {
   const { t, language } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
   const { key, text } = row;
   const line = useMemo(() => editedLine(row.line, row.text, catalog), [row, catalog]);
   const { target } = line;
@@ -601,6 +605,8 @@ function AssignmentSheet({
   onRemove: () => void;
 }) {
   const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
   const lineTarget = line.target;
   const insets = useSafeAreaInsets();
   /** Item name changed by the user; `null` means: as in the line. */
@@ -687,7 +693,7 @@ function AssignmentSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   viewport: { flex: 1 },
   content: { paddingBottom: spacing.xl },
@@ -736,7 +742,7 @@ const styles = StyleSheet.create({
     // Only as tall as the content, otherwise the ScrollView fills all the space up to the limit.
     flexGrow: 0,
     maxHeight: '90%',
-    backgroundColor: colors.background,
+    backgroundColor: colors.sheet,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
@@ -750,4 +756,4 @@ const styles = StyleSheet.create({
     padding: spacing.m,
   },
   candidateName: { flex: 1, fontSize: 16, color: colors.text },
-});
+}));

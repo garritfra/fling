@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Ingredient, WithId } from '../../schema';
 import { useI18n } from '../i18n';
@@ -11,7 +11,7 @@ import { reassignRecipeIngredient, useRecipes } from '../modules/recipes/api';
 import { recipesUsing } from '../modules/recipes/resolve';
 import { deleteShoppingItems, reassignIngredient, useShoppingItems } from '../modules/shopping/api';
 import { Button, Chip, CommitInput, Input, KeyboardAvoid, Section } from '../ui/components';
-import { colors, spacing } from '../ui/theme';
+import { createStyles, spacing, useColors } from '../ui/theme';
 import {
   addAlias,
   createLabel,
@@ -49,6 +49,7 @@ export function ArticleSheet({
   children?: ReactNode;
 }) {
   const { t } = useI18n();
+  const styles = useStyles();
   const ingredients = useIngredients(householdId);
   const labels = useLabels(householdId);
   const lists = useLists(householdId);
@@ -115,6 +116,8 @@ function ArticleFields({
   onManageLabels: () => void;
 }) {
   const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
   const { id, name, labelIds, pantryStaple, aliases } = ingredient;
   const [newLabel, setNewLabel] = useState('');
   const [newAlias, setNewAlias] = useState('');
@@ -227,6 +230,8 @@ function ArticleManagement({
   onOpenRecipe: (recipeId: string) => void;
 }) {
   const { t, language } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
   const items = useShoppingItems(householdId);
   const recipes = useRecipes(householdId);
   const [filter, setFilter] = useState('');
@@ -340,9 +345,9 @@ export function ArticleSortingRun({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: { maxHeight: '90%', backgroundColor: colors.background, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  sheet: { maxHeight: '90%', backgroundColor: colors.sheet, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   scroll: { flexShrink: 1 },
   content: { padding: spacing.xl, paddingBottom: spacing.l },
   footer: {
@@ -374,4 +379,4 @@ const styles = StyleSheet.create({
     padding: spacing.m,
   },
   rowText: { flex: 1, fontSize: 16, color: colors.text },
-});
+}));

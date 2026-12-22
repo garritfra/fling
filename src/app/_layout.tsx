@@ -1,18 +1,27 @@
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SessionProvider, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
-import { colors } from '../ui/theme';
+import { useColors, useIsDark } from '../ui/theme';
 
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
   const { status } = useSession();
   const { t } = useI18n();
+  const isDark = useIsDark();
+  const colors = useColors();
+
+  // Colors of the headers and the tab bar.
+  const navigationTheme = useMemo(() => {
+    if (!isDark) return DefaultTheme;
+    const { primary, background, surface, text, border } = colors;
+    return { ...DarkTheme, colors: { ...DarkTheme.colors, primary, background, card: surface, text, border } };
+  }, [isDark, colors]);
 
   useEffect(() => {
     if (status !== 'loading') SplashScreen.hide();
@@ -21,28 +30,30 @@ function RootNavigator() {
   if (status === 'loading') return null;
 
   return (
-    <Stack screenOptions={{ contentStyle: { backgroundColor: colors.background } }}>
-      <Stack.Protected guard={status === 'signedOut'}>
-        <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-      </Stack.Protected>
-      <Stack.Protected guard={status === 'needsPerson'}>
-        <Stack.Screen name="who-am-i" options={{ headerShown: false }} />
-      </Stack.Protected>
-      <Stack.Protected guard={status === 'ready'}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
-        <Stack.Screen name="lists" options={{ title: t('nav.lists') }} />
-        <Stack.Screen name="list/[id]" options={{ title: t('nav.editList') }} />
-        <Stack.Screen name="recipe/[id]" options={{ title: t('nav.recipe') }} />
-        <Stack.Screen name="recipe-draft/[id]" options={{ title: t('nav.reviewRecipe') }} />
-        <Stack.Screen name="recipe-new" options={{ title: t('nav.newRecipe') }} />
-        <Stack.Screen name="recipe-edit/[id]" options={{ title: t('nav.editRecipe') }} />
-        <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
-        {/* In cook mode, swiping moves between steps instead of going back. */}
-        <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false }} />
-        <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
-      </Stack.Protected>
-    </Stack>
+    <ThemeProvider value={navigationTheme}>
+      <Stack screenOptions={{ contentStyle: { backgroundColor: colors.background } }}>
+        <Stack.Protected guard={status === 'signedOut'}>
+          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={status === 'needsPerson'}>
+          <Stack.Screen name="who-am-i" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={status === 'ready'}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
+          <Stack.Screen name="lists" options={{ title: t('nav.lists') }} />
+          <Stack.Screen name="list/[id]" options={{ title: t('nav.editList') }} />
+          <Stack.Screen name="recipe/[id]" options={{ title: t('nav.recipe') }} />
+          <Stack.Screen name="recipe-draft/[id]" options={{ title: t('nav.reviewRecipe') }} />
+          <Stack.Screen name="recipe-new" options={{ title: t('nav.newRecipe') }} />
+          <Stack.Screen name="recipe-edit/[id]" options={{ title: t('nav.editRecipe') }} />
+          <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
+          {/* In cook mode, swiping moves between steps instead of going back. */}
+          <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false }} />
+          <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
+        </Stack.Protected>
+      </Stack>
+    </ThemeProvider>
   );
 }
 
@@ -60,7 +71,7 @@ export default function RootLayout() {
     // Gestures (dragging to sort labels) only work inside this view.
     <GestureHandlerRootView style={styles.root}>
       <SessionProvider>
-        <StatusBar style="dark" />
+        <StatusBar style="auto" />
         <RootNavigator />
       </SessionProvider>
     </GestureHandlerRootView>

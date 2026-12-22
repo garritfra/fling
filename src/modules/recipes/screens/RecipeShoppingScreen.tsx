@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
 import { createIngredient, useIngredients } from '../../../catalog/api';
@@ -10,7 +10,7 @@ import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
 import { Button, Centered, Stepper } from '../../../ui/components';
-import { colors, spacing } from '../../../ui/theme';
+import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { addShoppingItems, useShoppingItems } from '../../shopping/api';
 import { useRecipes } from '../api';
 import { alreadyOnList, shoppingCandidates, type ShoppingCandidate } from '../shopping';
@@ -22,6 +22,7 @@ import { alreadyOnList, shoppingCandidates, type ShoppingCandidate } from '../sh
  */
 export function RecipeShoppingScreen() {
   const { t, language } = useI18n();
+  const styles = useStyles();
   const { ids, servings } = useLocalSearchParams<{ ids: string; servings?: string }>();
   const { household, me } = useReadySession();
   const recipes = useRecipes(household.id);
@@ -73,6 +74,8 @@ function Checklist({
   initialServings?: number;
 }) {
   const { t, language } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
   const [servings, setServings] = useState<Record<string, number>>({});
   /** Deviations from the default (everything except pantry items is checked). */
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -177,7 +180,7 @@ function Checklist({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.l, paddingBottom: spacing.xl },
   muted: { color: colors.muted },
@@ -211,4 +214,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
-});
+}));

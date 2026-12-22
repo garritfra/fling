@@ -2,14 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
 import { changeLanguage, languages, useI18n, type Language } from '../../i18n';
 import { useLegacyImport } from '../../legacy/LegacyImport';
 import { modules } from '../../modules';
 import { Button, Chip, CommitInput, Input, Section } from '../../ui/components';
-import { colors, spacing } from '../../ui/theme';
+import { createStyles, spacing, useColors } from '../../ui/theme';
 import { signOut } from '../auth';
 import { openFeedback } from '../feedback';
 import {
@@ -29,6 +29,8 @@ const languageNames: Record<Language, string> = { en: 'English', de: 'Deutsch' }
 
 export function HouseholdScreen() {
   const { t, language } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
   const { user, households, household, setActiveHousehold, me, people } = useReadySession();
   const legacy = useLegacyImport();
   const [guestName, setGuestName] = useState('');
@@ -284,7 +286,7 @@ export function HouseholdScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.l, paddingBottom: 80 },
   title: { fontSize: 28, fontWeight: '700', color: colors.text, marginBottom: spacing.l },
@@ -306,4 +308,4 @@ const styles = StyleSheet.create({
   code: { fontSize: 40, fontWeight: '700', letterSpacing: 6, color: colors.text, fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted },
   footer: { color: colors.muted, textAlign: 'center', fontSize: 12 },
-});
+}));

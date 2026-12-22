@@ -1,8 +1,8 @@
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../i18n';
 import { Button, Section } from '../../ui/components';
-import { colors, spacing } from '../../ui/theme';
+import { createStyles, spacing } from '../../ui/theme';
 import { addPerson, claimPerson } from '../household';
 import { useSession } from '../session';
 
@@ -12,6 +12,7 @@ import { useSession } from '../session';
  */
 export function WhoAmIScreen() {
   const { t } = useI18n();
+  const styles = useStyles();
   const { user, household, people } = useSession();
   if (!user || !household) return null;
   const guests = people.filter((p) => !p.uid);
@@ -42,8 +43,8 @@ export function WhoAmIScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.xl, gap: spacing.l },
   title: { fontSize: 24, fontWeight: '700', color: colors.text },
-});
+}));

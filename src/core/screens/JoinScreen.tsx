@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { useIngredients } from '../../catalog/api';
 import { useI18n } from '../../i18n';
 import { useRecipes } from '../../modules/recipes/api';
 import { useShoppingItems } from '../../modules/shopping/api';
 import { Button, Input } from '../../ui/components';
-import { colors, spacing } from '../../ui/theme';
+import { createStyles, spacing } from '../../ui/theme';
 import { JoinError, joinHousehold, leaveHousehold, normalizeInviteCode } from '../household';
 import { useReadySession } from '../session';
 
 export function JoinScreen() {
   const { t } = useI18n();
+  const styles = useStyles();
   const { user, households, household, setActiveHousehold, people } = useReadySession();
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
@@ -64,8 +65,8 @@ export function JoinScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background, padding: spacing.xl, gap: spacing.l },
   text: { fontSize: 16, color: colors.text },
   code: { fontSize: 28, letterSpacing: 6, textAlign: 'center', fontWeight: '700' },
-});
+}));

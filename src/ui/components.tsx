@@ -4,7 +4,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -12,7 +11,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useI18n } from '../i18n';
-import { colors, spacing } from './theme';
+import { createStyles, spacing, useColors } from './theme';
 
 export function Button({
   title,
@@ -29,6 +28,8 @@ export function Button({
   loading?: boolean;
   style?: ViewStyle;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const primary = variant === 'primary';
   return (
     <Pressable
@@ -62,6 +63,8 @@ export function Button({
 export type InputRef = ComponentRef<typeof TextInput>;
 
 export function Input(props: TextInputProps & { ref?: Ref<InputRef> }) {
+  const colors = useColors();
+  const styles = useStyles();
   return <TextInput placeholderTextColor={colors.muted} {...props} style={[styles.input, props.style]} />;
 }
 
@@ -129,6 +132,7 @@ export function CommitInput({
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -148,6 +152,7 @@ export function Chip({
   onPress: () => void;
   onLongPress?: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} style={[styles.chip, selected && styles.chipSelected]}>
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
@@ -158,6 +163,7 @@ export function Chip({
 /** Integer with minus/plus, e.g. servings. */
 export function Stepper({ value, onChange, min = 1 }: { value: number; onChange: (value: number) => void; min?: number }) {
   const { t } = useI18n();
+  const styles = useStyles();
   const step = (delta: number) => onChange(Math.max(min, Math.round(value) + delta));
   return (
     <View style={styles.stepper}>
@@ -192,6 +198,7 @@ export function KeyboardAvoid({
   /** Height of whatever is above this area. On screens with a stack header, its height (`useHeaderHeight`). */
   offset?: number;
 }) {
+  const styles = useStyles();
   return (
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={offset} style={[styles.keyboardAvoid, style]}>
       {children}
@@ -200,10 +207,11 @@ export function KeyboardAvoid({
 }
 
 export function Centered({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return <View style={styles.centered}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   button: {
     paddingVertical: spacing.m,
     paddingHorizontal: spacing.l,
@@ -251,4 +259,4 @@ const styles = StyleSheet.create({
   stepperValue: { fontSize: 20, fontWeight: '600', color: colors.text, minWidth: 32, textAlign: 'center' },
   keyboardAvoid: { flex: 1 },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.l },
-});
+}));
