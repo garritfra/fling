@@ -99,6 +99,9 @@ Google Sign-In funktioniert nur, wenn der SHA-1 des Play-App-Signing-Keys im Fir
 `fling-list` eingetragen ist (ist er seit 1.0.0). Danach muss `firebase/prod/google-services.json` neu
 heruntergeladen werden.
 
+Das App-Icon liegt als SVG in `assets/icon-src/`; die PNGs in `assets/images/` sind mit
+`rsvg-convert -w 1024 -h 1024` daraus erzeugt.
+
 Security Rules und Indizes deployt der CI-Workflow bei jedem Push auf `main` nach `fling-list`.
 
 EAS ist nicht eingerichtet; `eas.json` enthält nur ein Profil für Development Builds. EAS Update
