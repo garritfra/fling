@@ -1,0 +1,169 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Alert, Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { Recipe, WithId } from '../../../../schema';
+import { useReadySession } from '../../../core/session';
+import { useLast } from '../../../core/useLast';
+import { Button, Centered, Section, Stepper } from '../../../ui/components';
+import { colors, spacing } from '../../../ui/theme';
+import { deleteRecipe, useRecipes } from '../api';
+import { sourceHost } from '../importRecipe';
+import { displayIngredient, scaleFactor } from '../scaling';
+
+export function RecipeScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { household } = useReadySession();
+  const recipes = useRecipes(household.id);
+  const recipe = useLast(recipes.data.find((r) => r.id === id));
+
+  if (!recipes.loaded) return null;
+  if (!recipe) {
+    return (
+      <Centered>
+        <Text style={styles.muted}>Dieses Rezept gibt es nicht mehr.</Text>
+        <Button title="Zurück" variant="secondary" onPress={() => router.back()} />
+      </Centered>
+    );
+  }
+  return <RecipeView key={recipe.id} householdId={household.id} recipe={recipe} />;
+}
+
+function RecipeView({ householdId, recipe }: { householdId: string; recipe: WithId<Recipe> }) {
+  // Skaliert wird nur in der Anzeige – die Basis-Portionen des Rezepts bleiben unverändert.
+  const [servings, setServings] = useState(recipe.ext.servings);
+  const factor = scaleFactor(servings, recipe.ext.servings);
+  const sourceUrl = recipe.isBasedOn;
+
+  function confirmDelete() {
+    Alert.alert('Rezept löschen?', `„${recipe.name}“ wird für den ganzen Haushalt gelöscht.`, [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Löschen',
+        style: 'destructive',
+        onPress: () => {
+          deleteRecipe(householdId, recipe.id);
+          router.back();
+        },
+      },
+    ]);
+  }
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        {recipe.image && <Image source={{ uri: recipe.image }} style={styles.image} />}
+        <View style={styles.body}>
+          <Text style={styles.title}>{recipe.name}</Text>
+          {sourceUrl && (
+            <Text style={styles.link} onPress={() => Linking.openURL(sourceUrl)}>
+              {sourceHost(sourceUrl) ?? sourceUrl}
+            </Text>
+          )}
+          {recipe.description && (
+            <Text style={styles.description} numberOfLines={4}>
+              {recipe.description}
+            </Text>
+          )}
+
+          <View style={styles.servings}>
+            <Text style={styles.servingsLabel}>Portionen</Text>
+            <Stepper value={servings} onChange={setServings} />
+          </View>
+
+          <Section title="Zutaten">
+            {recipe.ext.ingredients.map((entry, index) => {
+              const { amount, name, note } = displayIngredient(entry, factor);
+              return (
+                <View key={index} style={styles.ingredient}>
+                  <Text style={styles.amount}>{amount}</Text>
+                  <Text style={styles.ingredientName}>
+                    {name}
+                    {note && <Text style={styles.note}> {note}</Text>}
+                  </Text>
+                </View>
+              );
+            })}
+          </Section>
+
+          <Section title="Zubereitung">
+            {recipe.recipeInstructions.map((step, index) => (
+              <View key={index} style={styles.step}>
+                <Text style={styles.stepNumber}>{index + 1}</Text>
+                <Text style={styles.stepText}>{step.text}</Text>
+              </View>
+            ))}
+          </Section>
+
+          <View style={styles.manage}>
+            <Button
+              title="Bearbeiten"
+              variant="secondary"
+              style={styles.footerButton}
+              onPress={() => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } })}
+            />
+            <Button title="Löschen" variant="danger" style={styles.footerButton} onPress={confirmDelete} />
+          </View>
+        </View>
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <Button
+          title="Einkaufen"
+          variant="secondary"
+          style={styles.footerButton}
+          disabled={recipe.ext.ingredients.length === 0}
+          onPress={() => router.push({ pathname: '/recipe-shopping', params: { ids: recipe.id, servings: String(servings) } })}
+        />
+        <Button
+          title="Kochmodus"
+          style={styles.footerButton}
+          disabled={recipe.recipeInstructions.length === 0}
+          onPress={() => router.push({ pathname: '/cook/[id]', params: { id: recipe.id, servings: String(servings) } })}
+        />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { paddingBottom: spacing.xl },
+  image: { width: '100%', height: 220, backgroundColor: colors.border },
+  body: { padding: spacing.l },
+  title: { fontSize: 26, fontWeight: '700', color: colors.text },
+  link: { color: colors.primary, marginTop: spacing.xs },
+  description: { color: colors.muted, marginTop: spacing.m, lineHeight: 20 },
+  muted: { color: colors.muted },
+  servings: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginVertical: spacing.xl,
+  },
+  servingsLabel: { fontSize: 17, fontWeight: '600', color: colors.text },
+  ingredient: {
+    flexDirection: 'row',
+    gap: spacing.m,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.s + 2,
+  },
+  amount: { width: 76, textAlign: 'right', fontSize: 16, fontWeight: '600', color: colors.text },
+  ingredientName: { flex: 1, fontSize: 16, color: colors.text },
+  note: { color: colors.muted },
+  step: { flexDirection: 'row', gap: spacing.m, marginBottom: spacing.m },
+  stepNumber: { width: 24, fontSize: 17, fontWeight: '700', color: colors.primary },
+  stepText: { flex: 1, fontSize: 17, lineHeight: 25, color: colors.text },
+  manage: { flexDirection: 'row', gap: spacing.m },
+  footerButton: { flex: 1 },
+  footer: {
+    flexDirection: 'row',
+    gap: spacing.m,
+    padding: spacing.l,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.background,
+  },
+});

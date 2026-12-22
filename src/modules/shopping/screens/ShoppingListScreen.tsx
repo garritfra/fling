@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ShoppingSource } from '../../../../schema';
 import { createIngredient, useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { findIngredient } from '../../../lib/catalog';
@@ -11,6 +12,7 @@ import { formatAmount } from '../../../lib/units';
 import { CategoryPicker } from '../../../ui/CategoryPicker';
 import { Button, Input } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
+import { useRecipes } from '../../recipes/api';
 import { addShoppingItems, deleteShoppingItems, setChecked, useShoppingItems } from '../api';
 import { formatTotals, groupShoppingItems, type ShoppingGroup } from '../grouping';
 
@@ -25,6 +27,7 @@ export function ShoppingListScreen() {
   const hid = household.id;
   const ingredients = useIngredients(hid);
   const items = useShoppingItems(hid);
+  const recipes = useRecipes(hid);
 
   const [text, setText] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -42,6 +45,12 @@ export function ShoppingListScreen() {
     if (done.length > 0) result.push({ title: 'Erledigt', done: true, data: done });
     return result;
   }, [open, done]);
+
+  function sourceLabel(source: ShoppingSource): string {
+    if (source.type === 'manual') return 'Manuell';
+    if (source.type === 'mealPlan') return 'Wochenplan';
+    return recipes.data.find((r) => r.id === source.recipeId)?.name ?? 'Rezept';
+  }
 
   const personName = (personId: string) => people.find((p) => p.id === personId)?.displayName ?? 'Unbekannt';
 
@@ -136,7 +145,7 @@ export function ShoppingListScreen() {
                   <View key={item.id} style={styles.source}>
                     <Text style={styles.sourceText}>
                       {item.amount !== undefined && item.unit ? `${formatAmount(item.amount, item.unit)} · ` : ''}
-                      {item.source.type === 'manual' ? 'Manuell' : 'Wochenplan'} · {personName(item.createdBy)}
+                      {sourceLabel(item.source)} · {personName(item.createdBy)}
                     </Text>
                     <Pressable hitSlop={8} onPress={() => deleteShoppingItems(hid, [item])} accessibilityLabel="Löschen">
                       <Ionicons name="trash-outline" size={18} color={colors.danger} />

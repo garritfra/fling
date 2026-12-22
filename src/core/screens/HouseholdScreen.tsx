@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Invite, WithId } from '../../../schema';
-import { Button, Input, Section } from '../../ui/components';
+import { modules } from '../../modules';
+import { Button, Chip, Input, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
 import { signOut } from '../auth';
-import { addPerson, createInvite, renameHousehold, renamePerson } from '../household';
+import { addPerson, createInvite, renameHousehold, renamePerson, setModuleActive } from '../household';
 import { useReadySession } from '../session';
 
 export function HouseholdScreen() {
@@ -78,6 +79,25 @@ export function HouseholdScreen() {
           </View>
         </Section>
 
+        <Section title="Module">
+          <View style={styles.modules}>
+            {/* Die Einkaufsliste ist der Start-Tab und immer aktiv. */}
+            {modules
+              .filter((m) => m.route !== 'index')
+              .map((m) => {
+                const active = household.activeModules.includes(m.id);
+                return (
+                  <Chip
+                    key={m.id}
+                    label={m.title}
+                    selected={active}
+                    onPress={() => setModuleActive(household.id, m.id, !active)}
+                  />
+                );
+              })}
+          </View>
+        </Section>
+
         <Section title="Einladen">
           {invite ? (
             <View style={styles.invite}>
@@ -119,6 +139,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: '700', color: colors.text, marginBottom: spacing.l },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   personName: { flex: 1 },
+  modules: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   badge: { color: colors.muted, minWidth: 64, textAlign: 'right' },
   invite: { alignItems: 'center', gap: spacing.m, padding: spacing.l, backgroundColor: colors.surface, borderRadius: 10 },
   code: { fontSize: 40, fontWeight: '700', letterSpacing: 6, color: colors.text, fontVariant: ['tabular-nums'] },

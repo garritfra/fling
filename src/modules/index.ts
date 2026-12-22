@@ -14,4 +14,7 @@ export interface ModuleDefinition {
   icon: ComponentProps<typeof Ionicons>['name'];
 }
 
-export const modules: ModuleDefinition[] = [{ id: 'shopping', route: 'index', title: 'Einkauf', icon: 'cart-outline' }];
+export const modules: ModuleDefinition[] = [
+  { id: 'shopping', route: 'index', title: 'Einkauf', icon: 'cart-outline' },
+  { id: 'recipes', route: 'recipes', title: 'Rezepte', icon: 'restaurant-outline' },
+];

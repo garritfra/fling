@@ -1,11 +1,18 @@
 # Fling
 
-Haushalts-App für Garrit und Lia: gemeinsame Einkaufsliste, später Rezepte und Wochenplan.
+Haushalts-App für Garrit und Lia: gemeinsame Einkaufsliste und Rezepte, später Wochenplan.
 Expo (React Native, TypeScript) + Firebase Auth/Firestore über `react-native-firebase`.
 
 Die Spezifikation liegt in [`docs/spezifikation.md`](docs/spezifikation.md).
-Umgesetzt ist **Roadmap-Schritt 1**: Einkaufsliste mit Google-Login, Haushalt, Personen,
-Einladungscode, Zutaten-Katalog, Parser, Kategorien und Offline-Betrieb.
+Umgesetzt sind die **Roadmap-Schritte 1 und 2**:
+
+1. Einkaufsliste mit Google-Login, Haushalt, Personen, Einladungscode, Zutaten-Katalog, Parser,
+   Kategorien und Offline-Betrieb.
+2. Rezepte: Import per URL (schema.org-JSON-LD) mit Prüf-Bildschirm oder von Hand schreiben,
+   Portionen skalieren, Kochmodus, Zutaten ausgewählter Rezepte auf die Einkaufsliste übernehmen.
+
+Module werden pro Haushalt im Tab „Haushalt“ ein- und ausgeschaltet (`household.activeModules`).
+Bestehende Haushalte müssen „Rezepte“ dort einmal aktivieren; neue haben es von Anfang an.
 
 ## Struktur
 
@@ -17,6 +24,7 @@ src/core/                Kern: Firebase, Login, Session, Haushalt, Personen, Ein
 src/catalog/             Zutaten-Katalog (geteilt von allen Modulen)
 src/lib/                 Reine Logik: Parser, Einheiten, Katalog-Abgleich, Kategorien
 src/modules/shopping/    Modul Einkaufsliste (api.ts = öffentliche Schnittstelle für andere Module)
+src/modules/recipes/     Modul Rezepte: Import, Formular, Skalieren, Kochmodus, Übernahme auf die Einkaufsliste
 src/modules/index.ts     Modul-Registry (Tab pro Modul, gesteuert über household.activeModules)
 test/unit/               Unit-Tests (vitest)
 test/rules/              Security-Rules-Tests gegen den Firestore-Emulator
@@ -30,7 +38,7 @@ oder ein EAS-Account für Cloud-Builds.
 ```bash
 npm install
 npm run typecheck && npm run lint
-npm test                # Parser, Einheiten, Gruppierung, Katalog-Abgleich
+npm test                # Parser, Einheiten, Gruppierung, Katalog-Abgleich, Rezept-Import
 npm run test:rules      # Security Rules im Emulator
 ```
 

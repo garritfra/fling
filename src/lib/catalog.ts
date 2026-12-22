@@ -32,14 +32,14 @@ export function findIngredient<T extends Ingredient>(name: string, catalog: With
 }
 
 /** Legt fest, wie eine neue Zutat aus einem Namen aussieht. */
-export function newIngredient(name: string, category: string): Ingredient {
+export function newIngredient(name: string, category: string, pantryStaple = false): Ingredient {
   const trimmed = name.trim().replace(/\s+/g, ' ');
   return {
     name: trimmed.charAt(0).toUpperCase() + trimmed.slice(1),
     nameNormalized: normalizeName(trimmed),
     aliases: [],
     category,
-    pantryStaple: false,
+    pantryStaple,
   };
 }
 

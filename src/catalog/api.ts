@@ -11,16 +11,16 @@ export function useIngredients(householdId: string) {
 }
 
 /** Legt eine Zutat an und liefert sofort ihre ID (Schreibvorgang läuft offline-fähig im Hintergrund). */
-export function createIngredient(householdId: string, name: string, category: string): string {
+export function createIngredient(householdId: string, name: string, category: string, pantryStaple = false): string {
   const ref = doc(householdCollection(householdId, 'ingredients'));
-  fireAndForget(setDoc(ref, newIngredient(name, category)));
+  fireAndForget(setDoc(ref, newIngredient(name, category, pantryStaple)));
   return ref.id;
 }
 
 export function updateIngredient(
   householdId: string,
   ingredientId: string,
-  changes: Partial<Pick<Ingredient, 'name' | 'category'>>,
+  changes: Partial<Pick<Ingredient, 'name' | 'category' | 'pantryStaple'>>,
 ): void {
   const update: Partial<Ingredient> = { ...changes };
   if (changes.name !== undefined) update.nameNormalized = normalizeName(changes.name);

@@ -82,6 +82,8 @@ export type Ingredient = z.infer<typeof Ingredient>;
 
 export const ShoppingSource = z.discriminatedUnion('type', [
   z.object({ type: z.literal('manual') }),
+  /** Direkt aus einem Rezept übernommen, ohne Wochenplan. */
+  z.object({ type: z.literal('recipe'), recipeId: z.string() }),
   z.object({ type: z.literal('mealPlan'), mealPlanEntryId: z.string(), recipeId: z.string() }),
 ]);
 export type ShoppingSource = z.infer<typeof ShoppingSource>;
@@ -103,3 +105,78 @@ export type ShoppingItem = z.infer<typeof ShoppingItem>;
 
 /** Dokument plus seine Firestore-ID. */
 export type WithId<T> = T & { id: string };
+
+// ---------------------------------------------------------------------------
+// Modul: Rezepte
+//
+// Vertrag: Jede Quelle (URL-Import, später n8n) liefert ein schema.org/Recipe als JSON-LD.
+// Alles, was die App zusätzlich braucht, liegt unter dem eigenen Schlüssel `ext`.
+// ---------------------------------------------------------------------------
+
+export const HowToStep = z.object({
+  '@type': z.literal('HowToStep'),
+  text: z.string(),
+});
+export type HowToStep = z.infer<typeof HowToStep>;
+
+export const SchemaOrgRecipe = z.object({
+  '@context': z.string().optional(),
+  '@type': z.literal('Recipe'),
+  name: z.string(),
+  description: z.string().optional(),
+  /** URL */
+  image: z.string().optional(),
+  recipeYield: z.string().optional(),
+  /** Zutatenzeilen im Wortlaut ("2 Zehen Knoblauch"). Immer dieselben wie `ext.ingredients[].raw`. */
+  recipeIngredient: z.array(z.string()),
+  recipeInstructions: z.array(HowToStep),
+  /** Quell-URL */
+  isBasedOn: z.string().optional(),
+});
+export type SchemaOrgRecipe = z.infer<typeof SchemaOrgRecipe>;
+
+export const RecipeIngredientEntry = z.object({
+  /** Zeile aus recipeIngredient */
+  raw: z.string(),
+  /** null nur im Entwurf, wenn noch nicht zugeordnet */
+  ingredientId: z.string().nullable(),
+  /** Vorschlag für neuen Katalog-Eintrag */
+  suggestedName: z.string().optional(),
+  /** Pro Basis-Portionen, in Basiseinheit (g, ml). */
+  amount: z.number().positive().optional(),
+  unit: Unit.optional(),
+  /** Optional: in welchen Schritten gebraucht (Index in recipeInstructions). */
+  stepIndices: z.array(z.number().int().nonnegative()).optional(),
+});
+export type RecipeIngredientEntry = z.infer<typeof RecipeIngredientEntry>;
+
+export const RecipeExtension = z.object({
+  /** Basis-Portionen, normalisiert aus recipeYield */
+  servings: z.number().positive(),
+  ingredients: z.array(RecipeIngredientEntry),
+});
+export type RecipeExtension = z.infer<typeof RecipeExtension>;
+
+/** Gespeichertes Rezept: Alle Zutaten sind dem Katalog zugeordnet. */
+export const Recipe = SchemaOrgRecipe.extend({
+  ext: RecipeExtension.extend({
+    ingredients: z.array(RecipeIngredientEntry.extend({ ingredientId: z.string() })),
+  }),
+  createdAt: timestamp,
+});
+export type Recipe = z.infer<typeof Recipe>;
+
+export const RecipeDraftSource = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('url'), url: z.string() }),
+  z.object({ type: z.literal('n8n'), input: z.enum(['image', 'text', 'url', 'search']) }),
+]);
+export type RecipeDraftSource = z.infer<typeof RecipeDraftSource>;
+
+/** Alles, was von außen kommt, ist zuerst ein Entwurf und wird vor dem Speichern geprüft. */
+export const RecipeDraft = z.object({
+  recipe: SchemaOrgRecipe.extend({ ext: RecipeExtension }),
+  source: RecipeDraftSource,
+  status: z.enum(['pending', 'accepted', 'discarded']),
+  createdAt: timestamp,
+});
+export type RecipeDraft = z.infer<typeof RecipeDraft>;

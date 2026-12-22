@@ -27,6 +27,13 @@ function RootNavigator() {
       <Stack.Protected guard={status === 'ready'}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="catalog" options={{ title: 'Katalog' }} />
+        <Stack.Screen name="recipe/[id]" options={{ title: 'Rezept' }} />
+        <Stack.Screen name="recipe-draft/[id]" options={{ title: 'Rezept prüfen' }} />
+        <Stack.Screen name="recipe-new" options={{ title: 'Neues Rezept' }} />
+        <Stack.Screen name="recipe-edit/[id]" options={{ title: 'Rezept bearbeiten' }} />
+        <Stack.Screen name="recipe-shopping" options={{ title: 'Auf die Einkaufsliste' }} />
+        {/* Wischen gehört im Kochmodus den Schritten, nicht der Zurück-Geste. */}
+        <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="join" options={{ title: 'Haushalt beitreten', presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>

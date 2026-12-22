@@ -6,8 +6,9 @@ import { useReadySession } from '../../../core/session';
 import { categoryIndex } from '../../../lib/categories';
 import { normalizeName } from '../../../lib/catalog';
 import { CategoryPicker } from '../../../ui/CategoryPicker';
-import { Button, Input, Section } from '../../../ui/components';
+import { Button, Chip, Input, Section } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
+import { reassignRecipeIngredient, useRecipes } from '../../recipes/api';
 import { reassignIngredient, useShoppingItems } from '../api';
 
 /** Zutaten-Katalog: Kategorie ändern, umbenennen, Duplikate zusammenführen. */
@@ -16,6 +17,7 @@ export function CatalogScreen() {
   const hid = household.id;
   const ingredients = useIngredients(hid);
   const items = useShoppingItems(hid);
+  const recipes = useRecipes(hid);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = ingredients.data.find((i) => i.id === selectedId);
 
@@ -30,8 +32,9 @@ export function CatalogScreen() {
   }, [ingredients.data]);
 
   function merge(target: WithId<Ingredient>, source: WithId<Ingredient>) {
-    // Erst die Einträge der Einkaufsliste umhängen (über deren Schnittstelle), dann zusammenführen.
+    // Erst die Verweise der Module umhängen (über deren Schnittstellen), dann zusammenführen.
     reassignIngredient(hid, items.data, source.id, target.id);
+    reassignRecipeIngredient(hid, recipes.data, source.id, target.id);
     mergeIngredientInto(hid, target, source);
     setSelectedId(null);
   }
@@ -52,6 +55,7 @@ export function CatalogScreen() {
         renderItem={({ item }) => (
           <Pressable style={styles.row} onPress={() => setSelectedId(item.id)}>
             <Text style={styles.name}>{item.name}</Text>
+            {item.pantryStaple && <Text style={styles.aliases}>Vorrat</Text>}
             {item.aliases.length > 0 && <Text style={styles.aliases}>auch: {item.aliases.join(', ')}</Text>}
           </Pressable>
         )}
@@ -83,11 +87,12 @@ function IngredientEditor({
   ingredient: WithId<Ingredient>;
   catalog: WithId<Ingredient>[];
   onClose: () => void;
-  onSave: (changes: { name: string; category: string }) => void;
+  onSave: (changes: { name: string; category: string; pantryStaple: boolean }) => void;
   onMergeInto: (target: WithId<Ingredient>) => void;
 }) {
   const [name, setName] = useState(ingredient.name);
   const [category, setCategory] = useState(ingredient.category);
+  const [pantryStaple, setPantryStaple] = useState(ingredient.pantryStaple);
   const [filter, setFilter] = useState('');
 
   const candidates = useMemo(() => {
@@ -106,14 +111,20 @@ function IngredientEditor({
           <Section title="Kategorie">
             <CategoryPicker value={category} onChange={setCategory} />
           </Section>
+          <Section title="Vorrat">
+            <View style={styles.chipRow}>
+              <Chip label="Haben wir immer da" selected={pantryStaple} onPress={() => setPantryStaple(!pantryStaple)} />
+            </View>
+            <Text style={styles.hint}>Vorrat kommt aus Rezepten nicht automatisch auf die Einkaufsliste.</Text>
+          </Section>
           <Button
             title="Speichern"
             disabled={!name.trim()}
-            onPress={() => onSave({ name: name.trim(), category })}
+            onPress={() => onSave({ name: name.trim(), category, pantryStaple })}
           />
           <Section title="Zusammenführen mit …">
             <Text style={styles.hint}>
-              „{ingredient.name}“ wird zum Alias der gewählten Zutat. Einträge auf der Liste werden übernommen.
+              „{ingredient.name}“ wird zum Alias der gewählten Zutat. Einträge auf der Liste und in Rezepten werden übernommen.
             </Text>
             <Input value={filter} onChangeText={setFilter} placeholder="Zutat suchen" />
             {candidates.map((c) => (
@@ -149,5 +160,6 @@ const styles = StyleSheet.create({
   sheet: { maxHeight: '90%', backgroundColor: colors.background, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   sheetContent: { padding: spacing.xl, gap: spacing.l },
   hint: { color: colors.muted },
+  chipRow: { flexDirection: 'row' },
   candidate: { backgroundColor: colors.surface, borderRadius: 10, padding: spacing.m },
 });

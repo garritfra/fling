@@ -13,7 +13,7 @@ import { Invite, type Household, type Person, type WithId } from '../../schema';
 import { db, fireAndForget } from './firebase';
 import { householdCollection, householdRef, inviteRef } from './paths';
 
-const defaultModules = ['shopping'];
+const defaultModules = ['shopping', 'recipes'];
 
 /** Beim ersten Login: Haushalt mit einer Person für den Nutzer anlegen. */
 export function createHousehold(uid: string, displayName: string): void {
@@ -32,6 +32,13 @@ export function createHousehold(uid: string, displayName: string): void {
 
 export function renameHousehold(householdId: string, name: string): void {
   fireAndForget(updateDoc(householdRef(householdId), { name }));
+}
+
+/** Modul für den ganzen Haushalt ein- oder ausschalten (Eintrag in `activeModules`). */
+export function setModuleActive(householdId: string, moduleId: string, active: boolean): void {
+  fireAndForget(
+    updateDoc(householdRef(householdId), { activeModules: active ? arrayUnion(moduleId) : arrayRemove(moduleId) }),
+  );
 }
 
 // ---------------------------------------------------------------------------
