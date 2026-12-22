@@ -1,17 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, Modal, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { SchemaOrgRecipe } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { normalizeName } from '../../../lib/catalog';
 import { formatNumber } from '../../../lib/units';
-import { Button, Input, KeyboardAvoid } from '../../../ui/components';
+import { Button, Input } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
-import { createDraft, usePendingDrafts, useRecipes } from '../api';
-import { ImportError, buildDraftRecipe, fetchRecipe, normalizeUrl, sourceHost } from '../importRecipe';
+import { usePendingDrafts, useRecipes } from '../api';
+import { formatDuration, parseDuration } from '../duration';
+import { sourceHost } from '../importRecipe';
 import { matchesSearch } from '../search';
 
 interface Row {
@@ -27,13 +27,17 @@ interface Section {
   data: Row[];
 }
 
+function duration(totalTime: string | undefined): string | undefined {
+  const minutes = parseDuration(totalTime);
+  return minutes ? formatDuration(minutes) : undefined;
+}
+
 export function RecipeListScreen() {
   const { household } = useReadySession();
   const hid = household.id;
   const recipes = useRecipes(hid);
   const drafts = usePendingDrafts(hid);
   const ingredients = useIngredients(hid);
-  const [importOpen, setImportOpen] = useState(false);
   /** Auswahl für die Einkaufsliste; `null` heißt: keine Auswahl aktiv. */
   const [selection, setSelection] = useState<string[] | null>(null);
   const [search, setSearch] = useState('');
@@ -70,19 +74,14 @@ export function RecipeListScreen() {
             id: r.id,
             name: r.name,
             image: r.image,
-            detail: [`${formatNumber(r.ext.servings)} Portionen`, sourceHost(r.isBasedOn)].filter(Boolean).join(' · '),
+            detail: [`${formatNumber(r.ext.servings)} Portionen`, duration(r.totalTime), sourceHost(r.isBasedOn)]
+              .filter(Boolean)
+              .join(' · '),
           })),
       });
     }
     return result;
   }, [recipes.data, drafts.data, ingredients.data, search]);
-
-  function imported(recipe: SchemaOrgRecipe, url: string) {
-    // Immer zuerst ein Entwurf – gespeichert wird erst nach dem Prüfen.
-    const id = createDraft(hid, buildDraftRecipe(recipe, ingredients.data), { type: 'url', url });
-    setImportOpen(false);
-    router.push({ pathname: '/recipe-draft/[id]', params: { id } });
-  }
 
   function toggleSelected(id: string) {
     const current = selection ?? [];
@@ -106,7 +105,7 @@ export function RecipeListScreen() {
                 <Ionicons name="cart-outline" size={26} color={colors.primary} />
               </Pressable>
             )}
-            <Pressable hitSlop={12} accessibilityLabel="Neues Rezept" onPress={() => setImportOpen(true)}>
+            <Pressable hitSlop={12} accessibilityLabel="Neues Rezept" onPress={() => router.push('/recipe-new')}>
               <Ionicons name="add-circle-outline" size={28} color={colors.primary} />
             </Pressable>
           </View>
@@ -143,7 +142,7 @@ export function RecipeListScreen() {
             <Text style={styles.empty}>
               {hasAny && normalizeName(search)
                 ? 'Keine Treffer.'
-                : 'Noch keine Rezepte. Über das Plus kannst du eins per Link importieren oder selbst schreiben.'}
+                : 'Noch keine Rezepte. Über das Plus legst du das erste an.'}
             </Text>
           ) : undefined
         }
@@ -204,79 +203,7 @@ export function RecipeListScreen() {
           />
         </View>
       )}
-
-      {importOpen && (
-        <ImportSheet
-          onClose={() => setImportOpen(false)}
-          onImported={imported}
-          onWriteManually={() => {
-            setImportOpen(false);
-            router.push('/recipe-new');
-          }}
-        />
-      )}
     </SafeAreaView>
-  );
-}
-
-function ImportSheet({
-  onClose,
-  onImported,
-  onWriteManually,
-}: {
-  onClose: () => void;
-  onImported: (recipe: SchemaOrgRecipe, url: string) => void;
-  onWriteManually: () => void;
-}) {
-  const [url, setUrl] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit() {
-    const normalized = normalizeUrl(url);
-    if (!normalized) {
-      setError('Das ist keine gültige Adresse.');
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      onImported(await fetchRecipe(normalized), normalized);
-    } catch (e) {
-      setError(e instanceof ImportError ? e.message : 'Der Import ist fehlgeschlagen.');
-      setLoading(false);
-    }
-  }
-
-  return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoid style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Neues Rezept</Text>
-          <Text style={styles.sheetText}>Füge den Link zu einer Rezeptseite ein, z. B. von Chefkoch.</Text>
-          <Input
-            value={url}
-            onChangeText={setUrl}
-            placeholder="https://…"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            returnKeyType="go"
-            editable={!loading}
-            onSubmitEditing={submit}
-          />
-          {error && <Text style={styles.error}>{error}</Text>}
-          <Button title="Importieren" loading={loading} disabled={!url.trim()} onPress={submit} />
-          <Button
-            title="Ohne Link: selbst schreiben"
-            variant="secondary"
-            disabled={loading}
-            onPress={onWriteManually}
-          />
-          <Button title="Abbrechen" variant="secondary" onPress={onClose} />
-        </View>
-      </KeyboardAvoid>
-    </Modal>
   );
 }
 
@@ -333,15 +260,4 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   name: { fontSize: 17, color: colors.text },
   detail: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: {
-    backgroundColor: colors.background,
-    padding: spacing.xl,
-    gap: spacing.l,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-  },
-  sheetTitle: { fontSize: 20, fontWeight: '700', color: colors.text },
-  sheetText: { color: colors.muted },
-  error: { color: colors.danger },
 });

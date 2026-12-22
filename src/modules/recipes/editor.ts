@@ -1,5 +1,6 @@
 import type { Ingredient, Recipe, RecipeDraft, Unit, WithId } from '../../../schema';
 import { findIngredient, normalizeName } from '../../lib/catalog';
+import { parseDuration, toIsoDuration } from './duration';
 import { parseRecipeLine } from './ingredientLine';
 
 /**
@@ -33,6 +34,9 @@ export const emptyRecipe: EditorBase = {
   recipeInstructions: [],
   ext: { servings: 2, ingredients: [] },
 };
+
+/** Eine frisch eingefügte, noch leere Zeile. */
+export const emptyLine: EditorLine = { raw: '', target: { type: 'new', name: '' } };
 
 function cleanName(name: string): string {
   return name.trim().replace(/\s+/g, ' ');
@@ -69,6 +73,79 @@ export function initialLines(base: EditorBase, catalog: WithId<Ingredient>[]): E
       target: match ? { type: 'existing', ingredientId: match.id } : targetForName(name, catalog),
     };
   });
+}
+
+function sameTarget(a: EditorTarget, b: EditorTarget): boolean {
+  if (a.type === 'existing') return b.type === 'existing' && a.ingredientId === b.ingredientId;
+  return b.type === 'new' && normalizeName(a.name) === normalizeName(b.name);
+}
+
+/**
+ * Die Zeile, nachdem ihr Text im Formular geändert wurde. Menge und Artikel folgen dem neuen Text.
+ * Eine Zuordnung von Hand bleibt, solange sich nur die Menge ändert ("2 Knoblauchzehen" ->
+ * "3 Knoblauchzehen"); ändert sich der Name in der Zeile, wird neu abgeleitet.
+ *
+ * Gibt es den zugeordneten Artikel nicht mehr (gelöscht oder zusammengeführt, während das Formular
+ * offen war), zählt ebenfalls der Text.
+ */
+export function editedLine(line: EditorLine, text: string, catalog: WithId<Ingredient>[]): EditorLine {
+  const raw = cleanName(text);
+  const { target } = line;
+  const targetGone = target.type === 'existing' && !catalog.some((i) => i.id === target.ingredientId);
+  if (raw === line.raw && !targetGone) return line;
+
+  const derived = {
+    ...lineFromText(raw, catalog),
+    ...(line.stepIndices ? { stepIndices: line.stepIndices } : {}),
+  };
+  if (targetGone) return derived;
+  const assignedByHand = !sameTarget(lineFromText(line.raw, catalog).target, target);
+  const sameName =
+    normalizeName(parseRecipeLine(raw).ingredientName) === normalizeName(parseRecipeLine(line.raw).ingredientName);
+  return assignedByHand && sameName ? { ...derived, target } : derived;
+}
+
+const PLURAL_ENDINGS = ['e', 'er', 'en', 'n'];
+
+/**
+ * Artikel, die einem Namen ähneln, der beste zuerst. Grundlage für den Vorschlag unter einer
+ * „neuen“ Zeile („oder Weizenmehl?“) – zugeordnet wird nur, wenn der Nutzer ihn antippt.
+ *
+ * Es zählen ganze Wörter und Wortanfang oder -ende ("Mehl" -> "Weizenmehl", "Knoblauchzehen" ->
+ * "Knoblauch"), nicht beliebige Teilstrings: "Ei" soll nicht "Reis" vorschlagen.
+ */
+export function similarIngredients<T extends Ingredient>(name: string, catalog: WithId<T>[]): WithId<T>[] {
+  const query = normalizeName(name);
+  if (query.length < 2) return [];
+  const queryWords = query.split(' ');
+
+  const rank = (candidate: string): number | undefined => {
+    if (candidate === query) return 0;
+    // Ein ganzes Wort stimmt überein: "frische Petersilie" und "Petersilie".
+    if (queryWords.includes(candidate) || candidate.split(' ').includes(query)) return 1;
+    // Einzahl und Mehrzahl, wo der Abgleich des Katalogs nicht greift: "Ei" und "Eier".
+    const [shorter, longer] = candidate.length < query.length ? [candidate, query] : [query, candidate];
+    if (longer.startsWith(shorter) && PLURAL_ENDINGS.includes(longer.slice(shorter.length))) return 1;
+    // Der Artikel ist eine Sorte des Getippten: "Mehl" und "Weizenmehl".
+    if (candidate.endsWith(query) || (query.length >= 3 && candidate.startsWith(query))) return 2;
+    // Das Getippte baut auf dem Artikel auf: "Knoblauchzehen" und "Knoblauch".
+    if (candidate.length >= 4 && (query.startsWith(candidate) || query.endsWith(candidate))) return 3;
+    return undefined;
+  };
+
+  return catalog
+    .flatMap((ingredient) => {
+      const ranks = [ingredient.nameNormalized, ...ingredient.aliases].map(rank).filter((r) => r !== undefined);
+      return ranks.length > 0 ? [{ ingredient, rank: Math.min(...ranks) }] : [];
+    })
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        Math.abs(a.ingredient.nameNormalized.length - query.length) -
+          Math.abs(b.ingredient.nameNormalized.length - query.length) ||
+        a.ingredient.name.localeCompare(b.ingredient.name, 'de'),
+    )
+    .map(({ ingredient }) => ingredient);
 }
 
 /** Namen der Artikel, die beim Speichern neu angelegt werden, je Name einmal. */
@@ -122,13 +199,37 @@ export function stepsToText(steps: { text: string }[]): string {
   return steps.map((step) => step.text).join('\n\n');
 }
 
+/** Die Felder des Formulars neben den Zutatenzeilen. */
+export interface EditorFields {
+  name: string;
+  servings: number;
+  /** Gesamtzeit in Minuten. */
+  totalMinutes?: number;
+  /** Adresse der Rezeptseite oder freier Text. */
+  source: string;
+  note: string;
+  steps: string[];
+}
+
+export function initialFields(base: EditorBase): EditorFields {
+  const totalMinutes = parseDuration(base.totalTime);
+  return {
+    name: base.name,
+    servings: base.ext.servings,
+    ...(totalMinutes ? { totalMinutes } : {}),
+    source: base.isBasedOn ?? '',
+    note: base.description ?? '',
+    steps: base.recipeInstructions.map((step) => step.text),
+  };
+}
+
 /**
  * Baut aus dem Formular das Rezept. `createdIds` enthält die IDs der neu angelegten Artikel,
  * Schlüssel ist der normalisierte Name.
  */
 export function buildRecipe(
   base: EditorBase,
-  edits: { name: string; servings: number; lines: EditorLine[]; steps: string[] },
+  edits: EditorFields & { lines: EditorLine[] },
   createdIds: Map<string, string>,
 ): Omit<Recipe, 'createdAt'> {
   // Verweise auf Schritte stimmen nur, solange sich die Schritte nicht geändert haben.
@@ -152,12 +253,13 @@ export function buildRecipe(
     '@context': base['@context'] ?? 'https://schema.org',
     '@type': 'Recipe',
     name: edits.name.trim(),
-    ...(base.description ? { description: base.description } : {}),
+    ...(edits.note.trim() ? { description: edits.note.trim() } : {}),
     ...(base.image ? { image: base.image } : {}),
     ...(base.recipeYield ? { recipeYield: base.recipeYield } : {}),
+    ...(edits.totalMinutes ? { totalTime: toIsoDuration(edits.totalMinutes) } : {}),
     recipeIngredient: edits.lines.map((line) => line.raw),
     recipeInstructions: edits.steps.map((text) => ({ '@type': 'HowToStep' as const, text })),
-    ...(base.isBasedOn ? { isBasedOn: base.isBasedOn } : {}),
+    ...(edits.source.trim() ? { isBasedOn: edits.source.trim() } : {}),
     ext: { servings: edits.servings, ingredients },
   };
 }

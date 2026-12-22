@@ -5,15 +5,15 @@ import { Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Invite, WithId } from '../../../schema';
 import { modules } from '../../modules';
-import { Button, Chip, Input, Section } from '../../ui/components';
+import { Button, Chip, CommitInput, Input, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
 import { signOut } from '../auth';
+import { openFeedback } from '../feedback';
 import { addPerson, createInvite, renameHousehold, renamePerson, setModuleActive } from '../household';
 import { useReadySession } from '../session';
 
 export function HouseholdScreen() {
   const { user, household, me, people } = useReadySession();
-  const [name, setName] = useState(household.name);
   const [guestName, setGuestName] = useState('');
   const [invite, setInvite] = useState<WithId<Invite> | null>(null);
   const [inviting, setInviting] = useState(false);
@@ -39,23 +39,16 @@ export function HouseholdScreen() {
         <Text style={styles.title}>Haushalt</Text>
 
         <Section title="Name">
-          <Input
-            value={name}
-            onChangeText={setName}
-            onEndEditing={() => name.trim() && name !== household.name && renameHousehold(household.id, name.trim())}
-          />
+          <CommitInput value={household.name} onCommit={(name) => renameHousehold(household.id, name)} />
         </Section>
 
         <Section title="Personen">
           {people.map((person) => (
             <View key={person.id} style={styles.personRow}>
-              <Input
+              <CommitInput
                 style={styles.personName}
-                defaultValue={person.displayName}
-                onEndEditing={(e) => {
-                  const value = e.nativeEvent.text.trim();
-                  if (value && value !== person.displayName) renamePerson(household.id, person.id, value);
-                }}
+                value={person.displayName}
+                onCommit={(name) => renamePerson(household.id, person.id, name)}
               />
               <Text style={styles.badge}>{person.id === me.id ? 'du' : person.uid ? 'Mitglied' : 'Gast'}</Text>
             </View>
@@ -123,6 +116,22 @@ export function HouseholdScreen() {
         <Section title="Konto">
           <Text style={styles.muted}>{user.email}</Text>
           <Button title="Abmelden" variant="danger" onPress={() => signOut()} />
+        </Section>
+
+        <Section title="Feedback">
+          <Button
+            title="Feedback geben"
+            variant="secondary"
+            onPress={() =>
+              openFeedback().catch(() =>
+                Alert.alert('Feedback', 'Die Seite konnte nicht geöffnet werden. Ist ein Browser installiert?'),
+              )
+            }
+          />
+          <Text style={styles.muted}>
+            Öffnet auf GitHub ein neues Issue, vorausgefüllt mit App-Version und Gerät. Das Repository ist
+            öffentlich: Achte bei Screenshots darauf, was darauf zu sehen ist.
+          </Text>
         </Section>
 
         <Text style={styles.footer}>

@@ -1,31 +1,51 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
+import type { SchemaOrgRecipe } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { Button, Centered } from '../../../ui/components';
 import { colors } from '../../../ui/theme';
-import { createRecipe, updateRecipe, useRecipes } from '../api';
+import { createDraft, createRecipe, deleteRecipe, updateRecipe, useRecipes } from '../api';
 import { emptyRecipe } from '../editor';
+import { buildDraftRecipe } from '../importRecipe';
+import { ImportSheet } from './ImportSheet';
 import { RecipeForm } from './RecipeForm';
 
-/** Rezept von Hand anlegen. Es kommt nicht von außen und wird ohne Entwurf direkt gespeichert. */
+/**
+ * Rezept anlegen. Der Hauptweg ist Tippen: Das Rezept kommt nicht von außen und wird ohne Entwurf
+ * direkt gespeichert. Der Import per Link ist der Nebenweg aus dem leeren Formular.
+ */
 export function RecipeNewScreen() {
   const { household } = useReadySession();
   const ingredients = useIngredients(household.id);
+  const [importOpen, setImportOpen] = useState(false);
+
+  function imported(recipe: SchemaOrgRecipe, url: string) {
+    // Was von außen kommt, ist zuerst ein Entwurf – gespeichert wird erst nach dem Prüfen.
+    const id = createDraft(household.id, buildDraftRecipe(recipe, ingredients.data), { type: 'url', url });
+    setImportOpen(false);
+    router.replace({ pathname: '/recipe-draft/[id]', params: { id } });
+  }
 
   if (!ingredients.loaded) return null;
   return (
-    <RecipeForm
-      householdId={household.id}
-      base={emptyRecipe}
-      catalog={ingredients.data}
-      saveTitle="Rezept speichern"
-      onSave={(recipe) => {
-        const id = createRecipe(household.id, recipe);
-        router.replace({ pathname: '/recipe/[id]', params: { id } });
-      }}
-    />
+    <>
+      <RecipeForm
+        householdId={household.id}
+        base={emptyRecipe}
+        catalog={ingredients.data}
+        saveTitle="Rezept speichern"
+        autoFocusName
+        onImport={() => setImportOpen(true)}
+        onSave={(recipe) => {
+          const id = createRecipe(household.id, recipe);
+          router.replace({ pathname: '/recipe/[id]', params: { id } });
+        }}
+      />
+      {importOpen && <ImportSheet onClose={() => setImportOpen(false)} onImported={imported} />}
+    </>
   );
 }
 
@@ -55,6 +75,17 @@ export function RecipeEditScreen() {
       onSave={(changed) => {
         updateRecipe(household.id, recipe, changed);
         router.back();
+      }}
+      danger={{
+        title: 'Rezept löschen',
+        question: 'Rezept löschen?',
+        detail: `„${recipe.name}“ wird für den ganzen Haushalt gelöscht.`,
+        confirm: 'Löschen',
+        onConfirm: () => {
+          deleteRecipe(household.id, recipe.id);
+          // Zurück zur Liste: Die Ansicht des Rezepts darunter gibt es auch nicht mehr.
+          router.dismissAll();
+        },
       }}
     />
   );

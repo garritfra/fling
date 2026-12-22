@@ -1,6 +1,7 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Recipe, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/ArticleSheet';
@@ -9,7 +10,8 @@ import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { Button, Centered, Section, Stepper } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
-import { deleteRecipe, useRecipes } from '../api';
+import { useRecipes } from '../api';
+import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
 import { resolveIngredient } from '../resolve';
 import { displayIngredient, scaleFactor } from '../scaling';
@@ -38,38 +40,45 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
   const [servings, setServings] = useState(recipe.ext.servings);
   const [openedArticle, setOpenedArticle] = useState<string | null>(null);
   const factor = scaleFactor(servings, recipe.ext.servings);
-  const sourceUrl = recipe.isBasedOn;
+  const source = recipe.isBasedOn;
+  // Die Quelle ist die Adresse einer Rezeptseite oder freier Text ("Kochbuch, S. 84").
+  const sourceIsLink = source !== undefined && /^https?:\/\//i.test(source);
+  const minutes = parseDuration(recipe.totalTime);
 
-  function confirmDelete() {
-    Alert.alert('Rezept löschen?', `„${recipe.name}“ wird für den ganzen Haushalt gelöscht.`, [
-      { text: 'Abbrechen', style: 'cancel' },
-      {
-        text: 'Löschen',
-        style: 'destructive',
-        onPress: () => {
-          deleteRecipe(householdId, recipe.id);
-          router.back();
-        },
-      },
-    ]);
-  }
+  // Bearbeiten (und dort auch Löschen) liegt in der Kopfzeile – unabhängig davon, wie lang das Rezept ist.
+  const headerOptions = useMemo(
+    () => ({
+      headerRight: () => (
+        <Pressable
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Rezept bearbeiten"
+          onPress={() => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } })}
+        >
+          <Ionicons name="pencil" size={22} color={colors.primary} />
+        </Pressable>
+      ),
+    }),
+    [recipe.id],
+  );
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <Stack.Screen options={headerOptions} />
       <ScrollView contentContainerStyle={styles.content}>
         {recipe.image && <Image source={{ uri: recipe.image }} style={styles.image} />}
         <View style={styles.body}>
           <Text style={styles.title}>{recipe.name}</Text>
-          {sourceUrl && (
-            <Text style={styles.link} onPress={() => Linking.openURL(sourceUrl)}>
-              {sourceHost(sourceUrl) ?? sourceUrl}
-            </Text>
-          )}
-          {recipe.description && (
-            <Text style={styles.description} numberOfLines={4}>
-              {recipe.description}
-            </Text>
-          )}
+          {minutes !== undefined && <Text style={styles.meta}>{formatDuration(minutes)}</Text>}
+          {source &&
+            (sourceIsLink ? (
+              <Text style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL(source)}>
+                {sourceHost(source) ?? source}
+              </Text>
+            ) : (
+              <Text style={styles.meta}>{source}</Text>
+            ))}
+          {recipe.description && <Text style={styles.description}>{recipe.description}</Text>}
 
           <View style={styles.servings}>
             <Text style={styles.servingsLabel}>Portionen</Text>
@@ -108,16 +117,6 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
               </View>
             ))}
           </Section>
-
-          <View style={styles.manage}>
-            <Button
-              title="Bearbeiten"
-              variant="secondary"
-              style={styles.footerButton}
-              onPress={() => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } })}
-            />
-            <Button title="Löschen" variant="danger" style={styles.footerButton} onPress={confirmDelete} />
-          </View>
         </View>
       </ScrollView>
 
@@ -150,6 +149,7 @@ const styles = StyleSheet.create({
   image: { width: '100%', height: 220, backgroundColor: colors.border },
   body: { padding: spacing.l },
   title: { fontSize: 26, fontWeight: '700', color: colors.text },
+  meta: { color: colors.muted, marginTop: spacing.xs },
   link: { color: colors.primary, marginTop: spacing.xs },
   description: { color: colors.muted, marginTop: spacing.m, lineHeight: 20 },
   muted: { color: colors.muted },
@@ -174,7 +174,6 @@ const styles = StyleSheet.create({
   step: { flexDirection: 'row', gap: spacing.m, marginBottom: spacing.m },
   stepNumber: { width: 24, fontSize: 17, fontWeight: '700', color: colors.primary },
   stepText: { flex: 1, fontSize: 17, lineHeight: 25, color: colors.text },
-  manage: { flexDirection: 'row', gap: spacing.m },
   footerButton: { flex: 1 },
   footer: {
     flexDirection: 'row',

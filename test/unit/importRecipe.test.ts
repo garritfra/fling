@@ -108,6 +108,17 @@ describe('JSON-LD auslesen', () => {
     expect(recipe.isBasedOn).toBeUndefined();
   });
 
+  it('liest die Gesamtzeit, ersatzweise Arbeits- plus Kochzeit', () => {
+    const withTimes = (times: Record<string, unknown>) =>
+      recipeFromHtml(page({ '@type': 'Recipe', name: 'Suppe', recipeIngredient: ['1 Zwiebel'], ...times })).totalTime;
+    expect(withTimes({ totalTime: 'P0DT1H15M', prepTime: 'PT20M', cookTime: 'PT30M' })).toBe('PT1H15M');
+    expect(withTimes({ prepTime: 'PT20M', cookTime: 'PT45M' })).toBe('PT1H5M');
+    expect(withTimes({ cookTime: 'PT30M' })).toBe('PT30M');
+    expect(withTimes({ totalTime: 'PT0M' })).toBeUndefined();
+    expect(withTimes({ totalTime: 45 })).toBeUndefined();
+    expect(withTimes({})).toBeUndefined();
+  });
+
   it('meldet Seiten ohne Rezept verständlich', () => {
     expect(() => recipeFromHtml(page({ '@type': 'Article', name: 'Kein Rezept' }))).toThrow(ImportError);
     expect(() => recipeFromHtml('<html><script type="application/ld+json">{kaputt</script></html>')).toThrow(ImportError);

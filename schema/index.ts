@@ -151,10 +151,12 @@ export const SchemaOrgRecipe = z.object({
   /** URL */
   image: z.string().optional(),
   recipeYield: z.string().optional(),
+  /** Gesamtzeit als ISO-8601-Dauer ("PT45M") */
+  totalTime: z.string().optional(),
   /** Zutatenzeilen im Wortlaut ("2 Zehen Knoblauch"). Immer dieselben wie `ext.ingredients[].raw`. */
   recipeIngredient: z.array(z.string()),
   recipeInstructions: z.array(HowToStep),
-  /** Quell-URL */
+  /** Quelle: die Adresse der Rezeptseite oder freier Text ("Kochbuch S. 84") */
   isBasedOn: z.string().optional(),
 });
 export type SchemaOrgRecipe = z.infer<typeof SchemaOrgRecipe>;

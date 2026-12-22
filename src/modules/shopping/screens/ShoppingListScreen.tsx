@@ -12,7 +12,7 @@ import { findIngredient } from '../../../lib/catalog';
 import { ALL_LIST_ID, ALL_LIST_NAME, customLists, listLabelIds, placement } from '../../../lib/lists';
 import { parseAmount, parseIngredientLine } from '../../../lib/parseIngredientLine';
 import { formatAmount } from '../../../lib/units';
-import { Chip, Input, Section as FormSection } from '../../../ui/components';
+import { Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
 import { useRecipes } from '../../recipes/api';
 import { addShoppingItems, deleteShoppingItems, setChecked, setShoppingItemAmount, useShoppingItems } from '../api';
@@ -218,8 +218,7 @@ export function ShoppingListScreen() {
                 const recipeExists = recipes.data.some((r) => r.id === recipeId);
                 return (
                   <EntryRow
-                    // Die Menge gehört zum Schlüssel, damit das Feld Änderungen von anderen Geräten zeigt.
-                    key={`${item.id}:${item.amount ?? ''}:${item.unit ?? ''}`}
+                    key={item.id}
                     item={item}
                     detail={`${sourceLabel(item.source)} · ${personName(item.createdBy)}`}
                     onChangeAmount={(amount, unit) => setShoppingItemAmount(hid, item.id, amount, unit)}
@@ -260,22 +259,21 @@ function EntryRow({
   onDelete: () => void;
 }) {
   const stored = item.amount !== undefined ? formatAmount(item.amount, item.unit ?? 'stk') : '';
-  const [text, setText] = useState(stored);
 
-  function commit() {
+  function commit(text: string) {
     const parsed = parseAmount(text);
-    // Nicht lesbar: zurück auf den gespeicherten Wert.
-    if (!parsed) setText(stored);
-    else if (parsed.amount !== item.amount || parsed.unit !== item.unit) onChangeAmount(parsed.amount, parsed.unit);
+    // Nicht lesbar: Das Feld zeigt wieder den gespeicherten Wert.
+    if (!parsed) return false;
+    if (parsed.amount !== item.amount || parsed.unit !== item.unit) onChangeAmount(parsed.amount, parsed.unit);
   }
 
   return (
     <View style={styles.source}>
-      <Input
+      <CommitInput
         style={styles.entryAmount}
-        value={text}
-        onChangeText={setText}
-        onEndEditing={commit}
+        value={stored}
+        onCommit={commit}
+        allowEmpty
         placeholder="Menge"
         accessibilityLabel="Menge des Eintrags"
       />

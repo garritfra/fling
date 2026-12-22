@@ -191,6 +191,7 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 - MVP: ein Haushalt pro Nutzer. Das Modell erlaubt mehrere (Liste `memberUids`).
 - Personen ohne Account (z. B. Freunde im Urlaub) können angelegt werden. Tritt eine solche Person später bei, wird `uid` an ihrer bestehenden Person gesetzt; alle bisherigen Einträge gehören damit automatisch ihr.
 - Module (z. B. Rezepte) werden pro Haushalt im Haushalt-Tab ein- und ausgeschaltet (`activeModules`).
+- **Feedback:** Ein Knopf im Haushalt-Tab öffnet im Browser ein neues GitHub-Issue im Repository der App, vorausgefüllt mit App-Version, Update-Stand und Gerät und mit dem Label `feedback` versehen. Abgeschickt wird dort mit dem eigenen GitHub-Konto; Screenshots hängt man von Hand an. Weil das Repository öffentlich ist, enthält der vorausgefüllte Text nichts aus dem Haushalt. Später denkbar: Feedback ohne GitHub-Konto und mit automatischem Screenshot (z. B. über Sentry).
 
 ### 6.2 Einkaufsliste (MVP)
 
@@ -216,7 +217,7 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 - Artikel ohne Label erscheinen in jeder Liste am Ende im Abschnitt „Ohne Label“. Dort beginnt „Einsortieren“ (siehe 6.5).
 - Einträge, deren Artikel Labels trägt, aber keines der gewählten Liste, zeigt die Liste nicht. Eine Hinweiszeile am Ende nennt ihre Anzahl („3 weitere Einträge in anderen Listen“); ein Tipp darauf wechselt zu „Alle“.
 - „Alle“ ist eine eingebaute, nicht löschbare Liste (`lists/all`), die immer jedes Label enthält. Ihre Reihenfolge ist wie bei jeder Liste einstellbar; Labels, die in ihrer gespeicherten Reihenfolge fehlen, hängen hinten an.
-- Gewechselt wird über eine Chip-Leiste über der Einkaufsliste. Langes Drücken auf einen Chip öffnet die Liste zum Bearbeiten. Von dort aus werden Listen auch angelegt, bearbeitet und gelöscht: Name, Auswahl der Labels und deren Reihenfolge per Ziehen (Drag-and-drop). Wird eine Liste gelöscht, bleiben die Einträge im gemeinsamen Bedarf.
+- Gewechselt wird über eine Chip-Leiste über der Einkaufsliste. Langes Drücken auf einen Chip öffnet die Liste zum Bearbeiten. Von dort aus werden Listen auch angelegt, bearbeitet und gelöscht: Name, Auswahl der Labels und deren Reihenfolge per Ziehen (Drag-and-drop). Ein neues Label lässt sich dort direkt anlegen; es wird sofort in die Liste aufgenommen. Wird eine Liste gelöscht, bleiben die Einträge im gemeinsamen Bedarf.
 - Fügt jemand einen Artikel hinzu, den die gewählte Liste nicht zeigt, weist die App kurz darauf hin.
 - Welche Liste gerade gewählt ist, merkt sich jedes Gerät lokal.
 
@@ -228,13 +229,22 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 
 ### 6.3 Rezepte
 
-- Rezepte entstehen **per URL-Import oder von Hand**. Gespeicherte Rezepte sind bearbeitbar.
-- **Import per URL, komplett in der App:** HTML laden, schema.org-JSON-LD auslesen, Zutatenzeilen mit dem gemeinsamen Parser zerlegen, auf den Katalog abbilden. Ergebnis ist ein Entwurf.
-- **Ein gemeinsames Formular** dient zum Prüfen eines Entwurfs, zum Anlegen und zum Bearbeiten. Nur was von außen kommt, ist zuerst ein Entwurf; von Hand angelegte Rezepte werden direkt gespeichert. Beim Annehmen eines Entwurfs bekommt das Rezept die ID des Entwurfs.
+- Rezepte entstehen **von Hand oder per URL-Import**. Der Hauptweg ist Tippen am Handy; der Import ist der Nebenweg. Gespeicherte Rezepte sind bearbeitbar.
+- **Anlegen:** Das Plus im Rezepte-Tab öffnet sofort das leere Formular, der Cursor steht im Namen. Solange nichts getippt ist, bietet das Formular oben „Aus Link importieren“ an.
+- **Import per URL, komplett in der App:** HTML laden, schema.org-JSON-LD auslesen, Zutatenzeilen mit dem gemeinsamen Parser zerlegen, auf den Katalog abbilden. Ergebnis ist ein Entwurf, der im selben Formular geprüft wird.
+- **Ein gemeinsames Formular** dient zum Anlegen, zum Prüfen eines Entwurfs und zum Bearbeiten. Nur was von außen kommt, ist zuerst ein Entwurf; von Hand angelegte Rezepte werden direkt gespeichert. Beim Annehmen eines Entwurfs bekommt das Rezept die ID des Entwurfs.
+  - Eine Seite, keine erzwungenen Schritte. Die Tastatur führt hindurch: Enter im Namen springt zu den Zutaten, Enter in einer Zutat legt die nächste an, Enter in einer leeren Zutat springt in die Zubereitung.
+  - Felder: Name, Portionen, Gesamtzeit in Minuten, Zutaten, Zubereitung, Quelle (Link oder freier Text wie „Kochbuch, S. 84“), Notiz.
+  - Gespeichert wird über einen Knopf. Wer das Formular mit ungespeicherten Änderungen verlässt, wird gefragt: speichern, verwerfen oder weiter schreiben.
+  - „Rezept löschen“ bzw. „Entwurf verwerfen“ steht am Ende des Formulars. In der Rezeptansicht führt ein Stift in der Kopfzeile zum Bearbeiten.
 - **Zutatenzeilen** sind Freitext wie auf der Einkaufsliste („200 g Mehl“). Menge und Artikel werden mit dem gemeinsamen Parser daraus abgeleitet.
-  - Nichts muss von Hand zugeordnet werden: Gibt es keinen passenden Artikel, wird beim Speichern ein neuer Artikel ohne Label angelegt. Solche Zeilen sind im Formular als „neu“ markiert.
+  - Jede Zeile ist ein Textfeld und wird direkt geändert. Enter fügt die neue Zeile unter der aktuellen ein, eine geleerte Zeile verschwindet, ein Griff sortiert um.
+  - Unter jeder Zeile steht klein, was erkannt wurde („200 g · Mehl“). Ein Tipp darauf öffnet die Zuordnung zu einem anderen Artikel.
+  - Nichts muss von Hand zugeordnet werden: Gibt es keinen passenden Artikel, wird beim Speichern ein neuer Artikel ohne Label angelegt. Solche Zeilen sind als „neu“ markiert.
+  - Gibt es zu einer „neuen“ Zeile einen ähnlichen Artikel, steht er als Vorschlag daneben („oder Weizenmehl?“). Zugeordnet wird nur, wenn der Nutzer ihn antippt; beim Tippen selbst erscheint nichts.
   - Ordnet der Nutzer eine Zeile von Hand einem vorhandenen Artikel zu, wird der aus der Zeile abgeleitete Name als Alias an diesem Artikel gespeichert. Spätere Rezepte treffen dann automatisch. Aliase sind im Artikel-Blatt sichtbar und löschbar (siehe 6.5).
-- Zubereitung im Formular: ein Textfeld, jeder Absatz ist ein Schritt.
+  - Eine Zuordnung von Hand bleibt, solange sich in der Zeile nur die Menge ändert. Ändert sich der Name, wird neu aus dem Text abgeleitet.
+- Zubereitung im Formular: ein Textfeld, jeder Absatz ist ein Schritt. Darunter steht, wie viele Schritte der Kochmodus daraus macht.
 - Der Rezepte-Tab hat eine Suche über Rezeptnamen und Zutaten. Eigene Labels für Rezepte kommen erst mit dem Wochenplan.
 - Portionen skalieren: Jedes Rezept hat Basis-Portionen; skaliert wird in der Anzeige und bei der Übernahme auf die Einkaufsliste.
 - **Übernahme auf die Einkaufsliste**, direkt aus den Rezepten und ohne Wochenplan:
@@ -244,7 +254,8 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
   4. Mengen: Gleiche Artikel eines Rezepts werden addiert, Stückzahlen aufgerundet. Küchenmaße (EL, TL, Prise) und Kleinstmengen („2 Zehen Knoblauch“) kommen ohne Menge auf die Liste.
   5. Pro Artikel und Rezept entsteht ein `ShoppingItem` mit `source: { type: 'recipe', recipeId }`, angelegt über die Funktion der Einkaufsliste (siehe 6.2).
 - **Kochmodus:** ein Schritt pro Bildschirm, große Schrift, Display bleibt an, Wischen zum nächsten Schritt. Oben die Zutaten des Schritts. Fehlt die Verknüpfung im Rezept, wird sie per Namensabgleich im Schritttext ermittelt.
-- Bild: Link aus den schema.org-Daten. Eigene Fotos erst später (erfordert Storage und Blaze-Tarif).
+- Bild: Link aus den schema.org-Daten. Eigene Fotos erst später (erfordert Bildauswahl, Storage und einen neuen nativen Build).
+- Später denkbar: Links aus dem Browser über „Teilen“ an die App geben; einen kopierten Rezepttext als Ganzes einfügen.
 
 ### 6.4 Wochenplan
 
@@ -272,6 +283,7 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 - **Vorrat** ist ein eigener Schalter am Artikel (`pantryStaple`), kein Label. Bedeutung: Im Prüfschritt vor der Einkaufsliste ist der Artikel abgewählt, aber sichtbar (siehe 6.3).
 - Die App rät weder Labels noch Vorrat. Neue Artikel starten ohne Label; beim Anlegen gibt es keinen Pflichtdialog.
 - **Alles ist bearbeitbar und löschbar** oder führt zu der Seite, auf der das geht. Das gilt für Artikel, Labels, Listen, Einträge der Einkaufsliste und Rezepte.
+- **Felder ohne Speichern-Knopf** (Namen von Artikeln, Labels, Listen, Personen und des Haushalts, Menge eines Eintrags) übernehmen den Text, sobald das Feld den Cursor abgibt, die Tastatur zugeht oder der Bildschirm verlassen wird.
 - **Artikel-Blatt:** alles zu einem Artikel an einer Stelle. Änderungen gelten sofort, ohne Speichern. Dasselbe Blatt wird aus Einkaufsliste, Artikel-Tab und Rezept geöffnet.
   - Name, Labels als Chips (mehrere wählbar, neues Label direkt dort anlegbar, Verweis zur Label-Verwaltung), Vorrat-Schalter.
   - Aliase: anzeigen, entfernen, von Hand hinzufügen.
@@ -292,12 +304,14 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 
 Aus schema.org (Auszug):
 
-- `name`, `description`
+- `name`
+- `description` (im Formular die „Notiz“; beim Import der Beschreibungstext der Seite)
 - `image` (URL)
 - `recipeYield`
+- `totalTime` (Gesamtzeit als ISO-8601-Dauer, z. B. `PT1H15M`; der Import nimmt ersatzweise `prepTime` plus `cookTime`)
 - `recipeIngredient: string[]` (Zutatenzeilen, wie sie im Rezept stehen; identisch mit `ext.ingredients[].raw`)
 - `recipeInstructions: HowToStep[]`
-- `isBasedOn` (Quell-URL)
+- `isBasedOn` (Quelle: die Adresse der Rezeptseite oder freier Text)
 
 Erweiterung unter einem eigenen Schlüssel, z. B. `ext`:
 

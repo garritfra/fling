@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
@@ -7,11 +8,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
 import type { Label, List, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
+import { normalizeName } from '../../lib/catalog';
 import { useLast } from '../../core/useLast';
 import { ALL_LIST_ID, ALL_LIST_NAME, listLabelIds } from '../../lib/lists';
-import { Button, Centered, Input, Section } from '../../ui/components';
+import { Button, Centered, CommitInput, Input, KeyboardAvoid, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
-import { deleteList, renameList, setListLabels, useLabels, useLists } from '../api';
+import { createLabel, deleteList, renameList, setListLabels, useLabels, useLists } from '../api';
 
 export function ListEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -50,7 +52,8 @@ function ListEditor({
 }) {
   const builtIn = listId === ALL_LIST_ID;
   const storedName = list?.name ?? '';
-  const [name, setName] = useState(storedName);
+  const [newLabel, setNewLabel] = useState('');
+  const headerHeight = useHeaderHeight();
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
 
   const storedIds = useMemo(() => listLabelIds(listId, list, labels), [listId, list, labels]);
@@ -119,10 +122,15 @@ function ListEditor({
     setListLabels(householdId, listId, ids);
   }
 
-  function rename() {
-    const value = name.trim();
-    if (!value) setName(storedName);
-    else if (value !== storedName) renameList(householdId, listId, value);
+  /** Legt ein Label an und nimmt es in die Liste auf. Gibt es das Label schon, wird nur aufgenommen. */
+  function addNewLabel() {
+    const wanted = newLabel.trim();
+    setNewLabel('');
+    if (!wanted) return;
+    const existing = labels.find((label) => normalizeName(label.name) === normalizeName(wanted));
+    const labelId = existing?.id ?? createLabel(householdId, wanted);
+    // „Alle“ führt jedes Label von selbst.
+    if (!builtIn && !labelIds.includes(labelId)) setListLabels(householdId, listId, [...labelIds, labelId]);
   }
 
   function confirmDelete() {
@@ -145,72 +153,85 @@ function ListEditor({
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <Animated.ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Section title="Name">
-          {builtIn ? (
-            <>
-              <Text style={styles.fixedName}>{ALL_LIST_NAME}</Text>
-              <Text style={styles.muted}>
-                Die eingebaute Liste enthält immer alle Labels. Du kannst nur ihre Reihenfolge ändern.
-              </Text>
-            </>
-          ) : (
-            <Input value={name} onChangeText={setName} returnKeyType="done" onEndEditing={rename} />
-          )}
-        </Section>
-
-        <Section title="Reihenfolge">
-          {labels.length === 0 ? (
-            <Text style={styles.muted}>
-              Dein Haushalt hat noch keine Labels.{' '}
-              <Text style={styles.link} onPress={() => router.push('/labels')}>
-                Labels verwalten
-              </Text>
-            </Text>
-          ) : rows.length === 0 ? (
-            <Text style={styles.muted}>Diese Liste hat noch keine Labels. Füge unten welche hinzu.</Text>
-          ) : (
-            <>
-              <Text style={styles.muted}>Zieh die Labels in die Reihenfolge, in der du durch den Laden gehst.</Text>
-              <Sortable.Grid
-                columns={1}
-                data={rows}
-                keyExtractor={labelKey}
-                renderItem={renderItem}
-                rowGap={spacing.s}
-                customHandle
-                dragActivationDelay={0}
-                activeItemScale={1.03}
-                overDrag="none"
-                scrollableRef={scrollRef}
-                onDragEnd={reordered}
-              />
-            </>
-          )}
-        </Section>
-
-        {!builtIn && otherLabels.length > 0 && (
-          <Section title="Weitere Labels">
-            {otherLabels.map((label) => (
-              <Pressable
-                key={label.id}
-                accessibilityLabel={`${label.name} zur Liste hinzufügen`}
-                style={[styles.row, styles.otherRow]}
-                onPress={() => setListLabels(householdId, listId, [...labelIds, label.id])}
-              >
-                <Text style={styles.rowName} numberOfLines={1}>
-                  {label.name}
+      <KeyboardAvoid offset={headerHeight}>
+        <Animated.ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Section title="Name">
+            {builtIn ? (
+              <>
+                <Text style={styles.fixedName}>{ALL_LIST_NAME}</Text>
+                <Text style={styles.muted}>
+                  Die eingebaute Liste enthält immer alle Labels. Hier legst du ihre Reihenfolge fest.
                 </Text>
-                <View style={styles.rowAction}>
-                  <Ionicons name="add" size={24} color={colors.primary} />
-                </View>
-              </Pressable>
-            ))}
+              </>
+            ) : (
+              <CommitInput
+                value={storedName}
+                onCommit={(name) => renameList(householdId, listId, name)}
+                returnKeyType="done"
+              />
+            )}
           </Section>
-        )}
 
-        {!builtIn && <Button title="Liste löschen" variant="danger" onPress={confirmDelete} />}
-      </Animated.ScrollView>
+          <Section title="Reihenfolge">
+            {labels.length === 0 ? (
+              <Text style={styles.muted}>
+                Dein Haushalt hat noch keine Labels.{' '}
+                <Text style={styles.link} onPress={() => router.push('/labels')}>
+                  Labels verwalten
+                </Text>
+              </Text>
+            ) : rows.length === 0 ? (
+              <Text style={styles.muted}>Diese Liste hat noch keine Labels. Füge unten welche hinzu.</Text>
+            ) : (
+              <>
+                <Text style={styles.muted}>Zieh die Labels in die Reihenfolge, in der du durch den Laden gehst.</Text>
+                <Sortable.Grid
+                  columns={1}
+                  data={rows}
+                  keyExtractor={labelKey}
+                  renderItem={renderItem}
+                  rowGap={spacing.s}
+                  customHandle
+                  dragActivationDelay={0}
+                  activeItemScale={1.03}
+                  overDrag="none"
+                  scrollableRef={scrollRef}
+                  onDragEnd={reordered}
+                />
+              </>
+            )}
+          </Section>
+
+          <Section title={builtIn ? 'Neues Label' : 'Weitere Labels'}>
+            {!builtIn &&
+              otherLabels.map((label) => (
+                <Pressable
+                  key={label.id}
+                  accessibilityLabel={`${label.name} zur Liste hinzufügen`}
+                  style={[styles.row, styles.otherRow]}
+                  onPress={() => setListLabels(householdId, listId, [...labelIds, label.id])}
+                >
+                  <Text style={styles.rowName} numberOfLines={1}>
+                    {label.name}
+                  </Text>
+                  <View style={styles.rowAction}>
+                    <Ionicons name="add" size={24} color={colors.primary} />
+                  </View>
+                </Pressable>
+              ))}
+            <Input
+              value={newLabel}
+              onChangeText={setNewLabel}
+              placeholder={builtIn ? 'Neues Label' : 'Neues Label anlegen und aufnehmen'}
+              returnKeyType="done"
+              submitBehavior="submit"
+              onSubmitEditing={addNewLabel}
+            />
+          </Section>
+
+          {!builtIn && <Button title="Liste löschen" variant="danger" onPress={confirmDelete} />}
+        </Animated.ScrollView>
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }

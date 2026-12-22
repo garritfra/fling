@@ -1,5 +1,6 @@
 import type { Ingredient, RecipeDraft, SchemaOrgRecipe, WithId } from '../../../schema';
 import { findIngredient } from '../../lib/catalog';
+import { parseDuration, toIsoDuration } from './duration';
 import { parseRecipeLine } from './ingredientLine';
 
 /**
@@ -241,6 +242,13 @@ function withoutAuthor(name: string, author: unknown): string {
   return name;
 }
 
+/** Gesamtzeit in Minuten. Fehlt `totalTime`, zählen Arbeits- und Kochzeit zusammen. */
+function totalMinutes(raw: JsonObject): number | undefined {
+  const duration = (node: unknown) => (typeof node === 'string' ? parseDuration(node) : undefined);
+  const parts = (duration(raw.prepTime) ?? 0) + (duration(raw.cookTime) ?? 0);
+  return duration(raw.totalTime) ?? (parts > 0 ? parts : undefined);
+}
+
 /** Bringt ein rohes schema.org/Recipe auf die gespeicherten Felder. */
 export function normalizeRecipe(raw: JsonObject, pageUrl?: string): SchemaOrgRecipe {
   const recipeIngredient = toArray(raw.recipeIngredient ?? raw.ingredients)
@@ -256,6 +264,7 @@ export function normalizeRecipe(raw: JsonObject, pageUrl?: string): SchemaOrgRec
   const description = firstText(raw.description);
   const image = imageUrl(raw.image, pageUrl);
   const recipeYield = yieldText(raw.recipeYield);
+  const minutes = totalMinutes(raw);
 
   return {
     '@context': 'https://schema.org',
@@ -264,6 +273,7 @@ export function normalizeRecipe(raw: JsonObject, pageUrl?: string): SchemaOrgRec
     ...(description ? { description: cleanText(description) } : {}),
     ...(image ? { image } : {}),
     ...(recipeYield ? { recipeYield } : {}),
+    ...(minutes ? { totalTime: toIsoDuration(minutes) } : {}),
     recipeIngredient,
     recipeInstructions: steps.map((text) => ({ '@type': 'HowToStep', text })),
     ...(pageUrl ? { isBasedOn: pageUrl } : {}),
@@ -311,7 +321,7 @@ export function normalizeUrl(input: string): string | undefined {
   return /^https?:\/\/[^/?#]+\.[^/?#]+/i.test(url) ? url : undefined;
 }
 
-/** Für die Anzeige der Quelle: "https://www.chefkoch.de/rezepte/…" -> "chefkoch.de" */
+/** Für die Anzeige der Quelle: "https://www.chefkoch.de/rezepte/…" -> "chefkoch.de". Freier Text hat keinen Host. */
 export function sourceHost(url: string | undefined): string | undefined {
   return url?.match(/^https?:\/\/(?:www\.)?([^/?#]+)/i)?.[1];
 }

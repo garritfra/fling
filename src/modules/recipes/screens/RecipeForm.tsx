@@ -1,31 +1,66 @@
 import { Ionicons } from '@expo/vector-icons';
+import { usePreventRemove } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useMemo, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { memo, useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Alert, Dimensions, Image, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedRef } from 'react-native-reanimated';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/ArticleSheet';
 import { addAlias, createIngredient } from '../../../catalog/api';
 import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
-import { Button, Input, KeyboardAvoid, Section, Stepper } from '../../../ui/components';
+import { Button, Input, KeyboardAvoid, Section, Stepper, type InputRef } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
+import { minutesFromText } from '../duration';
 import {
   aliasesToLearn,
   buildRecipe,
+  editedLine,
+  emptyLine,
+  initialFields,
   initialLines,
   lineFromText,
   newIngredients,
+  similarIngredients,
   stepsFromText,
   stepsToText,
   targetForName,
   type EditorBase,
   type EditorLine,
+  type EditorTarget,
 } from '../editor';
 
 /**
- * Das Rezept-Formular: prüft importierte Entwürfe, legt Rezepte von Hand an und bearbeitet
+ * Eine Zutatenzeile im Formular. `line` ist der Stand beim letzten Verlassen des Felds, `text` das,
+ * was gerade im Feld steht – was daraus wird, sagt `editedLine`.
+ */
+interface Row {
+  key: string;
+  text: string;
+  line: EditorLine;
+}
+
+/** Platz unter einem Feld, das in den sichtbaren Bereich geholt wird – für die Angabe, was erkannt wurde. */
+const REVEAL_MARGIN = 40;
+
+
+/** Rückfrage vor einer Aktion, die das Formular verlässt, ohne zu speichern (verwerfen, löschen). */
+export interface DangerAction {
+  title: string;
+  question: string;
+  detail: string;
+  confirm: string;
+  onConfirm: () => void;
+}
+
+/**
+ * Das Rezept-Formular: legt Rezepte von Hand an, prüft importierte Entwürfe und bearbeitet
  * gespeicherte. Änderungen bleiben lokal, bis gespeichert wird.
+ *
+ * Die Tastatur führt hindurch: Enter im Namen springt zu den Zutaten, Enter in einer Zutat legt die
+ * nächste an, Enter in einer leeren Zutat springt in die Zubereitung.
  */
 export function RecipeForm({
   householdId,
@@ -33,130 +68,419 @@ export function RecipeForm({
   catalog,
   saveTitle,
   onSave,
-  secondaryAction,
+  danger,
+  onImport,
+  autoFocusName,
 }: {
   householdId: string;
   base: EditorBase;
   catalog: WithId<Ingredient>[];
   saveTitle: string;
   onSave: (recipe: Omit<Recipe, 'createdAt'>) => void;
-  secondaryAction?: { title: string; onPress: () => void };
+  danger?: DangerAction;
+  /** Nur beim Anlegen: Solange nichts getippt ist, bietet das Formular den Import per Link an. */
+  onImport?: () => void;
+  autoFocusName?: boolean;
 }) {
-  const [name, setName] = useState(base.name);
-  const [servings, setServings] = useState(base.ext.servings);
-  const [lines, setLines] = useState(() => initialLines(base, catalog));
+  const [initial] = useState(() => initialFields(base));
+  const [name, setName] = useState(initial.name);
+  const [servings, setServings] = useState(initial.servings);
+  const [timeText, setTimeText] = useState(initial.totalMinutes ? String(initial.totalMinutes) : '');
+  const [source, setSource] = useState(initial.source);
+  const [note, setNote] = useState(initial.note);
   const [stepsText, setStepsText] = useState(() => stepsToText(base.recipeInstructions));
+  const [rows, setRows] = useState(() =>
+    initialLines(base, catalog).map((line, index): Row => ({ key: `initial${index}`, text: line.raw, line })),
+  );
+  const addedRows = useRef(0);
+  const newRow = (line: EditorLine): Row => ({ key: `added${addedRows.current++}`, text: line.raw, line });
   const [newLine, setNewLine] = useState('');
-  const [editing, setEditing] = useState<number | null>(null);
-  /** Artikel, dessen Blatt offen ist. Nie gleichzeitig mit dem Zeilen-Editor. */
+  /** Zeile, deren Zuordnung zum Artikel gerade bearbeitet wird. */
+  const [assigning, setAssigning] = useState<string | null>(null);
+  /** Artikel, dessen Blatt offen ist. Nie gleichzeitig mit der Zuordnung. */
   const [openedArticle, setOpenedArticle] = useState<string | null>(null);
 
   const headerHeight = useHeaderHeight();
-  const catalogById = useMemo(() => new Map(catalog.map((i) => [i.id, i])), [catalog]);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const inputs = useRef(new Map<string, InputRef>());
+  const viewport = useRef<ComponentRef<typeof View>>(null);
+  const scrollOffset = useRef(0);
+  const lastSubmit = useRef(0);
+  const addInput = useRef<InputRef>(null);
+  const stepsInput = useRef<InputRef>(null);
 
-  function addIngredient() {
-    if (!newLine.trim()) return;
-    setLines([...lines, lineFromText(newLine, catalog)]);
-    setNewLine('');
+  const lines = useMemo(() => rows.map((row) => editedLine(row.line, row.text, catalog)), [rows, catalog]);
+  const stepCount = stepsFromText(stepsText).length;
+  const canSave = name.trim() !== '';
+
+  // Ungespeicherte Änderungen: Der Stand beim Öffnen ist der Vergleich.
+  const snapshot = JSON.stringify([
+    name,
+    servings,
+    timeText,
+    source,
+    note,
+    stepsText,
+    newLine.trim(),
+    lines.map((line) => [line.raw, line.target]),
+  ]);
+  const [pristine] = useState(snapshot);
+  const dirty = snapshot !== pristine;
+  const [released, setReleased] = useState(false);
+
+  const disablePrevention = usePreventRemove(dirty && !released, ({ repeat }) => {
+    Alert.alert('Änderungen speichern?', 'Du hast das Rezept geändert, aber noch nicht gespeichert.', [
+      { text: 'Weiter schreiben', style: 'cancel' },
+      {
+        text: 'Verwerfen',
+        style: 'destructive',
+        onPress: () => {
+          setReleased(true);
+          repeat();
+        },
+      },
+      ...(canSave ? [{ text: 'Speichern', onPress: save }] : []),
+    ]);
+  });
+
+  /** Das Formular gewollt verlassen – ohne Rückfrage nach ungespeicherten Änderungen. */
+  function leave(navigate: () => void) {
+    // Sonst bliebe die Tastatur auf dem nächsten Bildschirm stehen.
+    Keyboard.dismiss();
+    setReleased(true);
+    disablePrevention();
+    navigate();
   }
 
-  function replaceLine(index: number, line: EditorLine) {
-    setLines(lines.map((other, i) => (i === index ? line : other)));
-    setEditing(null);
+  /**
+   * Holt ein Feld über die Tastatur. Von selbst scrollt die Liste nur, wenn ein sichtbares Feld den
+   * Cursor bekommt – nicht, wenn eine neue Zeile unterhalb entsteht oder das Feld nach unten rutscht.
+   */
+  const reveal = useCallback(
+    (input: InputRef | null | undefined) => {
+      const check = () => {
+        const frame = viewport.current;
+        if (!input || !frame) return;
+        input.measureInWindow((_x, y, _width, height) => {
+          frame.measureInWindow((_frameX, top, _frameWidth, frameHeight) => {
+            const hidden = y + height + REVEAL_MARGIN - (top + frameHeight);
+            if (hidden > 0) scrollRef.current?.scrollTo({ y: scrollOffset.current + hidden, animated: true });
+          });
+        });
+      };
+      // Einmal gleich nach dem Layout, einmal, wenn die Zeilen ihren Platz eingenommen haben.
+      setTimeout(check, 60);
+      setTimeout(check, 400);
+    },
+    [scrollRef],
+  );
+
+  /**
+   * Setzt den Cursor in eine frisch eingefügte Zeile. Die sortierbare Liste hängt neue Zeilen erst
+   * außerhalb des Bildschirms ein und rückt sie dann an ihren Platz; bekäme das Feld den Cursor
+   * vorher, spränge die Ansicht an den Anfang der Zutaten.
+   */
+  const focusRow = useCallback(
+    (key: string) => {
+      let tries = 0;
+      const retry = () => tries++ < 20 && setTimeout(attempt, 30);
+      const attempt = () => {
+        const input = inputs.current.get(key);
+        if (!input) return retry();
+        input.measureInWindow((x) => {
+          if (x > Dimensions.get('window').width) return retry();
+          input.focus();
+          reveal(input);
+        });
+      };
+      attempt();
+    },
+    [reveal],
+  );
+
+  const register = useCallback((key: string, input: InputRef | null) => {
+    if (input) inputs.current.set(key, input);
+    else inputs.current.delete(key);
+  }, []);
+
+  const changeText = useCallback((key: string, text: string) => {
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, text } : row)));
+  }, []);
+
+  /** Übernimmt den Text der Zeile, auf Wunsch mit einer Zuordnung von Hand. Eine geleerte Zeile verschwindet. */
+  const commit = useCallback(
+    (key: string, target?: EditorTarget) => {
+      setRows((current) =>
+        current.flatMap((row) => {
+          if (row.key !== key) return [row];
+          if (!row.text.trim()) return [];
+          const line = { ...editedLine(row.line, row.text, catalog), ...(target ? { target } : {}) };
+          return [{ ...row, line, text: line.raw }];
+        }),
+      );
+    },
+    [catalog],
+  );
+
+  const submitRow = useCallback((key: string, empty: boolean) => {
+    // Manche Tastaturen melden ein Enter doppelt; daraus sollen nicht zwei Zeilen werden.
+    if (Date.now() - lastSubmit.current < 300) return;
+    lastSubmit.current = Date.now();
+    // Eine leere Zeile heißt „fertig mit den Zutaten“; sie verschwindet, sobald das Feld den Cursor abgibt.
+    if (empty) {
+      stepsInput.current?.focus();
+      return;
+    }
+    const added = newRow(emptyLine);
+    setRows((current) => {
+      const index = current.findIndex((row) => row.key === key);
+      return [...current.slice(0, index + 1), added, ...current.slice(index + 1)];
+    });
+    focusRow(added.key);
+  }, [focusRow]);
+
+  const openAssignment = useCallback(
+    (key: string) => {
+      commit(key);
+      setAssigning(key);
+    },
+    [commit],
+  );
+
+  const pick = useCallback(
+    (key: string, ingredientId: string) => commit(key, { type: 'existing', ingredientId }),
+    [commit],
+  );
+
+  function addIngredient() {
+    if (!newLine.trim()) {
+      stepsInput.current?.focus();
+      return;
+    }
+    setRows([...rows, newRow(lineFromText(newLine, catalog))]);
+    setNewLine('');
+    // Das Feld rutscht um die neue Zeile nach unten und soll über der Tastatur bleiben.
+    reveal(addInput.current);
+  }
+
+  function reordered({ fromIndex, toIndex, data }: SortableGridDragEndParams<Row>) {
+    if (fromIndex === toIndex) return;
+    setRows((current) => data.map((moved) => current.find((row) => row.key === moved.key) ?? moved));
   }
 
   function save() {
     // Eine noch nicht bestätigte Eingabe im Zutatenfeld gehört dazu.
-    const allLines = newLine.trim() ? [...lines, lineFromText(newLine, catalog)] : lines;
+    const allLines = [...lines.filter((line) => line.raw), ...(newLine.trim() ? [lineFromText(newLine, catalog)] : [])];
     const createdIds = new Map<string, string>();
     for (const ingredientName of newIngredients(allLines)) {
       createdIds.set(normalizeName(ingredientName), createIngredient(householdId, ingredientName));
     }
     // Von Hand getroffene Zuordnungen merken, damit das nächste Rezept von selbst trifft.
     for (const { ingredientId, alias } of aliasesToLearn(allLines, catalog)) addAlias(householdId, ingredientId, alias);
-    onSave(buildRecipe(base, { name, servings, lines: allLines, steps: stepsFromText(stepsText) }, createdIds));
+    const totalMinutes = minutesFromText(timeText);
+    const recipe = buildRecipe(
+      base,
+      {
+        name,
+        servings,
+        ...(totalMinutes ? { totalMinutes } : {}),
+        source,
+        note,
+        steps: stepsFromText(stepsText),
+        lines: allLines,
+      },
+      createdIds,
+    );
+    leave(() => onSave(recipe));
   }
+
+  function confirmDanger(action: DangerAction) {
+    Alert.alert(action.question, action.detail, [
+      { text: 'Abbrechen', style: 'cancel' },
+      { text: action.confirm, style: 'destructive', onPress: () => leave(action.onConfirm) },
+    ]);
+  }
+
+  const renderRow = useCallback<SortableGridRenderItem<Row>>(
+    ({ item }) => (
+      <IngredientRow
+        row={item}
+        catalog={catalog}
+        register={register}
+        onChangeText={changeText}
+        onBlur={commit}
+        onSubmit={submitRow}
+        onAssign={openAssignment}
+        onPick={pick}
+      />
+    ),
+    [catalog, register, changeText, commit, submitRow, openAssignment, pick],
+  );
+
+  const assigningIndex = rows.findIndex((row) => row.key === assigning);
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <KeyboardAvoid offset={headerHeight}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {base.image && <Image source={{ uri: base.image }} style={styles.image} />}
-          <View style={styles.body}>
-            <Section title="Name">
-              <Input value={name} onChangeText={setName} placeholder="z. B. Linsensuppe" multiline />
-            </Section>
-
-            <View style={styles.servings}>
-              <View style={styles.servingsText}>
-                <Text style={styles.servingsLabel}>Portionen</Text>
-                {base.recipeYield && <Text style={styles.muted}>Angabe im Rezept: {base.recipeYield}</Text>}
-              </View>
-              <Stepper value={servings} onChange={setServings} />
-            </View>
-
-            <Section title="Zutaten">
-              {lines.some((line) => line.target.type === 'new') && (
-                <Text style={styles.muted}>
-                  „neu“: Diesen Artikel gibt es noch nicht. Er wird beim Speichern angelegt.
-                </Text>
+        <View ref={viewport} style={styles.viewport}>
+          <Animated.ScrollView
+            ref={scrollRef}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16}
+            onScroll={(event) => {
+              scrollOffset.current = event.nativeEvent.contentOffset.y;
+            }}
+          >
+            {base.image && <Image source={{ uri: base.image }} style={styles.image} />}
+            <View style={styles.body}>
+              {onImport && !dirty && (
+                <Pressable style={styles.importLink} hitSlop={8} accessibilityRole="link" onPress={onImport}>
+                  <Ionicons name="link-outline" size={18} color={colors.primary} />
+                  <Text style={styles.importText}>Aus Link importieren</Text>
+                </Pressable>
               )}
-              {lines.map((line, index) => (
-                <LineRow
-                  key={index}
-                  line={line}
-                  ingredient={line.target.type === 'existing' ? catalogById.get(line.target.ingredientId) : undefined}
-                  onPress={() => setEditing(index)}
+
+              <Section title="Name">
+                <Input
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="z. B. Linsensuppe"
+                  autoFocus={autoFocusName}
+                  multiline
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => addInput.current?.focus()}
                 />
-              ))}
-              <Input
-                value={newLine}
-                onChangeText={setNewLine}
-                placeholder="Zutat hinzufügen, z. B. 200 g Mehl"
-                returnKeyType="done"
-                submitBehavior="submit"
-                onSubmitEditing={addIngredient}
-              />
-            </Section>
+              </Section>
 
-            <Section title="Zubereitung">
-              <Input
-                style={styles.steps}
-                value={stepsText}
-                onChangeText={setStepsText}
-                placeholder="Ein Schritt pro Absatz"
-                multiline
-                textAlignVertical="top"
-              />
-              <Text style={styles.muted}>Jeder Absatz wird im Kochmodus ein eigener Schritt.</Text>
-            </Section>
+              <View style={styles.facts}>
+                <View style={styles.fact}>
+                  <View style={styles.factText}>
+                    <Text style={styles.factLabel}>Portionen</Text>
+                    {base.recipeYield && <Text style={styles.muted}>Angabe im Rezept: {base.recipeYield}</Text>}
+                  </View>
+                  <Stepper value={servings} onChange={setServings} />
+                </View>
+                <View style={styles.fact}>
+                  <View style={styles.factText}>
+                    <Text style={styles.factLabel}>Zeit</Text>
+                    <Text style={styles.muted}>Insgesamt, in Minuten</Text>
+                  </View>
+                  <Input
+                    style={styles.time}
+                    value={timeText}
+                    onChangeText={(text) => setTimeText(text.replace(/\D/g, ''))}
+                    placeholder="–"
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    accessibilityLabel="Zeit in Minuten"
+                  />
+                  <Text style={styles.timeUnit}>min</Text>
+                </View>
+              </View>
 
-            {secondaryAction && (
-              <Button title={secondaryAction.title} variant="danger" onPress={secondaryAction.onPress} />
-            )}
-          </View>
-        </ScrollView>
+              <Section title="Zutaten">
+                {rows.length > 0 && (
+                  <Sortable.Grid
+                    columns={1}
+                    data={rows}
+                    keyExtractor={rowKey}
+                    renderItem={renderRow}
+                    rowGap={spacing.s}
+                    customHandle
+                    dragActivationDelay={0}
+                    activeItemScale={1.02}
+                    overDrag="none"
+                    scrollableRef={scrollRef}
+                    onDragEnd={reordered}
+                  />
+                )}
+                <Input
+                  ref={addInput}
+                  style={styles.addLine}
+                  value={newLine}
+                  onChangeText={setNewLine}
+                  placeholder={rows.length > 0 ? 'Weitere Zutat' : 'Zutat, z. B. 200 g Mehl'}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={addIngredient}
+                />
+                {lines.some((line) => line.target.type === 'new' && line.raw) && (
+                  <Text style={styles.muted}>
+                    „neu“: Diesen Artikel gibt es noch nicht. Er wird beim Speichern angelegt. Tippe die Angabe unter
+                    einer Zeile an, um sie einem anderen Artikel zuzuordnen.
+                  </Text>
+                )}
+              </Section>
+
+              <Section title="Zubereitung">
+                <Input
+                  ref={stepsInput}
+                  style={styles.steps}
+                  value={stepsText}
+                  onChangeText={setStepsText}
+                  placeholder="Ein Schritt pro Absatz"
+                  multiline
+                  textAlignVertical="top"
+                />
+                <Text style={styles.muted}>
+                  {stepCount > 1
+                    ? `${stepCount} Schritte im Kochmodus`
+                    : 'Jeder Absatz wird im Kochmodus ein eigener Schritt.'}
+                </Text>
+              </Section>
+
+              <Section title="Quelle">
+                <Input
+                  value={source}
+                  onChangeText={setSource}
+                  placeholder="Link oder z. B. Kochbuch, S. 84"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </Section>
+
+              <Section title="Notiz">
+                <Input
+                  style={styles.note}
+                  value={note}
+                  onChangeText={setNote}
+                  placeholder="Tipps, Abwandlungen …"
+                  multiline
+                  textAlignVertical="top"
+                />
+              </Section>
+
+              {danger && <Button title={danger.title} variant="danger" onPress={() => confirmDanger(danger)} />}
+            </View>
+          </Animated.ScrollView>
+        </View>
 
         <View style={styles.footer}>
-          <Button title={saveTitle} disabled={!name.trim()} onPress={save} />
+          <Button title={saveTitle} disabled={!canSave} onPress={save} />
         </View>
       </KeyboardAvoid>
 
-      {editing !== null && lines[editing] && (
-        <LineEditor
-          key={editing}
-          line={lines[editing]}
+      {assigning !== null && assigningIndex >= 0 && (
+        <AssignmentSheet
+          key={assigning}
+          line={lines[assigningIndex]}
           catalog={catalog}
-          onClose={() => setEditing(null)}
-          onSave={(line) => replaceLine(editing, line)}
-          onOpenArticle={(line, ingredientId) => {
-            // Der Zeilen-Editor schließt, bevor das Artikel-Blatt aufgeht – nie zwei Modals übereinander.
-            replaceLine(editing, line);
+          onClose={() => setAssigning(null)}
+          onSave={(target) => {
+            commit(assigning, target);
+            setAssigning(null);
+          }}
+          onOpenArticle={(target, ingredientId) => {
+            // Die Zuordnung schließt, bevor das Artikel-Blatt aufgeht – nie zwei Modals übereinander.
+            commit(assigning, target);
+            setAssigning(null);
             setOpenedArticle(ingredientId);
           }}
           onRemove={() => {
-            setLines(lines.filter((_, i) => i !== editing));
-            setEditing(null);
+            setRows(rows.filter((row) => row.key !== assigning));
+            setAssigning(null);
           }}
         />
       )}
@@ -168,41 +492,99 @@ export function RecipeForm({
   );
 }
 
-function targetName(line: EditorLine, ingredient: WithId<Ingredient> | undefined): string {
-  return line.target.type === 'new' ? line.target.name : (ingredient?.name ?? '…');
+function rowKey(row: Row): string {
+  return row.key;
 }
 
-function LineRow({
-  line,
-  ingredient,
-  onPress,
+/** Eine Zutatenzeile: das Textfeld und darunter klein, was erkannt wurde. */
+const IngredientRow = memo(function IngredientRow({
+  row,
+  catalog,
+  register,
+  onChangeText,
+  onBlur,
+  onSubmit,
+  onAssign,
+  onPick,
 }: {
-  line: EditorLine;
-  ingredient?: WithId<Ingredient>;
-  onPress: () => void;
+  row: Row;
+  catalog: WithId<Ingredient>[];
+  register: (key: string, input: InputRef | null) => void;
+  onChangeText: (key: string, text: string) => void;
+  onBlur: (key: string) => void;
+  onSubmit: (key: string, empty: boolean) => void;
+  onAssign: (key: string) => void;
+  onPick: (key: string, ingredientId: string) => void;
 }) {
+  const { key, text } = row;
+  const line = useMemo(() => editedLine(row.line, row.text, catalog), [row, catalog]);
+  const { target } = line;
+  const ref = useCallback((input: InputRef | null) => register(key, input), [register, key]);
+
+  const articleName =
+    target.type === 'new' ? target.name : (catalog.find((i) => i.id === target.ingredientId)?.name ?? '');
+  // Nur ein Vorschlag: Zugeordnet wird erst, wenn er angetippt wird.
+  const suggestion = useMemo(
+    () => (target.type === 'new' && target.name ? similarIngredients(target.name, catalog)[0] : undefined),
+    [target, catalog],
+  );
   const recognized = [
     line.amount !== undefined ? formatAmount(line.amount, line.unit ?? 'stk') : undefined,
-    targetName(line, ingredient),
+    articleName,
   ]
     .filter(Boolean)
     .join(' · ');
-  return (
-    <Pressable style={styles.line} onPress={onPress}>
-      <View style={styles.lineText}>
-        <Text style={styles.raw}>{line.raw}</Text>
-        <Text style={styles.recognized}>{recognized}</Text>
-      </View>
-      {line.target.type === 'new' && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>neu</Text>
-        </View>
-      )}
-    </Pressable>
-  );
-}
 
-function LineEditor({
+  return (
+    <View style={styles.row}>
+      {/* Gezogen wird nur am Griff – das Textfeld bleibt zum Tippen frei. */}
+      <Sortable.Handle style={styles.handle}>
+        <Ionicons name="reorder-three" size={24} color={colors.muted} />
+      </Sortable.Handle>
+      <View style={styles.rowBody}>
+        <Input
+          ref={ref}
+          value={text}
+          onChangeText={(value) => onChangeText(key, value)}
+          onBlur={() => onBlur(key)}
+          placeholder="Zutat, z. B. 200 g Mehl"
+          multiline
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => onSubmit(key, text.trim() === '')}
+        />
+        {text.trim() !== '' && (
+          <View style={styles.info}>
+            <Pressable
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={`Artikel zu „${line.raw}“ ändern`}
+              onPress={() => onAssign(key)}
+            >
+              <Text style={styles.recognized}>
+                {recognized}
+                {target.type === 'new' && <Text style={styles.newMark}>{recognized ? ' · ' : ''}neu</Text>}
+              </Text>
+            </Pressable>
+            {suggestion && (
+              <Pressable
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`„${line.raw}“ dem Artikel ${suggestion.name} zuordnen`}
+                onPress={() => onPick(key, suggestion.id)}
+              >
+                <Text style={styles.suggestion}>oder {suggestion.name}?</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+});
+
+/** Zu welchem Artikel eine Zeile gehört. Der Text der Zeile wird direkt im Formular geändert. */
+function AssignmentSheet({
   line,
   catalog,
   onClose,
@@ -213,70 +595,51 @@ function LineEditor({
   line: EditorLine;
   catalog: WithId<Ingredient>[];
   onClose: () => void;
-  onSave: (line: EditorLine) => void;
-  /** Übernimmt die Zeile wie „Fertig“ und öffnet danach das Artikel-Blatt. */
-  onOpenArticle: (line: EditorLine, ingredientId: string) => void;
+  onSave: (target: EditorTarget) => void;
+  /** Übernimmt die Zuordnung wie „Fertig“ und öffnet danach das Artikel-Blatt. */
+  onOpenArticle: (target: EditorTarget, ingredientId: string) => void;
   onRemove: () => void;
 }) {
-  const [text, setText] = useState(line.raw);
-  /** Vom Nutzer geänderter Artikelname; `null` heißt: aus dem Text ableiten. */
+  const lineTarget = line.target;
+  const insets = useSafeAreaInsets();
+  /** Vom Nutzer geänderter Artikelname; `null` heißt: wie in der Zeile. */
   const [nameOverride, setNameOverride] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
 
-  // Solange der Text unverändert ist, gilt die Zeile, wie sie war (z. B. mit Mengen aus dem Import).
-  const derived = text.trim() === line.raw ? line : lineFromText(text, catalog);
-  const derivedTarget = derived.target;
-  const derivedName =
-    derivedTarget.type === 'new'
-      ? derivedTarget.name
-      : (catalog.find((i) => i.id === derivedTarget.ingredientId)?.name ?? '');
-  const name = nameOverride ?? derivedName;
-  const target = pickedId
-    ? ({ type: 'existing', ingredientId: pickedId } as const)
+  const lineName =
+    lineTarget.type === 'new' ? lineTarget.name : (catalog.find((i) => i.id === lineTarget.ingredientId)?.name ?? '');
+  const name = nameOverride ?? lineName;
+  const target: EditorTarget = pickedId
+    ? { type: 'existing', ingredientId: pickedId }
     : nameOverride === null
-      ? derivedTarget
+      ? lineTarget
       : targetForName(name, catalog);
 
   const currentId = target.type === 'existing' ? target.ingredientId : undefined;
   const candidates = useMemo(() => {
     const filter = normalizeName(name);
     if (!filter) return [];
-    const similar = catalog.filter(
-      (i) =>
-        i.id !== currentId &&
-        [i.nameNormalized, ...i.aliases].some((n) => n.includes(filter) || (n.length >= 4 && filter.includes(n))),
-    );
     const current = catalog.find((i) => i.id === currentId);
-    return [...(current ? [current] : []), ...similar].slice(0, 5);
+    // Erst das Ähnliche, dann alles, in dem der Text irgendwo vorkommt.
+    const found = [
+      ...similarIngredients(name, catalog),
+      ...catalog.filter((i) => [i.nameNormalized, ...i.aliases].some((n) => n.includes(filter))),
+    ].filter((i) => i.id !== currentId);
+    return [...new Set([...(current ? [current] : []), ...found])].slice(0, 5);
   }, [catalog, name, currentId]);
 
-  const valid = text.trim() !== '' && (target.type === 'existing' || target.name !== '');
-
-  function edited(): EditorLine {
-    const { amount, unit } = derived;
-    return {
-      raw: text.trim().replace(/\s+/g, ' '),
-      ...(amount !== undefined ? { amount, unit } : {}),
-      ...(line.stepIndices ? { stepIndices: line.stepIndices } : {}),
-      target,
-    };
-  }
+  const valid = target.type === 'existing' || target.name !== '';
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoid style={styles.backdrop}>
         <ScrollView
           style={styles.sheet}
-          contentContainerStyle={styles.sheetContent}
+          // Der letzte Knopf liegt nicht unter der Systemleiste.
+          contentContainerStyle={[styles.sheetContent, { paddingBottom: spacing.xl + insets.bottom }]}
           keyboardShouldPersistTaps="handled"
         >
-          <Section title="Zeile im Rezept">
-            <Input value={text} onChangeText={setText} placeholder="z. B. 200 g Mehl" />
-            <Text style={styles.muted}>
-              Erkannte Menge:{' '}
-              {derived.amount !== undefined ? formatAmount(derived.amount, derived.unit ?? 'stk') : 'keine'}
-            </Text>
-          </Section>
+          <Text style={styles.sheetTitle}>{line.raw}</Text>
 
           <Section title="Artikel">
             <Input
@@ -309,13 +672,12 @@ function LineEditor({
               <Button
                 title="Artikel öffnen"
                 variant="secondary"
-                disabled={!valid}
-                onPress={() => onOpenArticle(edited(), target.ingredientId)}
+                onPress={() => onOpenArticle(target, target.ingredientId)}
               />
             )}
           </Section>
 
-          <Button title="Fertig" disabled={!valid} onPress={() => onSave(edited())} />
+          <Button title="Fertig" disabled={!valid} onPress={() => onSave(target)} />
           <Button title="Zeile entfernen" variant="danger" onPress={onRemove} />
           <Button title="Abbrechen" variant="secondary" onPress={onClose} />
         </ScrollView>
@@ -326,38 +688,42 @@ function LineEditor({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  viewport: { flex: 1 },
   content: { paddingBottom: spacing.xl },
   image: { width: '100%', height: 180, backgroundColor: colors.border },
   body: { padding: spacing.l },
   muted: { color: colors.muted },
-  servings: {
+  importLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.xl,
+    alignSelf: 'flex-start',
+    gap: spacing.xs,
+    marginBottom: spacing.l,
   },
-  servingsText: { flex: 1, marginRight: spacing.m },
-  servingsLabel: { fontSize: 17, fontWeight: '600', color: colors.text },
-  line: {
+  importText: { color: colors.primary, fontWeight: '600' },
+  facts: { gap: spacing.m, marginBottom: spacing.xl },
+  fact: { flexDirection: 'row', alignItems: 'center' },
+  factText: { flex: 1, marginRight: spacing.m },
+  factLabel: { fontSize: 17, fontWeight: '600', color: colors.text },
+  time: { width: 72, textAlign: 'center', paddingVertical: spacing.s },
+  timeUnit: { color: colors.muted, marginLeft: spacing.s },
+  row: { flexDirection: 'row', alignItems: 'flex-start' },
+  handle: { paddingRight: spacing.s, paddingVertical: spacing.m },
+  rowBody: { flex: 1 },
+  info: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.m,
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: spacing.m,
+    flexWrap: 'wrap',
+    columnGap: spacing.m,
+    paddingHorizontal: spacing.xs,
+    paddingTop: spacing.xs,
   },
-  lineText: { flex: 1 },
-  raw: { fontSize: 16, color: colors.text },
-  recognized: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  badge: {
-    paddingVertical: 2,
-    paddingHorizontal: spacing.s,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  badgeText: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  recognized: { fontSize: 13, color: colors.muted },
+  newMark: { color: colors.primary, fontWeight: '600' },
+  suggestion: { fontSize: 13, color: colors.primary, fontWeight: '600' },
+  // Bündig mit den Textfeldern der Zeilen, die links den Griff haben.
+  addLine: { marginLeft: 24 + spacing.s },
   steps: { minHeight: 180 },
+  note: { minHeight: 80 },
   footer: {
     padding: spacing.l,
     borderTopWidth: 1,
@@ -365,8 +731,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: { maxHeight: '90%', backgroundColor: colors.background, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  sheet: {
+    // Nur so hoch wie der Inhalt – ohne das füllt die ScrollView den ganzen Platz bis zur Obergrenze.
+    flexGrow: 0,
+    maxHeight: '90%',
+    backgroundColor: colors.background,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
   sheetContent: { padding: spacing.xl, gap: spacing.m },
+  sheetTitle: { fontSize: 20, fontWeight: '700', color: colors.text },
   candidate: {
     flexDirection: 'row',
     alignItems: 'center',

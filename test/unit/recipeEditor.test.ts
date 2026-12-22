@@ -4,10 +4,14 @@ import { newIngredient } from '../../src/lib/catalog';
 import {
   aliasesToLearn,
   buildRecipe,
+  editedLine,
+  emptyLine,
   emptyRecipe,
+  initialFields,
   initialLines,
   lineFromText,
   newIngredients,
+  similarIngredients,
   stepsFromText,
   stepsToText,
   targetForName,
@@ -91,7 +95,7 @@ describe('Rezept-Formular', () => {
   ]);
 
   it('baut das Rezept', () => {
-    const recipe = buildRecipe(draft, { name: ' Omas Kuchen ', servings: 10, lines, steps: ['Rühren.', 'Backen.'] }, ids);
+    const recipe = buildRecipe(draft, { ...initialFields(draft), name: ' Omas Kuchen ', servings: 10, lines }, ids);
     expect(Recipe.omit({ createdAt: true }).safeParse(recipe).success).toBe(true);
     expect(recipe).toEqual({
       '@context': 'https://schema.org',
@@ -115,7 +119,7 @@ describe('Rezept-Formular', () => {
   });
 
   it('verwirft Verweise auf Schritte, wenn sich die Schritte ändern', () => {
-    const recipe = buildRecipe(draft, { name: 'Kuchen', servings: 12, lines, steps: ['Alles rühren.', 'Backen.'] }, ids);
+    const recipe = buildRecipe(draft, { ...initialFields(draft), lines, steps: ['Alles rühren.', 'Backen.'] }, ids);
     expect(recipe.ext.ingredients[3].stepIndices).toBeUndefined();
   });
 
@@ -130,7 +134,11 @@ describe('Rezept-Formular', () => {
       ['eier', 'egg'],
       ['salz', 'salt'],
     ]);
-    const recipe = buildRecipe(emptyRecipe, { name: 'Pfannkuchen', servings: 2, lines: typed, steps: ['Rühren.'] }, created);
+    const recipe = buildRecipe(
+      emptyRecipe,
+      { ...initialFields(emptyRecipe), name: 'Pfannkuchen', lines: typed, steps: ['Rühren.'] },
+      created,
+    );
     expect(Recipe.omit({ createdAt: true }).safeParse(recipe).success).toBe(true);
     expect(recipe.recipeIngredient).toEqual(['200 g Mehl', '2 Eier', '1 Prise Salz']);
     expect(recipe.ext.ingredients.map((i) => i.ingredientId)).toEqual(['flour', 'egg', 'salt']);
@@ -139,8 +147,119 @@ describe('Rezept-Formular', () => {
     const reopened = initialLines(recipe, saved);
     expect(newIngredients(reopened)).toEqual([]);
     expect(aliasesToLearn(reopened, saved)).toEqual([]);
-    const again = buildRecipe(recipe, { name: recipe.name, servings: 2, lines: reopened, steps: ['Rühren.'] }, new Map());
+    const again = buildRecipe(recipe, { ...initialFields(recipe), lines: reopened }, new Map());
     expect(again).toEqual(recipe);
+  });
+});
+
+describe('Zeit, Quelle und Notiz', () => {
+  it('startet mit den Angaben des Rezepts', () => {
+    expect(initialFields({ ...draft, totalTime: 'PT1H15M', description: 'Saftig.' })).toEqual({
+      name: 'Kuchen',
+      servings: 12,
+      totalMinutes: 75,
+      source: 'https://example.com/kuchen',
+      note: 'Saftig.',
+      steps: ['Rühren.', 'Backen.'],
+    });
+    expect(initialFields(emptyRecipe)).toStrictEqual({ name: '', servings: 2, source: '', note: '', steps: [] });
+  });
+
+  it('speichert sie und lässt leere Angaben weg', () => {
+    const fields = { ...initialFields(emptyRecipe), name: 'Brot', lines: [] };
+    const recipe = buildRecipe(
+      emptyRecipe,
+      { ...fields, totalMinutes: 90, source: ' Brotbackbuch, S. 84 ', note: ' Weniger Salz. ' },
+      new Map(),
+    );
+    expect(Recipe.omit({ createdAt: true }).safeParse(recipe).success).toBe(true);
+    expect(recipe).toMatchObject({ totalTime: 'PT1H30M', isBasedOn: 'Brotbackbuch, S. 84', description: 'Weniger Salz.' });
+
+    const cleared = buildRecipe(recipe, { ...fields, source: ' ', note: '' }, new Map());
+    expect(cleared).not.toHaveProperty('totalTime');
+    expect(cleared).not.toHaveProperty('isBasedOn');
+    expect(cleared).not.toHaveProperty('description');
+  });
+});
+
+describe('Zeile im Formular ändern', () => {
+  const plain: WithId<Ingredient>[] = [
+    { id: 'flour', ...newIngredient('Mehl') },
+    { id: 'wheat', ...newIngredient('Weizenmehl') },
+    { id: 'garlic', ...newIngredient('Knoblauch') },
+  ];
+  const byHand: EditorLine = {
+    ...lineFromText('2 Knoblauchzehen', plain),
+    target: { type: 'existing', ingredientId: 'garlic' },
+  };
+
+  it('lässt eine unveränderte Zeile, wie sie ist – samt Mengen aus dem Import', () => {
+    const imported: EditorLine = { raw: '1 Tasse Mehl', amount: 125, unit: 'g', target: { type: 'existing', ingredientId: 'flour' } };
+    expect(editedLine(imported, ' 1 Tasse  Mehl ', plain)).toBe(imported);
+  });
+
+  it('leitet Menge und Artikel aus dem neuen Text ab', () => {
+    const line = { ...lineFromText('200 g Mehl', plain), stepIndices: [1] };
+    expect(editedLine(line, '250 g Mehl', plain)).toEqual({ ...line, raw: '250 g Mehl', amount: 250 });
+    expect(editedLine(line, '250 g Weizenmehl', plain).target).toEqual({ type: 'existing', ingredientId: 'wheat' });
+    expect(editedLine(line, '1 Prise Zimt', plain).target).toEqual({ type: 'new', name: 'Zimt' });
+    expect(editedLine(emptyLine, '200 g Mehl', plain)).toEqual(lineFromText('200 g Mehl', plain));
+  });
+
+  it('behält eine Zuordnung von Hand, solange sich nur die Menge ändert', () => {
+    expect(editedLine(byHand, '3 Knoblauchzehen', plain)).toEqual({
+      raw: '3 Knoblauchzehen',
+      amount: 3,
+      unit: 'stk',
+      target: { type: 'existing', ingredientId: 'garlic' },
+    });
+    // Ein anderer Name in der Zeile: Es zählt wieder der Text.
+    expect(editedLine(byHand, '3 Schalotten', plain).target).toEqual({ type: 'new', name: 'Schalotten' });
+    expect(editedLine(byHand, '200 g Mehl', plain).target).toEqual({ type: 'existing', ingredientId: 'flour' });
+  });
+
+  it('behält auch einen von Hand geänderten Namen für einen neuen Artikel', () => {
+    const renamed: EditorLine = { ...lineFromText('1 Bund glatte Petersilie', plain), target: { type: 'new', name: 'Petersilie' } };
+    expect(editedLine(renamed, '2 Bund glatte Petersilie', plain).target).toEqual({ type: 'new', name: 'Petersilie' });
+  });
+
+  it('leitet neu ab, wenn es den zugeordneten Artikel nicht mehr gibt', () => {
+    const withoutGarlic = plain.filter((i) => i.id !== 'garlic');
+    expect(editedLine(byHand, '2 Knoblauchzehen', withoutGarlic).target).toEqual({ type: 'new', name: 'Knoblauchzehen' });
+    expect(editedLine(byHand, '3 Knoblauchzehen', withoutGarlic).target).toEqual({ type: 'new', name: 'Knoblauchzehen' });
+  });
+});
+
+describe('Ähnliche Artikel vorschlagen', () => {
+  const names = (query: string, ...articles: string[]) =>
+    similarIngredients(
+      query,
+      articles.map((name) => ({ id: name, ...newIngredient(name) })),
+    ).map((i) => i.name);
+
+  it('findet Sorten und Bestandteile', () => {
+    expect(names('Mehl', 'Weizenmehl', 'Milch')).toEqual(['Weizenmehl']);
+    expect(names('Knoblauchzehen', 'Knoblauch', 'Zwiebel')).toEqual(['Knoblauch']);
+    expect(names('frische Petersilie', 'Petersilie')).toEqual(['Petersilie']);
+    expect(names('Öl', 'Olivenöl')).toEqual(['Olivenöl']);
+    expect(names('Ei', 'Eier')).toEqual(['Eier']);
+  });
+
+  it('schlägt keine zufälligen Teilstrings vor', () => {
+    expect(names('Ei', 'Reis', 'Weizenmehl', 'Eis')).toEqual([]);
+    expect(names('Salz', 'Salzstangen', 'Pilze')).toEqual(['Salzstangen']);
+    expect(names('', 'Mehl')).toEqual([]);
+    expect(names('x', 'Wachs')).toEqual([]);
+  });
+
+  it('nennt das Nächstliegende zuerst und beachtet Aliase', () => {
+    expect(names('Mehl', 'Dinkelvollkornmehl', 'Weizenmehl', 'Mehl Type 405')).toEqual([
+      'Mehl Type 405',
+      'Weizenmehl',
+      'Dinkelvollkornmehl',
+    ]);
+    const catalogWithAlias = [{ id: 'tomato', ...newIngredient('Paradeiser'), aliases: ['tomaten'] }];
+    expect(similarIngredients('Tomatenmark', catalogWithAlias).map((i) => i.id)).toEqual(['tomato']);
   });
 });
 
@@ -171,7 +290,7 @@ describe('Zuordnungen merken', () => {
 
   it('trifft danach automatisch – auch beim erneuten Bearbeiten bleibt alles, wie es ist', () => {
     const lines = [assigned('2 Knoblauchzehen', 'garlic')];
-    const recipe = buildRecipe(emptyRecipe, { name: 'Aioli', servings: 2, lines, steps: [] }, new Map());
+    const recipe = buildRecipe(emptyRecipe, { ...initialFields(emptyRecipe), name: 'Aioli', lines }, new Map());
     const learned = plain.map((i) =>
       i.id === 'garlic' ? { ...i, aliases: aliasesToLearn(lines, plain).map(({ alias }) => alias) } : i,
     );
@@ -181,7 +300,7 @@ describe('Zuordnungen merken', () => {
     const reopened = initialLines(recipe, learned);
     expect(newIngredients(reopened)).toEqual([]);
     expect(aliasesToLearn(reopened, learned)).toEqual([]);
-    expect(buildRecipe(recipe, { name: 'Aioli', servings: 2, lines: reopened, steps: [] }, new Map())).toEqual(recipe);
+    expect(buildRecipe(recipe, { ...initialFields(recipe), lines: reopened }, new Map())).toEqual(recipe);
   });
 
   it('lernt nichts, wenn der Text schon automatisch trifft', () => {

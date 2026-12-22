@@ -9,7 +9,7 @@ import { labelsInDefaultOrder } from '../lib/lists';
 import { reassignRecipeIngredient, useRecipes } from '../modules/recipes/api';
 import { recipesUsing } from '../modules/recipes/resolve';
 import { deleteShoppingItems, reassignIngredient, useShoppingItems } from '../modules/shopping/api';
-import { Button, Chip, Input, KeyboardAvoid, Section } from '../ui/components';
+import { Button, Chip, CommitInput, Input, KeyboardAvoid, Section } from '../ui/components';
 import { colors, spacing } from '../ui/theme';
 import {
   addAlias,
@@ -113,15 +113,8 @@ function ArticleFields({
   onManageLabels: () => void;
 }) {
   const { id, name, labelIds, pantryStaple, aliases } = ingredient;
-  const [nameText, setNameText] = useState(name);
   const [newLabel, setNewLabel] = useState('');
   const [newAlias, setNewAlias] = useState('');
-
-  function commitName() {
-    const trimmed = nameText.trim();
-    if (trimmed && trimmed !== name) updateIngredient(householdId, id, { name: trimmed });
-    else setNameText(name);
-  }
 
   function addLabel() {
     const wanted = newLabel.trim();
@@ -140,7 +133,11 @@ function ArticleFields({
   return (
     <>
       <Section title="Artikel">
-        <Input value={nameText} onChangeText={setNameText} onEndEditing={commitName} placeholder="Name" />
+        <CommitInput
+          value={name}
+          onCommit={(text) => updateIngredient(householdId, id, { name: text })}
+          placeholder="Name"
+        />
       </Section>
 
       <Section title="Labels">

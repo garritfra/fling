@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Pressable,
   StyleSheet,
@@ -56,8 +57,74 @@ export function Button({
   );
 }
 
-export function Input(props: TextInputProps) {
+/** Das Feld hinter `Input`, z. B. um den Cursor hineinzusetzen. */
+export type InputRef = ComponentRef<typeof TextInput>;
+
+export function Input(props: TextInputProps & { ref?: Ref<InputRef> }) {
   return <TextInput placeholderTextColor={colors.muted} {...props} style={[styles.input, props.style]} />;
+}
+
+/**
+ * Textfeld für einen gespeicherten Wert, der ohne Speichern-Knopf geändert wird (z. B. ein Name).
+ *
+ * Übernommen wird, wenn das Feld den Cursor abgibt – aber auch, wenn die Tastatur zugeht oder das
+ * Feld verschwindet. Beides passiert, ohne dass das Feld den Cursor abgibt: Wer nach dem Tippen
+ * die Tastatur schließt oder gleich „Fertig“ bzw. „Zurück“ antippt, hätte sonst nichts geändert.
+ *
+ * `onCommit` bekommt den getrimmten Text. Liefert es `false` (nicht lesbar), steht wieder der
+ * gespeicherte Wert im Feld. Leerer Text wird nur mit `allowEmpty` übernommen.
+ */
+export function CommitInput({
+  value,
+  onCommit,
+  allowEmpty = false,
+  ...props
+}: Omit<TextInputProps, 'value' | 'onChangeText' | 'onEndEditing'> & {
+  value: string;
+  onCommit: (text: string) => boolean | void;
+  allowEmpty?: boolean;
+  ref?: Ref<InputRef>;
+}) {
+  const [text, setText] = useState(value);
+  // Ändert sich der gespeicherte Wert (auch von einem anderen Gerät), zeigt das Feld ihn.
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    setShown(value);
+    setText(value);
+  }
+
+  const latest = useRef({ text, value, onCommit, allowEmpty });
+  /** Zuletzt übernommener Text – bis der gespeicherte Wert nachzieht, wird er nicht noch einmal übernommen. */
+  const committed = useRef<string | null>(null);
+  useEffect(() => {
+    if (latest.current.value !== value) committed.current = null;
+    latest.current = { text, value, onCommit, allowEmpty };
+  });
+
+  /** Liefert `false`, wenn der Text nicht übernommen werden kann. */
+  const commit = useCallback((): boolean => {
+    const current = latest.current;
+    const trimmed = current.text.trim();
+    if (trimmed === current.value || trimmed === committed.current) return true;
+    if (!trimmed && !current.allowEmpty) return false;
+    if (current.onCommit(trimmed) === false) return false;
+    committed.current = trimmed;
+    return true;
+  }, []);
+
+  const commitOrReset = useCallback(() => {
+    if (!commit()) setText(latest.current.value);
+  }, [commit]);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidHide', commitOrReset);
+    return () => {
+      subscription.remove();
+      commit();
+    };
+  }, [commit, commitOrReset]);
+
+  return <Input {...props} value={text} onChangeText={setText} onEndEditing={commitOrReset} />;
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {

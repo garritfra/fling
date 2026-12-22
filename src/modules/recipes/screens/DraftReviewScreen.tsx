@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
@@ -28,20 +28,6 @@ export function DraftReviewScreen() {
     );
   }
 
-  function discard(draftId: string) {
-    Alert.alert('Entwurf verwerfen?', 'Das Rezept wird nicht gespeichert.', [
-      { text: 'Abbrechen', style: 'cancel' },
-      {
-        text: 'Verwerfen',
-        style: 'destructive',
-        onPress: () => {
-          discardDraft(hid, draftId);
-          router.back();
-        },
-      },
-    ]);
-  }
-
   return (
     <RecipeForm
       key={draft.id}
@@ -53,7 +39,16 @@ export function DraftReviewScreen() {
         const recipeId = acceptDraft(hid, draft.id, recipe);
         router.replace({ pathname: '/recipe/[id]', params: { id: recipeId } });
       }}
-      secondaryAction={{ title: 'Entwurf verwerfen', onPress: () => discard(draft.id) }}
+      danger={{
+        title: 'Entwurf verwerfen',
+        question: 'Entwurf verwerfen?',
+        detail: 'Das Rezept wird nicht gespeichert.',
+        confirm: 'Verwerfen',
+        onConfirm: () => {
+          discardDraft(hid, draft.id);
+          router.back();
+        },
+      }}
     />
   );
 }

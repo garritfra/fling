@@ -9,8 +9,9 @@ Umgesetzt sind die **Roadmap-Schritte 1 und 2**:
 1. Einkaufsliste mit Google-Login, Haushalt, Personen, Einladungscode, Artikel-Katalog mit freien
    Labels, Listen als Sichten auf den gemeinsamen Bedarf (z. B. eine pro Laden), Parser und
    Offline-Betrieb.
-2. Rezepte: Import per URL (schema.org-JSON-LD) mit Prüf-Bildschirm oder von Hand schreiben,
-   Portionen skalieren, Kochmodus, Zutaten ausgewählter Rezepte auf die Einkaufsliste übernehmen.
+2. Rezepte: von Hand schreiben (ein Formular, durch das die Tastatur führt) oder per URL
+   importieren (schema.org-JSON-LD) und prüfen, Portionen skalieren, Kochmodus, Zutaten
+   ausgewählter Rezepte auf die Einkaufsliste übernehmen.
 
 Module werden pro Haushalt im Tab „Haushalt“ ein- und ausgeschaltet (`household.activeModules`).
 Bestehende Haushalte müssen „Rezepte“ dort einmal aktivieren; neue haben es von Anfang an.

@@ -8,7 +8,7 @@ import type { Label, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
 import { normalizeName } from '../../lib/catalog';
 import { ALL_LIST_ID, labelsInDefaultOrder } from '../../lib/lists';
-import { Input, KeyboardAvoid, Section } from '../../ui/components';
+import { CommitInput, Input, KeyboardAvoid, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
 import { createLabel, deleteLabel, renameLabel, useIngredients, useLabels, useLists } from '../api';
 
@@ -96,8 +96,7 @@ export function LabelsScreen() {
             )}
             {orderedLabels.map((label) => (
               <LabelRow
-                // Der Name gehört zum Schlüssel, damit das Feld auch Umbenennungen von anderen Geräten zeigt.
-                key={`${label.id}:${label.name}`}
+                key={label.id}
                 name={label.name}
                 articleCount={articleCount(label.id)}
                 onRename={(name) => renameLabel(hid, label.id, name)}
@@ -136,21 +135,12 @@ function LabelRow({
   onShowArticles: () => void;
   onDelete: () => void;
 }) {
-  const [text, setText] = useState(name);
-
-  function commit() {
-    const trimmed = text.trim();
-    if (trimmed && trimmed !== name) onRename(trimmed);
-    else setText(name);
-  }
-
   return (
     <View style={styles.row}>
-      <Input
+      <CommitInput
         style={styles.name}
-        value={text}
-        onChangeText={setText}
-        onEndEditing={commit}
+        value={name}
+        onCommit={onRename}
         accessibilityLabel={`Name des Labels ${name}`}
       />
       <Text
