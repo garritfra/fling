@@ -11,8 +11,8 @@ import { parseRecipeLine } from './ingredientLine';
  */
 
 const STOP_WORDS = new Set<string>([
-  ...['und', 'oder', 'mit', 'ohne', 'fur', 'zum', 'zur', 'von', 'aus', 'nach', 'ein', 'eine'],
-  ...['the', 'and', 'or', 'of', 'to', 'for', 'with', 'plus', 'an', 'from', 'in'],
+  'und', 'oder', 'mit', 'ohne', 'fur', 'zum', 'zur', 'von', 'aus', 'nach', 'ein', 'eine',
+  'the', 'and', 'or', 'of', 'to', 'for', 'with', 'plus', 'an', 'from', 'in',
 ]);
 // Compared after fold(), so without umlauts ("fur", "geschalt").
 const ADJECTIVE = /^(?:frisch|gross|klein|fein|grob|gehackt|getrocknet|gemahlen|gerieben|geschalt|fresh|large|medium|small|chopped|finely|dried|grated|peeled|sliced|minced|ground$)/;

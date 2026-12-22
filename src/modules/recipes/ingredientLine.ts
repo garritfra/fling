@@ -81,9 +81,9 @@ const COUNT_WORDS = [
   'cups',
   'clove',
   'cloves',
-  ...['slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves', 'stalk', 'stalks', 'stick', 'sticks', 'head', 'heads'],
-  ...['handful', 'handfuls', 'dash', 'dashes', 'splash', 'splashes', 'drop', 'drops', 'cube', 'cubes'],
-  ...['bag', 'bags', 'bottle', 'bottles', 'jar', 'jars', 'glass', 'glasses'],
+  'slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves', 'stalk', 'stalks', 'stick', 'sticks', 'head', 'heads',
+  'handful', 'handfuls', 'dash', 'dashes', 'splash', 'splashes', 'drop', 'drops', 'cube', 'cubes',
+  'bag', 'bags', 'bottle', 'bottles', 'jar', 'jars', 'glass', 'glasses',
 ];
 
 /**
@@ -91,10 +91,10 @@ const COUNT_WORDS = [
  * on the shopping list, not "2 pcs. garlic".
  */
 const PORTION_WORDS = new Set([
-  ...['zehe', 'zehen', 'scheibe', 'scheiben', 'zweig', 'zweige', 'blatt', 'blätter', 'stiel', 'stiele'],
-  ...['handvoll', 'schuss', 'spritzer', 'msp.', 'msp', 'messerspitze', 'messerspitzen', 'tropfen'],
-  ...['tasse', 'tassen', 'cup', 'cups', 'clove', 'cloves', 'slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves'],
-  ...['handful', 'handfuls', 'dash', 'dashes', 'splash', 'splashes', 'drop', 'drops'],
+  'zehe', 'zehen', 'scheibe', 'scheiben', 'zweig', 'zweige', 'blatt', 'blätter', 'stiel', 'stiele',
+  'handvoll', 'schuss', 'spritzer', 'msp.', 'msp', 'messerspitze', 'messerspitzen', 'tropfen',
+  'tasse', 'tassen', 'cup', 'cups', 'clove', 'cloves', 'slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves',
+  'handful', 'handfuls', 'dash', 'dashes', 'splash', 'splashes', 'drop', 'drops',
 ]);
 
 export function isPortionWord(countWord: string | undefined): boolean {
