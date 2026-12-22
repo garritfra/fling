@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Recipe, ShoppingItem, type Ingredient, type Label, type List, type WithId } from '../../schema';
 import { newIngredient } from '../../src/lib/catalog';
-import { describeLegacyHousehold, legacyHouseholdIds, type LegacyHousehold } from '../../src/legacy/data';
+import { describeLegacyHousehold, importedElsewhereHint, legacyHouseholdIds, type LegacyHousehold } from '../../src/legacy/data';
 import { planImport, type ImportTarget } from '../../src/legacy/plan';
 
 const ts = (ms: number) => ({ toMillis: () => ms });
@@ -21,7 +21,7 @@ const item = (text: string, { checked = false, tags = [] as string[] } = {}) => 
 const old = (parts: Partial<LegacyHousehold>): LegacyHousehold => ({
   id: 'old',
   name: 'Zuhause',
-  importedElsewhere: false,
+  importedInto: [],
   lists: [],
   templates: [],
   ...parts,
@@ -169,6 +169,17 @@ describe('Alte Haushalte finden', () => {
     expect(legacyHouseholdIds({ households: ['a', 'b'], current_household: 'b', household_ids: ['a', 'c'], current_household_id: null })).toEqual(['b', 'a', 'c']);
     expect(legacyHouseholdIds(undefined)).toEqual([]);
     expect(legacyHouseholdIds({ households: [] })).toEqual([]);
+  });
+
+  it('nennt eigene Haushalte beim Namen und rät nur bei fremden zur Einladung', () => {
+    const own = [
+      { id: 'home', name: 'Zuhause' },
+      { id: 'trip', name: 'Urlaub' },
+    ];
+    expect(importedElsewhereHint(old({}), own)).toBeUndefined();
+    expect(importedElsewhereHint(old({ importedInto: ['home', 'foreign'] }), own)).toMatch(/^Schon in „Zuhause“ übernommen/);
+    expect(importedElsewhereHint(old({ importedInto: ['home', 'trip'] }), own)).toMatch(/„Zuhause“ und „Urlaub“/);
+    expect(importedElsewhereHint(old({ importedInto: ['foreign'] }), own)).toMatch(/einladen/);
   });
 
   it('beschreibt, was sich übernehmen lässt', () => {

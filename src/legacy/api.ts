@@ -79,7 +79,7 @@ async function loadHousehold(legacyId: string, householdId: string): Promise<Leg
     loadCollections(legacyId, 'templates', 'Vorlage'),
   ]);
   if (lists.length === 0 && templates.length === 0) return undefined;
-  return { id: legacyId, name: name.trim() || 'Haushalt', importedElsewhere: importedInto.length > 0, lists, templates };
+  return { id: legacyId, name: name.trim() || 'Haushalt', importedInto, lists, templates };
 }
 
 /** Alte Haushalte des Nutzers, die in den aktuellen Haushalt noch nicht übernommen wurden. */

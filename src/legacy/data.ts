@@ -54,10 +54,21 @@ export interface LegacyCollection {
 export interface LegacyHousehold {
   id: string;
   name: string;
-  /** Schon in einen anderen neuen Haushalt übernommen, z. B. von einem anderen Mitglied. */
-  importedElsewhere: boolean;
+  /** Andere neue Haushalte, in die er schon übernommen wurde, auch von anderen Mitgliedern. */
+  importedInto: string[];
   lists: LegacyCollection[];
   templates: LegacyCollection[];
+}
+
+/**
+ * Hinweis, wenn der alte Haushalt schon anderswo übernommen wurde. `own` sind die neuen Haushalte des
+ * Nutzers: Nur in einen fremden kann er sich noch einladen lassen.
+ */
+export function importedElsewhereHint(household: LegacyHousehold, own: { id: string; name: string }[]): string | undefined {
+  if (household.importedInto.length === 0) return undefined;
+  const names = own.filter((h) => household.importedInto.includes(h.id)).map((h) => `„${h.name}“`);
+  if (names.length > 0) return `Schon in ${names.join(' und ')} übernommen. Hier entsteht eine zweite, unabhängige Kopie.`;
+  return 'Schon in einen anderen Haushalt übernommen. Wenn ihr zusammen einkauft, lass dich dorthin einladen, statt alles doppelt anzulegen.';
 }
 
 const count = (n: number, one: string, many: string) => (n === 0 ? undefined : n === 1 ? `1 ${one}` : `${n} ${many}`);
