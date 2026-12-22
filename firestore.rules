@@ -27,8 +27,17 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
-    // Joining: a non-member may only add their own uid and must also write a valid, still unused
-    // invitation code for exactly this household.
+    // Admins of a household. Entries of people who have left do not count. Without any admin left
+    // (or in households from before admins existed) it is the longest-standing member, which is the
+    // first one: joining appends and leaving keeps the order. Same logic in src/lib/households.ts.
+    function admins(household) {
+      let current = household.get('adminUids', []).toSet().intersection(household.memberUids.toSet());
+      return current.size() > 0 ? current : [household.memberUids[0]].toSet();
+    }
+
+    // Joining: a non-member may only add their own uid (at the end) and must also write a valid,
+    // still unused invitation code for exactly this household. The code of someone who is no longer
+    // a member does not count, otherwise removed people could let themselves back in.
     function isJoining(hid) {
       let code = request.resource.data.inviteCode;
       let invitePath = /databases/$(database)/documents/invites/$(code);
@@ -36,25 +45,50 @@ service cloud.firestore {
       return signedIn()
         && !(request.auth.uid in resource.data.memberUids)
         && onlyChanges(['memberUids', 'inviteCode'])
-        && request.resource.data.memberUids.toSet() == resource.data.memberUids.toSet().union([request.auth.uid].toSet())
-        && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+        && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])
         && code is string
         && exists(invitePath)
         && invite.householdId == hid
+        && invite.createdBy in resource.data.memberUids
         && invite.expiresAt > request.time
         && !('usedAt' in invite);
     }
 
-    // Members may edit the household. memberUids may only change by removing yourself (leaving).
-    // Adding others is only possible by invitation.
+    // Members may edit the household and leave it. Only admins may remove others and change who is an
+    // admin. Adding others is only possible by invitation. Only the last member leaving deletes it.
     function isMemberUpdate() {
+      let uid = request.auth.uid;
       let before = resource.data.memberUids;
       let after = request.resource.data.memberUids;
+      let adminsBefore = resource.data.get('adminUids', []);
+      let adminsAfter = request.resource.data.get('adminUids', []);
       return signedIn()
-        && request.auth.uid in before
-        && (after == before
-            || (after.toSet() == before.toSet().difference([request.auth.uid].toSet())
-                && after.size() == before.size() - 1));
+        && uid in before
+        && (after.size() == 0
+            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deletedAt']))
+        && ((after == before && adminsAfter == adminsBefore)
+            // The app before admins existed leaves adminUids as it is.
+            || (after == before.removeAll([uid])
+                && after != before
+                && (adminsAfter == adminsBefore || adminsAfter == adminsBefore.removeAll([uid])))
+            || (uid in admins(resource.data)
+                && (isRemovingMember(before, after, adminsBefore, adminsAfter)
+                    || isChangingAdmins(before, after, adminsBefore, adminsAfter))));
+    }
+
+    // Removes exactly one member, including their admin rights.
+    function isRemovingMember(before, after, adminsBefore, adminsAfter) {
+      let removed = before.removeAll(after);
+      return removed.size() == 1
+        && after == before.removeAll(removed)
+        && adminsAfter == adminsBefore.removeAll(removed);
+    }
+
+    // Only members can become admins, and at least one remains.
+    function isChangingAdmins(before, after, adminsBefore, adminsAfter) {
+      return after == before
+        && before.hasAll(adminsAfter.removeAll(adminsBefore))
+        && before.hasAny(adminsAfter);
     }
 
     // Household of the old app: a member is anyone who has a document under members/{uid}.
@@ -78,6 +112,7 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
       allow create: if signedIn()
         && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.get('adminUids', [request.auth.uid]) == [request.auth.uid]
         && request.resource.data.name is string
         && request.resource.data.activeModules is list;
       allow update: if isMemberUpdate() || isJoining(hid);

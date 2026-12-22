@@ -24,7 +24,7 @@ async function leaveSharedHousehold(householdId: string, uid: string): Promise<v
   const people = await getDocsFromServer(query(householdCollection(householdId, 'people'), where('uid', '==', uid)));
   await commitInBatches([
     ...people.docs.map((d) => (batch: Batch) => void batch.delete(d.ref)),
-    (batch) => void batch.update(householdRef(householdId), { memberUids: arrayRemove(uid) }),
+    (batch) => void batch.update(householdRef(householdId), { memberUids: arrayRemove(uid), adminUids: arrayRemove(uid) }),
   ]);
 }
 
@@ -42,6 +42,13 @@ async function deleteUserData(uid: string): Promise<void> {
   }
 }
 
+let deletingUid: string | undefined;
+
+/** While it runs, the households disappear one by one. The session must not replace them or report a removal. */
+export function isDeletingAccount(uid: string): boolean {
+  return deletingUid === uid;
+}
+
 /** Some data may already be gone. The user is signed out and can sign in again to repeat the deletion. */
 export class IncompleteDeletionError extends Error {}
 
@@ -53,12 +60,14 @@ export class IncompleteDeletionError extends Error {}
  */
 export async function deleteAccount(user: User, password: string): Promise<boolean> {
   if (!(await reauthenticate(user, password))) return false;
+  deletingUid = user.uid;
   try {
     await deleteUserData(user.uid);
     await deleteUser(user);
   } catch (error) {
     console.warn('Account deletion failed', error);
     await signOut();
+    deletingUid = undefined;
     throw new IncompleteDeletionError();
   }
   await forgetGoogleAccount();

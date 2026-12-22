@@ -93,6 +93,7 @@ type Unit =
 interface Household {
   name: string;
   memberUids: string[];        // access, basis of the security rules
+  adminUids?: string[];        // who may remove members and appoint admins (see 6.1)
   activeModules: string[];     // e.g. ['shopping', 'recipes', 'mealplan']
   labelsSeeded?: boolean;      // the initial state of labels and lists is in place (see 6.2)
   deletedAt?: Timestamp;       // soft delete when the last member leaves
@@ -102,6 +103,7 @@ interface Household {
 interface Person {
   displayName: string;
   uid?: string;                // linked account; missing for guests without the app
+  removedAt?: Timestamp;       // soft delete of a guest, their entries keep their name
 }
 
 interface Label {
@@ -181,7 +183,9 @@ match /households/{hid}/{document=**} {
 }
 ```
 
-Joining by invitation: a non-member may only add their own `uid` to `memberUids` and must write the invitation code along with it. The rule uses `get()` on `invites/{code}` to check that `householdId` matches and `expiresAt` is in the future.
+Joining by invitation: a non-member may only add their own `uid` to `memberUids` and must write the invitation code along with it. The rule uses `get()` on `invites/{code}` to check that `householdId` matches, `expiresAt` is in the future and the person who created the code is still a member.
+
+Only admins may remove others from `memberUids` or change `adminUids`. Only the last member leaving may set `deletedAt`.
 
 ## 6. Features
 
@@ -194,6 +198,11 @@ Joining by invitation: a non-member may only add their own `uid` to `memberUids`
 - The active household applies per device. With several households, its name is shown above the shopping list. Without a connection, you can only switch to a household that has been loaded on the device before.
 - When the last member leaves a household, it is marked as deleted (`deletedAt`). You cannot leave your only household.
 - People without an account (e.g. friends on vacation) can be added. If such a person joins later, `uid` is set on their existing person; all previous entries then automatically belong to them.
+- **Managing people:** the Household tab lists everyone who belongs to the household: yourself first, then admins, members and guests. Tapping a person opens a sheet to rename or remove them.
+  - Whoever creates a household is its admin. Admins can remove members, appoint other admins and dismiss them; one admin always remains. Every member can invite others and add, rename and remove guests.
+  - If no admin is left, or none was ever stored (households from before admins existed), the longest-standing member is admin. When the last admin leaves, the app names the successor beforehand.
+  - Removed members lose access immediately and are told so in the app. If it was their only household, they get a new, empty one. To return, they need a new invitation.
+  - The people themselves are kept in Firestore (guests with `removedAt`), so that their entries still show their name. Anyone who joins again gets their previous person back.
 - Modules (e.g. recipes) are turned on and off per household in the Household tab (`activeModules`).
 - **Deleting the account:** The Household tab offers it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
 - **Language:** The UI is available in English and German, switchable in the Household tab. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.

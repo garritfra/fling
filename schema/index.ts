@@ -32,6 +32,8 @@ export const Household = z.object({
   name: z.string(),
   /** Access, the basis of the security rules. */
   memberUids: z.array(z.string()),
+  /** Who may remove members and appoint admins. Read it with `adminsOf`, it can be missing or outdated. */
+  adminUids: z.array(z.string()).optional(),
   /** e.g. ['shopping'] */
   activeModules: z.array(z.string()),
   /** Starter labels and list are created, existing items are migrated to labels. */
@@ -48,6 +50,8 @@ export const Person = z.object({
   displayName: z.string(),
   /** Linked account; missing for guests without the app. */
   uid: z.string().optional(),
+  /** Soft delete of a guest: their entries keep their name. */
+  removedAt: timestamp.optional(),
 });
 export type Person = z.infer<typeof Person>;
 

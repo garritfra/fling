@@ -1,7 +1,9 @@
 import { onAuthStateChanged, type User } from '@react-native-firebase/auth';
 import { collection, query, where } from '@react-native-firebase/firestore';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert } from 'react-native';
 import { Household, Person, type WithId } from '../../schema';
+import { isDeletingAccount } from './account';
 import { auth, db } from './firebase';
 import { migrateHouseholdToLabels } from '../catalog/seed';
 import { openHouseholds, pickHousehold } from '../lib/households';
@@ -56,20 +58,51 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const household = storedId === undefined ? undefined : pickHousehold(households, [storedId, shownId]);
   if (household && household.id !== shownId) setShownId(household.id);
 
-  // First sign-in: a household is only created once the server confirms that there is none.
-  // (An empty cache snapshot only means "nothing loaded yet".)
-  const creating = useRef<string | null>(null);
+  // First sign-in, or removed from the only household: a household is only created once the server
+  // confirms that there is none. (An empty cache snapshot only means "nothing loaded yet".)
+  const known = useRef<{ uid: string; ids: Set<string>; createdId?: string } | null>(null);
   useEffect(() => {
     if (!user) {
-      creating.current = null;
+      known.current = null;
       return;
     }
-    // Users who already had one do not get a new one: the query can be empty briefly while joining.
-    if (households.length > 0) creating.current = user.uid;
-    if (!memberships.loaded || memberships.fromCache || creating.current === user.uid) return;
-    creating.current = user.uid;
-    createHousehold(user.uid, user.displayName?.split(' ')[0] || t('whoAmI.me'));
-  }, [user, memberships.loaded, memberships.fromCache, households.length]);
+    if (storedId === undefined || isDeletingAccount(user.uid)) return;
+    if (known.current?.uid !== user.uid) known.current = { uid: user.uid, ids: new Set() };
+    const { ids } = known.current;
+    households.forEach((h) => {
+      ids.add(h.id);
+      // With other members it has reached the server, so if it disappears now, the user was removed.
+      if (h.id === known.current?.createdId && h.memberUids.length > 1) known.current.createdId = undefined;
+    });
+    if (households.length > 0 || !memberships.loaded || memberships.fromCache) return;
+    // The query can be empty briefly while joining: the joined household is selected but not here yet.
+    if (ids.size > 0 && storedId && !ids.has(storedId)) return;
+    // Do not create another one if the server rejects the household just created.
+    if (known.current.createdId && storedId === known.current.createdId) return;
+    known.current.createdId = createHousehold(user.uid, user.displayName?.split(' ')[0] || t('whoAmI.me'));
+    setActiveHousehold(known.current.createdId);
+  }, [user, memberships.loaded, memberships.fromCache, households, storedId, setActiveHousehold]);
+
+  // Removed from the active household: say so, otherwise the app would switch without a reason.
+  // Users who leave on their own have selected another household before.
+  const lastActive = useRef<{ uid: string; household: WithId<Household> } | null>(null);
+  useEffect(() => {
+    if (!uid || isDeletingAccount(uid)) {
+      lastActive.current = null;
+      return;
+    }
+    if (storedId === undefined || !memberships.loaded || memberships.fromCache) return;
+    const last = lastActive.current;
+    if (
+      last?.uid === uid &&
+      (storedId === null || storedId === last.household.id) &&
+      !memberships.data.some((h) => h.id === last.household.id)
+    ) {
+      Alert.alert(t('household.removedTitle'), t('household.removedText', { name: last.household.name }));
+      if (household) setActiveHousehold(household.id);
+    }
+    lastActive.current = household ? { uid, household } : null;
+  }, [uid, storedId, memberships, household, setActiveHousehold]);
 
   // Migrates households from before labels existed, once the server has confirmed their state.
   const migrating = useRef<string | null>(null);

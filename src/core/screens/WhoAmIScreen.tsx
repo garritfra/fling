@@ -15,7 +15,7 @@ export function WhoAmIScreen() {
   const styles = useStyles();
   const { user, household, people } = useSession();
   if (!user || !household) return null;
-  const guests = people.filter((p) => !p.uid);
+  const guests = people.filter((p) => !p.uid && !p.removedAt);
   const ownName = user.displayName?.split(' ')[0] || t('whoAmI.me');
 
   return (

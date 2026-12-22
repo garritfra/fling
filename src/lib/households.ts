@@ -1,4 +1,4 @@
-import type { Household, WithId } from '../../schema';
+import type { Household, Person, WithId } from '../../schema';
 
 /** All households that are not deleted, oldest first. */
 export function openHouseholds(households: WithId<Household>[]): WithId<Household>[] {
@@ -17,4 +17,61 @@ export function pickHousehold(
     if (household) return household;
   }
   return open[0];
+}
+
+/**
+ * The admins, longest-standing member first. Entries of people who have left do not count. Without
+ * any admin left (or in households from before admins existed) it is the longest-standing member.
+ * Same logic in `firestore.rules`.
+ */
+export function adminsOf({ memberUids, adminUids = [] }: Pick<Household, 'memberUids' | 'adminUids'>): string[] {
+  const admins = memberUids.filter((uid) => adminUids.includes(uid));
+  return admins.length > 0 ? admins : memberUids.slice(0, 1);
+}
+
+/** Who becomes admin when `uid` leaves; `undefined` if an admin remains or nobody is left. */
+export function nextAdmin(household: Pick<Household, 'memberUids' | 'adminUids'>, uid: string): string | undefined {
+  const memberUids = household.memberUids.filter((member) => member !== uid);
+  const [first] = adminsOf({ ...household, memberUids });
+  return adminsOf(household).includes(first) ? undefined : first;
+}
+
+export interface Resident {
+  /** Stable key for lists and selection. */
+  key: string;
+  role: 'admin' | 'member' | 'guest';
+  /** Missing for guests. */
+  uid?: string;
+  /** Missing as long as a new member has not said who they are. They already have access. */
+  person?: WithId<Person>;
+}
+
+/**
+ * Everyone who currently belongs to the household: the user first, then admins, members and guests,
+ * each by name. People who left are still in `people`, but not listed.
+ */
+export function residentsOf(
+  household: Pick<Household, 'memberUids' | 'adminUids'>,
+  people: WithId<Person>[],
+  ownUid: string,
+): Resident[] {
+  const admins = adminsOf(household);
+  const members = household.memberUids.map(
+    (uid): Resident => ({
+      key: uid,
+      uid,
+      role: admins.includes(uid) ? 'admin' : 'member',
+      person: people.find((p) => p.uid === uid),
+    }),
+  );
+  const guests = people
+    .filter((p) => !p.uid && !p.removedAt)
+    .map((person): Resident => ({ key: person.id, role: 'guest', person }));
+  const roles = ['admin', 'member', 'guest'];
+  return [...members, ...guests].sort(
+    (a, b) =>
+      Number(b.uid === ownUid) - Number(a.uid === ownUid) ||
+      roles.indexOf(a.role) - roles.indexOf(b.role) ||
+      (a.person?.displayName ?? '').localeCompare(b.person?.displayName ?? ''),
+  );
 }

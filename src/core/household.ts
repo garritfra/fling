@@ -14,6 +14,7 @@ import {
 import { Invite, type Household, type Person, type WithId } from '../../schema';
 import { seedNewHousehold } from '../catalog/seed';
 import { t } from '../i18n/core';
+import { adminsOf } from '../lib/households';
 import { db, fireAndForget } from './firebase';
 import { householdCollection, householdRef, inviteRef } from './paths';
 
@@ -29,6 +30,7 @@ export function createHousehold(
   const household: Household = {
     name,
     memberUids: [uid],
+    adminUids: [uid],
     activeModules: defaultModules,
     labelsSeeded: true,
     createdAt: Timestamp.now(),
@@ -89,6 +91,28 @@ export function renamePerson(householdId: string, personId: string, displayName:
 /** Links an existing person (e.g. a guest) to the user's account. All their entries then belong to the user. */
 export function claimPerson(householdId: string, personId: string, uid: string): void {
   fireAndForget(updateDoc(doc(householdCollection(householdId, 'people'), personId), { uid }));
+}
+
+/** Removes a guest from the household. The person is kept so that their entries still show their name. */
+export function removeGuest(householdId: string, personId: string): void {
+  fireAndForget(updateDoc(doc(householdCollection(householdId, 'people'), personId), { removedAt: Timestamp.now() }));
+}
+
+// ---------------------------------------------------------------------------
+// Members with an account. The security rules only let admins make these changes.
+// ---------------------------------------------------------------------------
+
+/** Takes away a member's access. Their person is kept: entries still show their name, also if they join again. */
+export function removeMember(householdId: string, uid: string): void {
+  fireAndForget(
+    updateDoc(householdRef(householdId), { memberUids: arrayRemove(uid), adminUids: arrayRemove(uid) }),
+  );
+}
+
+export function setAdmin(household: WithId<Household>, uid: string, admin: boolean): void {
+  // The current admins are written along, in case they are not stored yet (see `adminsOf`).
+  const adminUids = admin ? arrayUnion(...adminsOf(household), uid) : arrayRemove(uid);
+  fireAndForget(updateDoc(householdRef(household.id), { adminUids }));
 }
 
 // ---------------------------------------------------------------------------
@@ -167,6 +191,7 @@ export function leaveHousehold(household: WithId<Household>, uid: string): void 
   fireAndForget(
     updateDoc(householdRef(household.id), {
       memberUids: arrayRemove(uid),
+      adminUids: arrayRemove(uid),
       ...(isLastMember ? { deletedAt: Timestamp.now() } : {}),
     }),
   );

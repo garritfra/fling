@@ -10,6 +10,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Manage the people in a household: tap a person in the household tab to rename or remove them. Admins can remove members and appoint other admins; in existing households, the longest-standing member is admin (#692)
 - Sign in with the email and password from v0.11.x, including password reset. Google sign-in is still available
 - Delete your account and its data in the household tab
 - Multiple households, e.g. one for a trip with friends: create, switch and leave them in the household tab. With more than one, the shopping list shows which one is active (#693)
@@ -18,6 +19,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- People who have left a household are no longer listed in it. Their entries keep their name
+- An invitation code stops working when the person who created it leaves or is removed
 - Joining a household with a code no longer makes you leave your current one
 - With several households, the import from v0.11.x names the household it imports into, and the one of yours that already has the data
 

@@ -12,6 +12,7 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -101,6 +102,96 @@ describe('Household', () => {
   });
 });
 
+describe('Managing members', () => {
+  const setup = (data: object) =>
+    env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'households/h1'), data));
+  const update = (uid: string, data: object) => updateDoc(doc(as(uid), 'households/h1'), data);
+  const remove = (uid: string) => ({ memberUids: arrayRemove(uid), adminUids: arrayRemove(uid) });
+
+  beforeEach(() => setup({ memberUids: ['garrit', 'lia', 'tom'], adminUids: ['garrit'] }));
+
+  it('admins remove members, who lose access right away', async () => {
+    await assertSucceeds(getDoc(doc(as('tom'), 'households/h1/shoppingItems/i1')));
+    await assertSucceeds(update('garrit', remove('tom')));
+    await assertFails(getDoc(doc(as('tom'), 'households/h1/shoppingItems/i1')));
+  });
+
+  it('other members cannot remove anyone or appoint admins', async () => {
+    await assertFails(update('lia', remove('tom')));
+    await assertFails(update('lia', remove('garrit')));
+    await assertFails(update('lia', { adminUids: arrayUnion('lia') }));
+    await assertFails(update('lia', { adminUids: ['lia'] }));
+    await assertFails(update('lia', { ...remove('lia'), adminUids: [] }));
+  });
+
+  it('members cannot get around this by reordering or deleting', async () => {
+    await setup({ adminUids: [] });
+    await assertFails(update('lia', { memberUids: ['lia', 'garrit', 'tom'] }));
+    await assertFails(update('lia', { memberUids: ['tom', 'garrit'] }));
+    await assertFails(update('lia', { deletedAt: Timestamp.now() }));
+    await assertFails(update('lia', { ...remove('lia'), deletedAt: Timestamp.now() }));
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'invites/VALID1'), { householdId: 'h1', createdBy: 'garrit', expiresAt: inHours(4) }),
+    );
+    const db = as('mallory');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'households/h1'), { memberUids: ['mallory', 'garrit', 'lia', 'tom'], inviteCode: 'VALID1' });
+    batch.update(doc(db, 'invites/VALID1'), { usedAt: Timestamp.now() });
+    await assertFails(batch.commit());
+  });
+
+  it('removing also takes away admin rights, and works on one person at a time', async () => {
+    await setup({ adminUids: ['garrit', 'tom'] });
+    await assertFails(update('garrit', { memberUids: arrayRemove('tom') }));
+    await assertFails(update('garrit', { memberUids: arrayRemove('lia', 'tom'), adminUids: arrayRemove('tom') }));
+    await assertSucceeds(update('garrit', remove('tom')));
+  });
+
+  it('admins appoint and dismiss admins, but only members, and one remains', async () => {
+    await assertFails(update('garrit', { adminUids: arrayUnion('mallory') }));
+    await assertFails(update('garrit', { adminUids: arrayRemove('garrit') }));
+    await assertSucceeds(update('garrit', { adminUids: arrayUnion('garrit', 'lia') }));
+    await assertSucceeds(update('lia', { adminUids: arrayRemove('garrit') }));
+    await assertFails(update('garrit', remove('tom')));
+  });
+
+  it('without stored admins the longest-standing member is admin', async () => {
+    await setup({ adminUids: deleteField() });
+    await assertFails(update('lia', remove('tom')));
+    await assertSucceeds(update('garrit', { adminUids: arrayUnion('garrit', 'lia') }));
+    await assertSucceeds(update('lia', remove('tom')));
+  });
+
+  it('when the last admin leaves, the next member takes over, also from the app without admins', async () => {
+    await assertSucceeds(update('garrit', { memberUids: arrayRemove('garrit') }));
+    await assertFails(update('tom', remove('lia')));
+    await assertSucceeds(update('lia', { adminUids: arrayUnion('lia', 'tom') }));
+    await assertSucceeds(update('lia', remove('lia')));
+    await assertSucceeds(update('tom', { ...remove('tom'), deletedAt: Timestamp.now() }));
+  });
+
+  it('members of a household without stored admins can leave', async () => {
+    await setup({ adminUids: deleteField() });
+    await assertSucceeds(update('lia', remove('lia')));
+  });
+
+  it('removed members cannot come back with a code they created', async () => {
+    await assertSucceeds(
+      setDoc(doc(as('tom'), 'invites/TOM111'), { householdId: 'h1', createdBy: 'tom', expiresAt: inHours(4) }),
+    );
+    await assertSucceeds(update('garrit', remove('tom')));
+    await assertFails(join('tom', 'TOM111'));
+    await assertSucceeds(join('tom', 'VALID1'));
+    await assertFails(update('tom', remove('lia')));
+  });
+
+  it('a new household starts with its creator as the only admin', async () => {
+    const base = { name: 'New', activeModules: [], createdAt: Timestamp.now(), memberUids: ['lia'] };
+    await assertSucceeds(setDoc(doc(as('lia'), 'households/h2'), { ...base, adminUids: ['lia'] }));
+    await assertFails(setDoc(doc(as('lia'), 'households/h3'), { ...base, adminUids: ['mallory'] }));
+  });
+});
+
 describe('Deleting an account', () => {
   it('the only member deletes the household with its content', async () => {
     const db = as('garrit');
@@ -119,7 +210,7 @@ describe('Deleting an account', () => {
     await assertFails(deleteDoc(doc(db, 'households/h1')));
     const batch = writeBatch(db);
     batch.delete(doc(db, 'households/h1/people/p2'));
-    batch.update(doc(db, 'households/h1'), { memberUids: arrayRemove('lia') });
+    batch.update(doc(db, 'households/h1'), { memberUids: arrayRemove('lia'), adminUids: arrayRemove('lia') });
     await assertSucceeds(batch.commit());
   });
 
