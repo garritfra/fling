@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Recipe, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/ArticleSheet';
@@ -9,7 +9,7 @@ import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { Button, Centered, Section, Stepper } from '../../../ui/components';
-import { colors, spacing } from '../../../ui/theme';
+import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useRecipes } from '../api';
 import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
@@ -17,6 +17,7 @@ import { resolveIngredient } from '../resolve';
 import { displayIngredient, scaleFactor } from '../scaling';
 
 export function RecipeScreen() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { household } = useReadySession();
   const recipes = useRecipes(household.id);
@@ -35,6 +36,8 @@ export function RecipeScreen() {
 }
 
 function RecipeView({ householdId, recipe }: { householdId: string; recipe: WithId<Recipe> }) {
+  const colors = useColors();
+  const styles = useStyles();
   const ingredients = useIngredients(householdId);
   // Skaliert wird nur in der Anzeige – die Basis-Portionen des Rezepts bleiben unverändert.
   const [servings, setServings] = useState(recipe.ext.servings);
@@ -59,7 +62,7 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
         </Pressable>
       ),
     }),
-    [recipe.id],
+    [recipe.id, colors],
   );
 
   return (
@@ -143,7 +146,7 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { paddingBottom: spacing.xl },
   image: { width: '100%', height: 220, backgroundColor: colors.border },
@@ -183,4 +186,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
-});
+}));

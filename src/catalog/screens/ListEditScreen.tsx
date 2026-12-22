@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
@@ -12,10 +12,11 @@ import { normalizeName } from '../../lib/catalog';
 import { useLast } from '../../core/useLast';
 import { ALL_LIST_ID, ALL_LIST_NAME, listLabelIds } from '../../lib/lists';
 import { Button, Centered, CommitInput, Input, KeyboardAvoid, Section } from '../../ui/components';
-import { colors, spacing } from '../../ui/theme';
+import { createStyles, spacing, useColors } from '../../ui/theme';
 import { createLabel, deleteList, renameList, setListLabels, useLabels, useLists } from '../api';
 
 export function ListEditScreen() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { household } = useReadySession();
   const lists = useLists(household.id);
@@ -50,6 +51,8 @@ function ListEditor({
   list: WithId<List> | undefined;
   labels: WithId<Label>[];
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const builtIn = listId === ALL_LIST_ID;
   const storedName = list?.name ?? '';
   const [newLabel, setNewLabel] = useState('');
@@ -112,7 +115,7 @@ function ListEditor({
         )}
       </View>
     ),
-    [builtIn, remove],
+    [builtIn, remove, colors, styles],
   );
 
   function reordered({ fromIndex, toIndex, data }: SortableGridDragEndParams<WithId<Label>>) {
@@ -240,7 +243,7 @@ function labelKey(label: WithId<Label>): string {
   return label.id;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.l, paddingBottom: 80 },
   muted: { color: colors.muted, lineHeight: 20 },
@@ -257,4 +260,4 @@ const styles = StyleSheet.create({
   handle: { paddingHorizontal: spacing.m, paddingVertical: spacing.s + 2 },
   rowName: { flex: 1, fontSize: 16, color: colors.text },
   rowAction: { paddingHorizontal: spacing.m, paddingVertical: spacing.s + 2 },
-});
+}));

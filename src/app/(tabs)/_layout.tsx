@@ -3,9 +3,10 @@ import { Tabs } from 'expo-router';
 import { useReadySession } from '../../core/session';
 import { LegacyImportProvider } from '../../legacy/LegacyImport';
 import { modules } from '../../modules';
-import { colors } from '../../ui/theme';
+import { useColors } from '../../ui/theme';
 
 export default function TabsLayout() {
+  const colors = useColors();
   const { household } = useReadySession();
 
   return (

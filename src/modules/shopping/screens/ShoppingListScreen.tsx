@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, SectionList, StyleSheet, Text, ToastAndroid, View } from 'react-native';
+import { Platform, Pressable, ScrollView, SectionList, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
 import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
@@ -13,7 +13,7 @@ import { ALL_LIST_ID, ALL_LIST_NAME, customLists, listLabelIds, placement } from
 import { parseAmount, parseIngredientLine } from '../../../lib/parseIngredientLine';
 import { formatAmount } from '../../../lib/units';
 import { Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
-import { colors, spacing } from '../../../ui/theme';
+import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useRecipes } from '../../recipes/api';
 import { addShoppingItems, deleteShoppingItems, setChecked, setShoppingItemAmount, useShoppingItems } from '../api';
 import { buildListView, formatTotals, type ShoppingGroup } from '../grouping';
@@ -26,6 +26,8 @@ interface Section {
 }
 
 export function ShoppingListScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const { households, household, me, people } = useReadySession();
   const hid = household.id;
   const ingredients = useIngredients(hid);
@@ -263,6 +265,8 @@ function EntryRow({
   onOpenRecipe?: () => void;
   onDelete: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const stored = item.amount !== undefined ? formatAmount(item.amount, item.unit ?? 'stk') : '';
 
   function commit(text: string) {
@@ -292,7 +296,7 @@ function EntryRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   header: { paddingHorizontal: spacing.l, paddingTop: spacing.m },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
@@ -348,4 +352,4 @@ const styles = StyleSheet.create({
   entryAmount: { width: 104, paddingVertical: spacing.s },
   sourceText: { flex: 1, color: colors.text },
   sourceLink: { color: colors.primary },
-});
+}));

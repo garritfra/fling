@@ -2,14 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Label, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
 import { normalizeName } from '../../lib/catalog';
 import { ALL_LIST_ID, labelsInDefaultOrder } from '../../lib/lists';
 import { CommitInput, Input, KeyboardAvoid, Section } from '../../ui/components';
-import { colors, spacing } from '../../ui/theme';
+import { createStyles, spacing, useColors } from '../../ui/theme';
 import { createLabel, deleteLabel, renameLabel, useIngredients, useLabels, useLists } from '../api';
 
 /** Was das Löschen eines Labels nach sich zieht, für die Rückfrage. */
@@ -24,6 +24,8 @@ function consequences(articleCount: number, listCount: number): string {
 
 /** Labels des Haushalts anlegen, umbenennen und löschen. */
 export function LabelsScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const { household } = useReadySession();
   const headerHeight = useHeaderHeight();
   const hid = household.id;
@@ -135,6 +137,8 @@ function LabelRow({
   onShowArticles: () => void;
   onDelete: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <CommitInput
@@ -158,7 +162,7 @@ function LabelRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.l, paddingBottom: 80 },
   hint: { color: colors.muted },
@@ -175,4 +179,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
   name: { flex: 1 },
   count: { color: colors.muted, minWidth: 72, textAlign: 'right', fontVariant: ['tabular-nums'] },
-});
+}));

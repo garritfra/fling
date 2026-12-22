@@ -32,7 +32,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version,
   orientation: 'portrait',
   icon: './assets/images/icon.png',
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'automatic',
   runtimeVersion: { policy: 'appVersion' },
   updates: easProjectId ? { url: `https://u.expo.dev/${easProjectId}` } : undefined,
   android: {

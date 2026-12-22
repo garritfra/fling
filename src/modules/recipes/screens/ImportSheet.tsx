@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Modal, Text, View } from 'react-native';
 import type { SchemaOrgRecipe } from '../../../../schema';
 import { Button, Input, KeyboardAvoid } from '../../../ui/components';
-import { colors, spacing } from '../../../ui/theme';
+import { createStyles, spacing } from '../../../ui/theme';
 import { ImportError, fetchRecipe, normalizeUrl } from '../importRecipe';
 
 /** Rezept von einer Rezeptseite holen. Der Nebenweg zum Anlegen – erreichbar aus dem leeren Formular. */
@@ -13,6 +13,7 @@ export function ImportSheet({
   onClose: () => void;
   onImported: (recipe: SchemaOrgRecipe, url: string) => void;
 }) {
+  const styles = useStyles();
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,10 +63,10 @@ export function ImportSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
   sheet: {
-    backgroundColor: colors.background,
+    backgroundColor: colors.sheet,
     padding: spacing.xl,
     gap: spacing.l,
     borderTopLeftRadius: 16,
@@ -74,4 +75,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '700', color: colors.text },
   text: { color: colors.muted },
   error: { color: colors.danger },
-});
+}));

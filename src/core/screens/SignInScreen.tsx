@@ -1,12 +1,13 @@
 import { statusCodes } from '@react-native-google-signin/google-signin';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Centered } from '../../ui/components';
-import { colors } from '../../ui/theme';
+import { createStyles } from '../../ui/theme';
 import { signInWithGoogle } from '../auth';
 
 export function SignInScreen() {
+  const styles = useStyles();
   const [busy, setBusy] = useState(false);
 
   async function signIn() {
@@ -34,9 +35,9 @@ export function SignInScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   title: { fontSize: 40, fontWeight: '800', color: colors.primary },
   subtitle: { fontSize: 16, color: colors.muted },
   button: { alignSelf: 'stretch' },
-});
+}));

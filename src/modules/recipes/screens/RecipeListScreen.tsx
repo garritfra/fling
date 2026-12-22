@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, SectionList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { normalizeName } from '../../../lib/catalog';
 import { formatNumber } from '../../../lib/units';
 import { Button, Input } from '../../../ui/components';
-import { colors, spacing } from '../../../ui/theme';
+import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { usePendingDrafts, useRecipes } from '../api';
 import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
@@ -33,6 +33,8 @@ function duration(totalTime: string | undefined): string | undefined {
 }
 
 export function RecipeListScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const { household } = useReadySession();
   const hid = household.id;
   const recipes = useRecipes(hid);
@@ -207,7 +209,7 @@ export function RecipeListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
     flexDirection: 'row',
@@ -260,4 +262,4 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   name: { fontSize: 17, color: colors.text },
   detail: { fontSize: 13, color: colors.muted, marginTop: 2 },
-});
+}));
