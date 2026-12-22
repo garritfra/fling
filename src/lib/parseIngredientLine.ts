@@ -2,21 +2,24 @@ import type { Unit } from '../../schema';
 import { toBaseUnit } from './units';
 
 /**
- * Gemeinsamer Parser für Freitext-Zeilen ("2 l Milch", "1 Bund Petersilie", "500g Mehl (Type 405)").
- * Wird von der Einkaufsliste und später vom Rezept-Import verwendet.
+ * Shared parser for free-text lines ("2 l milk", "1 bunch of parsley", "500g flour (wholemeal)").
+ * Used by the shopping list and by recipes.
  *
- * Mengen werden in Basiseinheit zurückgegeben (kg -> g, l -> ml).
- * Eine Menge ohne Einheit ("3 Eier") wird als Stück interpretiert.
+ * English and German units are always both understood, whatever the app language: a household can
+ * mix languages, and imported recipes come in either one.
+ *
+ * Amounts are returned in the base unit (kg -> g, l -> ml).
+ * An amount without a unit ("3 eggs") is interpreted as pieces.
  */
 export interface ParsedLine {
   amount?: number;
   unit?: Unit;
   name: string;
-  /** Klammerzusatz oder Text nach dem ersten Komma ("fein gehackt"). */
+  /** Text in parentheses or after the first comma ("finely chopped"). */
   note?: string;
 }
 
-/** Schreibweisen -> Einheit. `factor` rechnet Nicht-Standard-Einheiten (cl, dl) in die Zieleinheit um. */
+/** Spellings -> unit. `factor` converts non-standard units (cl, oz) to the target unit. */
 const unitSynonyms: Record<string, { unit: Unit; factor?: number }> = {
   g: { unit: 'g' },
   gr: { unit: 'g' },
@@ -56,6 +59,47 @@ const unitSynonyms: Record<string, { unit: Unit; factor?: number }> = {
   tsp: { unit: 'tl' },
   prise: { unit: 'prise' },
   prisen: { unit: 'prise' },
+  gram: { unit: 'g' },
+  grams: { unit: 'g' },
+  kilogram: { unit: 'kg' },
+  kilograms: { unit: 'kg' },
+  kilos: { unit: 'kg' },
+  oz: { unit: 'g', factor: 28.35 },
+  ounce: { unit: 'g', factor: 28.35 },
+  ounces: { unit: 'g', factor: 28.35 },
+  lb: { unit: 'g', factor: 453.6 },
+  lbs: { unit: 'g', factor: 453.6 },
+  pound: { unit: 'g', factor: 453.6 },
+  pounds: { unit: 'g', factor: 453.6 },
+  milliliters: { unit: 'ml' },
+  millilitre: { unit: 'ml' },
+  millilitres: { unit: 'ml' },
+  liters: { unit: 'l' },
+  litre: { unit: 'l' },
+  litres: { unit: 'l' },
+  pc: { unit: 'stk' },
+  pcs: { unit: 'stk' },
+  piece: { unit: 'stk' },
+  pieces: { unit: 'stk' },
+  bunch: { unit: 'bund' },
+  bunches: { unit: 'bund' },
+  can: { unit: 'dose' },
+  cans: { unit: 'dose' },
+  tin: { unit: 'dose' },
+  tins: { unit: 'dose' },
+  packs: { unit: 'packung' },
+  package: { unit: 'packung' },
+  packages: { unit: 'packung' },
+  packet: { unit: 'packung' },
+  packets: { unit: 'packung' },
+  tbsps: { unit: 'el' },
+  tablespoon: { unit: 'el' },
+  tablespoons: { unit: 'el' },
+  tsps: { unit: 'tl' },
+  teaspoon: { unit: 'tl' },
+  teaspoons: { unit: 'tl' },
+  pinch: { unit: 'prise' },
+  pinches: { unit: 'prise' },
 };
 
 const unicodeFractions: Record<string, string> = {
@@ -67,11 +111,11 @@ const unicodeFractions: Record<string, string> = {
   '⅛': '1/8',
 };
 
-// Einzelne Zahl: "2", "1,5", "1.5", "1/2", "1 1/2"
+// Single number: "2", "1,5", "1.5", "1/2", "1 1/2"
 const NUM = String.raw`\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?`;
-// Optional Bereich: "2-3", "2 – 3", "2 bis 3" (die obere Grenze zählt)
-const QUANTITY = String.raw`(${NUM})(?:\s*(?:-|–|bis)\s*(${NUM}))?`;
-// Einheit: Buchstaben, optional mit Punkt ("Pck.", "Essl.")
+// Optional range: "2-3", "2 – 3", "2 to 3", "2 bis 3" (the upper limit counts)
+const QUANTITY = String.raw`(${NUM})(?:\s*(?:-|–|bis|to)\s*(${NUM}))?`;
+// Unit: letters, optionally with a period ("Pck.", "pcs.")
 const UNIT = String.raw`([a-zäöüß]+\.?)`;
 
 const leading = new RegExp(String.raw`^${QUANTITY}(\s*)(?:${UNIT}(?=\s|$))?\s*(.*)$`, 'iu');
@@ -111,8 +155,9 @@ function finish(quantity: string, upper: string | undefined, unitToken: string |
   const raw = parseNumber(upper ?? quantity);
   if (!Number.isFinite(raw) || raw <= 0) return undefined;
   const found = lookupUnit(unitToken);
-  // Ein Wort nach der Zahl, das keine Einheit ist, gehört zum Namen ("3 Eier").
-  const restWithWord = found || !unitToken ? rest : `${unitToken} ${rest}`;
+  // A word after the number that is not a unit belongs to the name ("3 eggs").
+  // "2 cans of tomatoes": the "of" after a unit does not.
+  const restWithWord = found ? rest.replace(/^of\s+/i, '') : unitToken ? `${unitToken} ${rest}` : rest;
   const { name, note } = splitNote(restWithWord);
   const base = toBaseUnit(raw * (found?.factor ?? 1), found?.unit ?? 'stk');
   return { amount: base.amount, unit: base.unit, name, ...(note ? { note } : {}) };
@@ -127,14 +172,14 @@ export function parseIngredientLine(input: string): ParsedLine {
   }
 
   const lead = line.match(leading);
-  // "7up": direkt an der Zahl klebendes Wort, das keine Einheit ist -> ganze Zeile ist der Name.
+  // "7up": a word attached to the number that is not a unit -> the whole line is the name.
   const glued = lead && lead[4] && lead[3] === '' && !lookupUnit(lead[4]);
   if (lead && !glued) {
     const result = finish(lead[1], lead[2], lead[4], lead[5]);
     if (result) return result;
   }
 
-  // "Milch 2 l", "Eier 10"
+  // "milk 2 l", "eggs 10"
   const trail = line.match(trailing);
   if (trail && trail[1].trim()) {
     const unitToken = trail[4];
@@ -148,14 +193,14 @@ export function parseIngredientLine(input: string): ParsedLine {
 }
 
 /**
- * Nur eine Menge, ohne Name: "2 l", "300 g", "3", "1,5 kg". Für Felder, in denen die Menge eines
- * vorhandenen Eintrags geändert wird. Leerer Text heißt "ohne Menge"; `undefined` heißt: nicht lesbar.
+ * Only an amount, without a name: "2 l", "300 g", "3", "1.5 kg". For fields that change the amount
+ * of an existing entry. Empty text means "no amount"; `undefined` means it could not be read.
  */
 export function parseAmount(text: string): { amount?: number; unit?: Unit } | undefined {
   if (!text.trim()) return {};
-  // Mit einem Platzhalter als Name durch den gemeinsamen Parser: Bleibt genau der Platzhalter übrig,
-  // war der Rest eine reine Mengenangabe.
-  const parsed = parseIngredientLine(`${text.trim()} artikel`);
-  if (parsed.amount === undefined || parsed.name !== 'artikel' || parsed.note) return undefined;
+  // Goes through the shared parser with a placeholder as the name: if exactly the placeholder is
+  // left over, the rest was purely an amount.
+  const parsed = parseIngredientLine(`${text.trim()} item`);
+  if (parsed.amount === undefined || parsed.name !== 'item' || parsed.note) return undefined;
   return { amount: parsed.amount, unit: parsed.unit };
 }

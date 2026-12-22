@@ -1,0 +1,473 @@
+# Household app: specification
+
+As of December 22, 2026
+
+## 1. Goal and scope
+
+A cross-platform household management app for two people (Garrit and Lia), with a shared shopping list, recipes and a meal plan. More modules can be added later.
+
+- Built for our own household. SaaS is a possible later stage, but not a goal.
+- The **household** is the central unit from the start: every piece of data belongs to exactly one household.
+- Shopping happens in several stores: there is one shared shopping need; lists such as “Supermarket”, “dm” or “Hornbach” are views of it.
+- Guiding principle: **as simple as possible**. No additional service in the core.
+
+### Definition of offline
+
+In a supermarket without reception, the following must work: reading the list, checking off entries, adding entries. Everything syncs as soon as there is a connection again. Conflicts are resolved per field, last write wins.
+
+## 2. Non-goals
+
+Deliberately not part of the project (until further notice):
+
+- SaaS features: billing, signup flows beyond Google sign-in, admin interfaces
+- CRDTs or a custom sync engine
+- Pantry management with stock levels and quantities
+- Purchase predictions, price comparisons
+- Nutritional values, difficulty levels, timers per step
+- Fixed meal slots (breakfast/lunch/dinner)
+- A global food database
+- Automatic assignment of labels or pantry status (label suggestions are a possible later stage)
+- Lists with their own entries that are not shopping, e.g. packing lists (see section 9)
+- Recipes invented freely by AI
+- A plugin system with dynamically loaded modules
+- Cloud Functions and Cloud Storage in the MVP
+
+## 3. Architecture decisions
+
+| Topic | Decision | Rationale |
+|---|---|---|
+| Client | Expo (React Native) with TypeScript, development build | One language for app and schema, Android/iOS/web possible |
+| UI language | English and German; texts live in `src/i18n/en.ts` and `src/i18n/de.ts` | The device language is the default, the choice is stored per device (see 6.1) |
+| Backend | Firebase: Auth + Firestore | Offline cache, write queue and realtime built in, no additional service |
+| Firebase SDK | `react-native-firebase` | The web SDK has no real offline persistence in React Native |
+| Sign-in | Google Sign-In only | Both use Android, no password needed |
+| Firestore region | `europe-west3` (Frankfurt) | **Cannot be changed later** |
+| Plan | Spark (free) | No need for Functions or Storage in the MVP |
+| Environments | Two projects: `dev` and `prod`, Firebase Emulator locally | No testing on the list in productive use |
+| Recipe format | schema.org/Recipe plus a documented extension | Established standard, recipe sites already provide it |
+| Schema definition | Once in Zod, JSON Schema generated from it | One source of truth for the app, n8n and LLM output |
+| AI/automation | n8n as an optional supplier | The app is fully functional without n8n |
+| Distribution | Google Play, beta track, then production; built with GitHub Actions and fastlane | Normal installation and automatic updates; the same path and the same keys as for the Flutter app. EAS Update for quick hotfixes is prepared but not set up |
+
+## 4. Ground rules
+
+These rules apply to the core and every module:
+
+1. **Everything lives under `households/{householdId}/`.** No data across households except invitations.
+2. **Entries are appended, totals and states are computed.** Amounts on the shopping list, balances and progress are never stored as a jointly edited field. New documents never collide offline.
+3. **Modules refer to people (`personId`), never directly to accounts (`uid`).**
+4. **Modules do not change data of other modules.** The only exception: the shopping list provides a defined function for adding entries, which recipes and the meal plan use (see 6.2).
+   The one-time import from the old app (see 6.6) is not a module and creates items, entries and recipes directly.
+5. **Everything that comes from outside (URL import, n8n) starts as a draft** and is reviewed before it is saved. Anything created by hand and the user's own templates from the old app are saved directly.
+
+## 5. Data model (Firestore)
+
+### Overview
+
+```
+households/{householdId}
+  people/{personId}
+  ingredients/{ingredientId}
+  labels/{labelId}
+  lists/{listId}
+  shoppingItems/{itemId}
+  recipes/{recipeId}
+  recipeDrafts/{draftId}
+  mealPlanEntries/{entryId}
+  private/integration
+invites/{code}
+```
+
+### Types
+
+```ts
+type Unit =
+  | 'g' | 'kg' | 'ml' | 'l'
+  | 'stk' | 'bund' | 'dose' | 'packung'
+  | 'el' | 'tl' | 'prise';
+
+// Conversion only within one dimension:
+// Mass: g <-> kg, volume: ml <-> l. All other units are never converted.
+// Stored in the base unit (g, ml), displayed with sensible rounding (1500 g -> 1.5 kg).
+
+interface Household {
+  name: string;
+  memberUids: string[];        // access, basis of the security rules
+  activeModules: string[];     // e.g. ['shopping', 'recipes', 'mealplan']
+  labelsSeeded?: boolean;      // the initial state of labels and lists is in place (see 6.2)
+  deletedAt?: Timestamp;       // soft delete when the last member leaves
+  createdAt: Timestamp;
+}
+
+interface Person {
+  displayName: string;
+  uid?: string;                // linked account; missing for guests without the app
+}
+
+interface Label {
+  name: string;
+  createdAt: Timestamp;
+}
+
+interface List {
+  name: string;
+  labelIds: string[];          // labels of this list in walking order
+  createdAt: Timestamp;
+}
+// lists/all is built in: it always contains all labels, labelIds only sets the order.
+
+interface Ingredient {         // in the UI: "item"
+  name: string;
+  nameNormalized: string;      // lowercase, trimmed, for matching
+  aliases: string[];           // normalized
+  labelIds: string[];          // any number, empty = "No label"
+  defaultUnit?: Unit;
+  pantryStaple: boolean;       // pantry: deselected in the review step before the shopping list
+}
+
+type ShoppingSource =
+  | { type: 'manual' }
+  | { type: 'recipe'; recipeId: string }
+  | { type: 'mealPlan'; mealPlanEntryId: string; recipeId: string };
+
+interface ShoppingItem {
+  ingredientId: string;
+  amount?: number;             // in the base unit; optional ("bread" without an amount is valid)
+  unit?: Unit;
+  source: ShoppingSource;
+  checkedAt?: Timestamp | null;
+  checkedBy?: string;          // personId
+  createdAt: Timestamp;
+  createdBy: string;           // personId
+}
+
+type MealPlanStatus = 'suggested' | 'planned' | 'transferred' | 'cooked';
+
+interface MealPlanEntry {
+  recipeId?: string;           // set for a recipe
+  recipeDraftId?: string;      // set when n8n suggests a new recipe
+  title?: string;              // free text without a recipe ("order pizza")
+  servings?: number;
+  date?: string;               // 'YYYY-MM-DD', optional
+  status: MealPlanStatus;
+  suggestedBy?: 'n8n';
+  createdAt: Timestamp;
+}
+
+interface Invite {
+  householdId: string;
+  createdBy: string;           // uid
+  expiresAt: Timestamp;        // a few hours
+  usedAt?: Timestamp;
+}
+```
+
+Recipes and recipe drafts: see section 7.
+
+Naming: in the UI, the entries of the catalog are called “items” and the lines of a recipe “ingredients”. Code and Firestore deliberately keep `ingredients`, `Ingredient` and `ingredientId`.
+
+Which household is active and which list is currently selected is not stored in Firestore; each device remembers that locally.
+
+### Security rules (basic idea)
+
+```
+function isMember(hid) {
+  return request.auth != null
+    && request.auth.uid in get(/databases/$(database)/documents/households/$(hid)).data.memberUids;
+}
+
+match /households/{hid}/{document=**} {
+  allow read, write: if isMember(hid);
+}
+```
+
+Joining by invitation: a non-member may only add their own `uid` to `memberUids` and must write the invitation code along with it. The rule uses `get()` on `invites/{code}` to check that `householdId` matches and `expiresAt` is in the future.
+
+## 6. Features
+
+### 6.1 Household, people, invitation
+
+- On first sign-in, a household is created automatically, with a person for the user.
+- Inviting: a member generates a short code or QR code. The other person signs in and enters the code.
+- A household that was created automatically on first sign-in and is still empty is discarded when joining another one.
+- A user can have several households, e.g. a separate one for a vacation with friends. They create, switch and leave households in the Household tab. Joining adds a household, the existing ones stay.
+- The active household applies per device. With several households, its name is shown above the shopping list. Without a connection, you can only switch to a household that has been loaded on the device before.
+- When the last member leaves a household, it is marked as deleted (`deletedAt`). You cannot leave your only household.
+- People without an account (e.g. friends on vacation) can be added. If such a person joins later, `uid` is set on their existing person; all previous entries then automatically belong to them.
+- Modules (e.g. recipes) are turned on and off per household in the Household tab (`activeModules`).
+- **Language:** The UI is available in English and German, switchable in the Household tab. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.
+- **Feedback:** A button in the Household tab opens a new GitHub issue in the app's repository in the browser, prefilled with app version, update status and device, and tagged with the `feedback` label. It is submitted there with the user's own GitHub account; screenshots are attached by hand. Because the repository is public, the prefilled text contains nothing from the household. It is always in English. Conceivable later: feedback without a GitHub account and with an automatic screenshot (e.g. via Sentry).
+
+### 6.2 Shopping list (MVP)
+
+- There is **one shared shopping need** per household (`shoppingItems`). Lists are views of it (see “Lists”); you never choose a list when adding something.
+- Input is free text, e.g. “2 l milk”. A **shared parser** splits it into amount, unit and name. The same parser is used for the ingredient lines of recipes.
+- The name is looked up in the item catalog via `nameNormalized` and `aliases` (see 6.5). If there is no match, a new item without a label is created without asking.
+- Tapping an entry opens its item sheet (see 6.5). It also shows the sources of the entry.
+- **One entry is stored per source. Entries are only combined for display:**
+  - Grouped by `ingredientId`, with a total per dimension within each group.
+  - Units that cannot be converted appear side by side: “Parsley – 200 g + 1 bunch”.
+  - The item sheet shows the sources of a group (amount, origin, person). There, the amount of each entry can be changed and the entry deleted; the origin “Recipe” leads to the recipe.
+- Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all lists.
+- Checked entries appear under “Done”; a list only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current list shows.
+- If a recipe needs an item that is already checked off, a new, open entry is created.
+- The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)` and `removeShoppingItemsBySource(mealPlanEntryId)`. Other modules never write to `shoppingItems` directly.
+
+#### Lists
+
+- A list is a named, ordered selection of labels (`lists/{listId}`), e.g. “Supermarket”, “dm”, “Hornbach”. Lists belong to the household.
+- A list shows the open entries whose item has at least one of its labels, in sections per label in the order of the list.
+- An item appears exactly once in a list: under the first label of the list that it has.
+- An item with several labels appears in every list that includes one of them: “Laundry detergent” with the labels “Toiletries” and “Household” is in every list with “Toiletries” or “Household”.
+- Items without a label appear at the end of every list in the “No label” section. “Sort into labels” starts there (see 6.5).
+- A list does not show entries whose item has labels, but none of the selected list's. A line at the end states how many there are (“3 more entries in other lists”); tapping it switches to “All”.
+- “All” is a built-in list that cannot be deleted (`lists/all`) and always contains every label. Its order can be set like that of any list; labels missing from its stored order are appended at the end.
+- You switch lists with a chip bar above the shopping list. Long-pressing a chip opens the list for editing. From there, lists are also created, edited and deleted: name, selection of labels and their order by drag and drop. A new label can be created right there; it is added to the list immediately. If a list is deleted, the entries remain in the shared need.
+- If someone adds an item that the selected list does not show, the app briefly points this out.
+- Each device remembers locally which list is currently selected.
+
+#### Initial state
+
+- A household starts with the labels “Fruit & vegetables”, “Bread & bakery”, “Chilled”, “Meat & fish”, “Frozen”, “Pasta, rice & canned food”, “Spices & baking”, “Sweets & snacks”, “Drinks”, “Toiletries”, “Household” and a list “Supermarket” with these labels in this order. The names are written in the language active at creation. All of this can be changed freely.
+- The starter labels have fixed IDs so that two devices do not create anything twice. `labelsSeeded` on the household marks that the initial state is in place.
+- Households whose items still have a single `category` field are migrated once on first start: each item's category becomes its first label. These categories are stored as German text: “Vorrat” (pantry) becomes the label “Pasta, rice & canned food”, “Sonstiges” (miscellaneous) becomes “no label”.
+
+### 6.3 Recipes
+
+- Recipes are created **by hand or by URL import**. The main path is typing on the phone; the import is the secondary path. Saved recipes can be edited.
+- **Creating:** The plus in the Recipes tab immediately opens the empty form with the cursor in the name. As long as nothing has been typed, the form offers “Import from link” at the top.
+- **Import by URL, entirely in the app:** load the HTML, read the schema.org JSON-LD, split the ingredient lines with the shared parser, map them to the catalog. The result is a draft that is reviewed in the same form.
+- **One shared form** is used for creating, for reviewing a draft and for editing. Only what comes from outside starts as a draft; recipes created by hand are saved directly. When a draft is accepted, the recipe gets the ID of the draft.
+  - One page, no forced steps. The keyboard leads through it: Enter in the name jumps to the ingredients, Enter in an ingredient creates the next one, Enter in an empty ingredient jumps to the preparation.
+  - Fields: name, servings, total time in minutes, ingredients, preparation, source (link or free text such as “Cookbook, p. 84”), note.
+  - Saving is done with a button. Anyone leaving the form with unsaved changes is asked whether to save, discard or keep editing.
+  - “Delete recipe” or “Discard draft” is at the end of the form. In the recipe view, a pencil in the header leads to editing.
+- **Ingredient lines** are free text, as on the shopping list (“200 g flour”). Amount and item are derived from them with the shared parser.
+  - Each line is a text field and is changed directly. Enter inserts the new line below the current one, an emptied line disappears, a handle reorders.
+  - Below each line, small text shows what was recognized (“200 g · Flour”). Tapping it opens the assignment to a different item.
+  - Nothing has to be assigned by hand: if there is no matching item, a new item without a label is created on saving. Such lines are marked as “new”.
+  - If there is a similar item for a “new” line, it is shown next to it as a suggestion (“or Wheat flour?”). It is only assigned if the user taps it; nothing appears while typing.
+  - If the user assigns a line to an existing item by hand, the name derived from the line is saved as an alias on that item. Later recipes then match automatically. Aliases can be seen and deleted in the item sheet (see 6.5).
+  - An assignment made by hand stays as long as only the amount changes in the line. If the name changes, the item is derived from the text again.
+- Preparation in the form: one text field, each paragraph is a step. Below it is the number of steps that cooking mode makes of it.
+- The Recipes tab has a search across recipe names and ingredients. Separate labels for recipes will only come with the meal plan.
+- Scaling servings: every recipe has base servings; scaling happens in the display and when adding to the shopping list.
+- **Adding to the shopping list**, directly from the recipes and without a meal plan:
+  1. Choose one or more recipes.
+  2. Review step: servings per recipe, a checkbox per item. Everything is preselected except pantry items; these are deselected but visible.
+  3. If an item is already open on the shopping list, the line says so (“already on the list: 500 g”).
+  4. Amounts: identical items of a recipe are added up, piece counts rounded up. Kitchen measures (tbsp, tsp, pinch) and tiny amounts (“2 cloves of garlic”) go on the list without an amount.
+  5. One `ShoppingItem` with `source: { type: 'recipe', recipeId }` is created per item and recipe, using the shopping list's function (see 6.2).
+- **Cooking mode:** one step per screen, large type, the display stays on, swipe to the next step. The ingredients of the step are at the top. If the recipe lacks this link, it is determined by matching names in the step text.
+- Image: link from the schema.org data. The user's own photos only later (requires an image picker, Storage and a new native build).
+- Conceivable later: passing links from the browser to the app via “Share”; pasting a copied recipe text as a whole.
+
+### 6.4 Meal plan
+
+- A list of planned dishes, date optional. Free-text entries without a recipe are allowed and do not create shopping list entries.
+- Status transitions:
+  - `suggested` → `planned` (accept) or delete
+  - `planned` → `transferred` (added to the shopping list)
+  - `transferred` → `cooked`
+- **Adding to the shopping list:**
+  1. Collect all entries with status `planned` and a recipe.
+  2. Scale ingredient amounts by `servings / recipe.servings`.
+  3. Review step as in 6.3: a checkbox per item, pantry items are deselected but visible. The rules for amounts and the note about open entries apply as described there.
+  4. Create one `ShoppingItem` with `source.type = 'mealPlan'` per item and plan entry.
+  5. Set the plan entries to `transferred`.
+- If a plan entry is removed, its shopping list entries are deleted. Entries from other sources are not affected.
+- Writing and deleting go through the shopping list's functions (see 6.2).
+
+### 6.5 Items and labels
+
+- There is **one catalog for everything you can buy** (groceries, toiletries, hardware store …). Its entries are called “items”. The ingredients of a recipe are linked to items.
+- An item has any number of labels. Labels belong to the household and can be created, renamed and deleted freely.
+  - Renaming takes effect everywhere.
+  - Deleting removes the label from all items and all lists after a confirmation.
+  - Labels have no hidden behavior.
+- **Pantry** is a separate switch on the item (`pantryStaple`), not a label. Meaning: in the review step before the shopping list, the item is deselected but visible (see 6.3).
+- The app guesses neither labels nor pantry status. New items start without a label; there is no mandatory dialog when creating them.
+- **Everything can be edited and deleted**, or leads to the page where that is possible. This applies to items, labels, lists, shopping list entries and recipes.
+- **Fields without a save button** (names of items, labels, lists, people and the household, amount of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
+- **Item sheet:** everything about an item in one place. Changes apply immediately, without saving. The same sheet is opened from the shopping list, the Items tab and a recipe.
+  - Name, labels as chips (several can be selected, a new label can be created right there, link to label management), pantry switch.
+  - Aliases: view, remove, add by hand.
+  - Recipes that use the item, as links.
+  - Merge with another item.
+  - Delete: its entries on the shopping list are removed as well. Recipes keep their ingredient lines; for a line whose item is missing, the name from the line counts. If there is an item with this name (again), that one applies; otherwise it is created anew as soon as the recipe is added to the shopping list.
+- **Sort into labels:** a run-through that shows all items without a label in the item sheet, one after another.
+- Duplicate items can be merged; one becomes an alias of the other.
+- **Items tab:** catalog with search, filter by label (including “No label”) and item creation, plus label management. There, a label's item count leads to the catalog filtered by it.
+
+### 6.6 Welcome and import from the old app
+
+- On first start, a pop-up introduces the new app: shared shopping list, recipes, shared household. It also leads to entering an invitation code. It appears once per device and account; without a connection, it waits for the next start.
+- If the account has data from the Flutter app (0.11.x), the pop-up offers to import it into the current household. Anyone with several old households chooses among them. Anyone who declines can still find the import in the Household tab.
+
+| Old | New |
+|---|---|
+| List | Label and list with this name |
+| Open entry | Item with this label, plus an entry on the shopping list |
+| Completed entry | only the item |
+| Tag | additional label |
+| Template | Recipe without preparation, with the base servings of an empty form |
+
+- Existing labels, lists and items are recognized by name and reused.
+- Tags named like a template do not become labels: the old app assigned them itself when applying the template.
+- **The old data is not deleted.** The old household records in `importedInto` which new households it was imported into, and is no longer offered there. Everything will be deleted at once when the old app is shut down.
+- If another member has already imported the old household into a different new one, it is not preselected. The app advises asking for an invitation to that one.
+- An interrupted import can be repeated without creating anything twice.
+- The data is only found if the Google sign-in leads to the same Firebase account. For Gmail addresses, Firebase links them on its own.
+
+## 7. Recipe format
+
+### Contract
+
+**Every source provides a schema.org/Recipe as JSON-LD.** URL import, n8n photo parsing and all later sources use the same format. Connecting a new source always means: generate a schema.org/Recipe and store it as a draft. Recipes created by hand are saved in the same format, but without a draft.
+
+### Stored fields
+
+From schema.org (excerpt):
+
+- `name`
+- `description` (the “Note” in the form; on import, the page's description text)
+- `image` (URL)
+- `recipeYield`
+- `totalTime` (total time as an ISO 8601 duration, e.g. `PT1H15M`; the import falls back to `prepTime` plus `cookTime`)
+- `recipeIngredient: string[]` (ingredient lines as they appear in the recipe; identical to `ext.ingredients[].raw`)
+- `recipeInstructions: HowToStep[]`
+- `isBasedOn` (source: the address of the recipe page or free text)
+
+Extension under a separate key, e.g. `ext`:
+
+```ts
+interface RecipeExtension {
+  servings: number;                    // base servings, normalized from recipeYield
+  ingredients: Array<{
+    raw: string;                       // line as it appears in the recipe; identical to recipeIngredient
+    ingredientId: string | null;       // null only in a draft: no matching item found
+    suggestedName?: string;            // name for the new item, derived from the line
+    amount?: number;                   // per base servings, in the base unit
+    unit?: Unit;
+    stepIndices?: number[];            // optional: which steps need it
+  }>;
+}
+```
+
+If the user edits an ingredient line, `recipeIngredient` and `raw` change together.
+
+### Drafts
+
+```ts
+interface RecipeDraft {
+  recipe: SchemaOrgRecipe & { ext: RecipeExtension };
+  source:
+    | { type: 'url'; url: string }
+    | { type: 'n8n'; input: 'image' | 'text' | 'url' | 'search' };
+  status: 'pending' | 'accepted' | 'discarded';
+  createdAt: Timestamp;
+}
+```
+
+On acceptance, every `ingredientId: null` is resolved automatically: if an existing item matches by name or alias, it is linked; otherwise a new item without a label is created. The user can correct the assignment in the form (see 6.3). Then a `Recipe` is saved under the ID of the draft.
+
+### Schema as code
+
+- Defined once in Zod (e.g. a `schema/` package in the repo).
+- JSON Schema generated from it for n8n and as a structured output schema for LLMs.
+- The documentation of the format is this schema plus this section.
+
+## 8. n8n integration (after the MVP)
+
+### Pattern
+
+1. The app (or another source) calls an n8n webhook and does not wait for the result.
+2. n8n processes the request and writes directly to Firestore using a service account.
+3. The app shows the result via a realtime listener.
+
+### Security
+
+- The service account bypasses the security rules. Therefore every household has a secret token in `households/{id}/private/integration`.
+- The app sends `householdId` and the token along; n8n reads the document and compares before it writes.
+- n8n only ever writes to the household of the verified token.
+
+### Planned workflows
+
+**Parse recipe**
+- Input: photo, text or URL
+- Output: `recipeDrafts` with a complete schema.org/Recipe including `ext` (ideally with `stepIndices`)
+
+**Suggest meal plan**
+- Input: number of dishes and a free-form requirement, e.g. `{ count: 4, constraints: "high in fiber" }`
+- Output: `mealPlanEntries` with status `suggested`
+- Sources, in this order of priority:
+  1. The household's own recipe collection. Variety based on the entries most recently marked as `cooked`.
+  2. Only if the collection is not enough: web search for real recipe pages, import via schema.org, stored as a `recipeDraft`. The plan entry then refers to it via `recipeDraftId`.
+
+## 9. Module convention
+
+A module consists of:
+
+- a folder in the code (screens, logic)
+- one or more collections under `households/{id}/`
+- optionally its own n8n workflows following the pattern in section 8
+- an entry in `household.activeModules`
+
+The core only comprises sign-in, household, people, the item catalog with labels, and navigation. The catalog is used by all modules that deal with things you can buy.
+
+### Navigation
+
+Four tabs:
+
+| Tab | Content |
+|---|---|
+| Shopping | Shopping list with the chip bar of lists; lists are edited from there (see 6.2) |
+| Recipes | Recipe collection with search, form, cooking mode and adding to the shopping list (see 6.3) |
+| Items | Catalog and label management (see 6.5) |
+| Household | Create, switch and leave households, people, invitation, turn modules on and off, language (see 6.1) |
+
+### Foreseeable modules (not in the MVP)
+
+| Module | Sketch | Interaction |
+|---|---|---|
+| Notes | Its own collection | Optional reference to a recipe or similar |
+| Finances/debts | Each expense is an entry (who paid, split across `personId`s); balances are only computed | “Record expense?” after a completed shopping trip; relevant for vacation households with friends |
+| Watering plants | Recurring tasks, local notifications on the device | The “recurring task” building block is only extracted once a second module (e.g. a cleaning schedule) needs it |
+| Packing lists | A second kind of list for everything that is not shopping: its own entries, its own checking off | Independent of the shared shopping need |
+
+## 10. Technical notes
+
+- **Do not `await` Firestore writes in the UI.** The promise only resolves after confirmation by the server and hangs offline. The local cache and listeners show the change immediately.
+- Offline persistence is enabled by default in `react-native-firebase`. The cache is only filled after the first online load.
+- Transactions do not work offline and should not be used in offline paths (shopping list).
+- Google Sign-In via `@react-native-google-signin/google-signin` with Firebase Auth.
+- If the app is to be released for iOS in the App Store, “Sign in with Apple” is also required.
+- When switching to the Blaze plan, immediately set a budget limit with an alert.
+
+## 11. Roadmap
+
+Each step is only done when its success criterion is met in everyday life.
+
+1. **Shopping list with sign-in and invitation code**
+   - Scope: household, people, item catalog with Items tab, parser, labels, lists, offline
+   - Success: Lia uses the app instead of the previous list solution.
+2. **Recipes**
+   - Scope: URL import and creation by hand through a shared form, editing, search, servings, cooking mode, adding to the shopping list with a review step
+   - Success: You cook at least one recipe from the app.
+3. **Meal plan**
+   - Scope: plan entries, adding to the shopping list with the same review step, labels for recipes
+   - Success: A complete week runs through the app.
+4. **n8n workflows**
+   - Scope: photo and text parsing, automatic meal plan
+   - Success: A plan from “4 dishes, high in fiber” is accepted and cooked.
+5. **More modules**
+   - Scope: finances, notes, plants, packing lists
+   - Success: to be defined for each as needed
+
+## 12. Open questions
+
+None of them blocks step 1.
+
+- Which LLM n8n uses for parsing and plan suggestions.
+- Whether working offline for several days (e.g. a vacation without a connection) must be supported, beyond the supermarket scenario.
+- Whether lunch or meal prep will be planned in addition to dinner.

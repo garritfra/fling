@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
 import { createIngredient, useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
+import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
 import { Button, Centered, Stepper } from '../../../ui/components';
@@ -15,11 +16,12 @@ import { useRecipes } from '../api';
 import { alreadyOnList, shoppingCandidates, type ShoppingCandidate } from '../shopping';
 
 /**
- * Prüfschritt vor der Einkaufsliste: Zutaten der gewählten Rezepte mit Häkchen. Abwählen, was noch
- * da ist. Vorrat ist von vornherein abgewählt. Was schon offen auf der Liste steht, bekommt einen
- * Vermerk – angehakt bleibt es trotzdem.
+ * Review step before the shopping list: ingredients of the chosen recipes with checkboxes. Users
+ * deselect what they still have. Pantry items start deselected. Whatever is already open on the list
+ * gets a note, but stays checked.
  */
 export function RecipeShoppingScreen() {
+  const { t, language } = useI18n();
   const { ids, servings } = useLocalSearchParams<{ ids: string; servings?: string }>();
   const { household, me } = useReadySession();
   const recipes = useRecipes(household.id);
@@ -30,14 +32,14 @@ export function RecipeShoppingScreen() {
     const wanted = (ids ?? '').split(',').filter(Boolean);
     return wanted.flatMap((id) => recipes.data.filter((r) => r.id === id));
   }, [ids, recipes.data]);
-  const onList = useMemo(() => alreadyOnList(shoppingItems.data), [shoppingItems.data]);
+  const onList = useMemo(() => alreadyOnList(shoppingItems.data, language), [shoppingItems.data, language]);
 
   if (!recipes.loaded || !ingredients.loaded) return null;
   if (selected.length === 0) {
     return (
       <Centered>
-        <Text style={styles.muted}>Keine Rezepte ausgewählt.</Text>
-        <Button title="Zurück" variant="secondary" onPress={() => router.back()} />
+        <Text style={styles.muted}>{t('recipes.noneSelected')}</Text>
+        <Button title={t('common.back')} variant="secondary" onPress={() => router.back()} />
       </Centered>
     );
   }
@@ -65,15 +67,16 @@ function Checklist({
   personId: string;
   recipes: WithId<Recipe>[];
   catalog: WithId<Ingredient>[];
-  /** Vermerk je Artikel, der schon offen auf der Einkaufsliste steht. */
+  /** Note per item that is already open on the shopping list. */
   onList: Map<string, string>;
-  /** Nur bei einem einzelnen Rezept: die in der Rezeptansicht gewählten Portionen. */
+  /** Only for a single recipe: the servings chosen in the recipe view. */
   initialServings?: number;
 }) {
+  const { t, language } = useI18n();
   const [servings, setServings] = useState<Record<string, number>>({});
-  /** Abweichungen von der Vorbelegung (alles außer Vorrat ist angehakt). */
+  /** Deviations from the default (everything except pantry items is checked). */
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  /** Stand der Vermerke beim Hinzufügen – die eigenen neuen Einträge zählten sonst sofort als „schon auf der Liste“. */
+  /** The notes at the time of adding. Otherwise the new entries would immediately count as "already on the list". */
   const [onListWhenAdded, setOnListWhenAdded] = useState<Map<string, string> | null>(null);
   const notes = onListWhenAdded ?? onList;
 
@@ -96,7 +99,7 @@ function Checklist({
 
   function add() {
     setOnListWhenAdded(onList);
-    // Artikel, die es nicht mehr gibt (gelöscht), entstehen hier neu – je Name einmal.
+    // Items that no longer exist (deleted) are created again here, once per name.
     const created = new Map<string, string>();
     const idFor = (candidate: ShoppingCandidate) => {
       if (candidate.ingredientId) return candidate.ingredientId;
@@ -105,7 +108,7 @@ function Checklist({
       created.set(key, id);
       return id;
     };
-    // Ein Eintrag pro Zutat und Rezept – zusammengefasst wird erst in der Anzeige der Einkaufsliste.
+    // One entry per ingredient and recipe. They are only combined when the shopping list is displayed.
     for (const { recipe, candidates } of groups) {
       const items = candidates
         .filter((candidate) => isChecked(recipe, candidate))
@@ -113,7 +116,7 @@ function Checklist({
       if (items.length > 0) addShoppingItems(householdId, items, { type: 'recipe', recipeId: recipe.id }, personId);
     }
     if (Platform.OS === 'android') {
-      ToastAndroid.show(count === 1 ? '1 Zutat auf der Einkaufsliste' : `${count} Zutaten auf der Einkaufsliste`, ToastAndroid.SHORT);
+      ToastAndroid.show(t('recipeShopping.added', { count }), ToastAndroid.SHORT);
     }
     router.back();
   }
@@ -121,17 +124,17 @@ function Checklist({
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.muted}>Wähle ab, was ihr noch da habt. Vorrat ist schon abgewählt.</Text>
+        <Text style={styles.muted}>{t('recipeShopping.hint')}</Text>
         {groups.map(({ recipe, candidates }) => (
           <View key={recipe.id} style={styles.group}>
             <View style={styles.groupHeader}>
               <View style={styles.groupTitle}>
                 <Text style={styles.recipeName}>{recipe.name}</Text>
-                <Text style={styles.muted}>Portionen</Text>
+                <Text style={styles.muted}>{t('recipe.servings')}</Text>
               </View>
               <Stepper value={servingsOf(recipe)} onChange={(value) => setServings({ ...servings, [recipe.id]: value })} />
             </View>
-            {candidates.length === 0 && <Text style={styles.muted}>Dieses Rezept hat keine Zutaten.</Text>}
+            {candidates.length === 0 && <Text style={styles.muted}>{t('recipe.noIngredients')}</Text>}
             {candidates.map((candidate) => {
               const checked = isChecked(recipe, candidate);
               const note = candidate.ingredientId ? notes.get(candidate.ingredientId) : undefined;
@@ -152,9 +155,9 @@ function Checklist({
                     <Text style={[styles.name, !checked && styles.unchecked]}>{candidate.name}</Text>
                     {note && <Text style={styles.note}>{note}</Text>}
                   </View>
-                  {candidate.pantryStaple && <Text style={styles.tag}>Vorrat</Text>}
+                  {candidate.pantryStaple && <Text style={styles.tag}>{t('items.pantry')}</Text>}
                   {candidate.amount !== undefined && candidate.unit && (
-                    <Text style={styles.amount}>{formatAmount(candidate.amount, candidate.unit)}</Text>
+                    <Text style={styles.amount}>{formatAmount(candidate.amount, candidate.unit, language)}</Text>
                   )}
                 </Pressable>
               );
@@ -165,7 +168,7 @@ function Checklist({
 
       <View style={styles.footer}>
         <Button
-          title={count === 1 ? '1 Zutat auf die Einkaufsliste' : `${count} Zutaten auf die Einkaufsliste`}
+          title={t('recipeShopping.add', { count })}
           disabled={count === 0}
           onPress={add}
         />

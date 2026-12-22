@@ -8,14 +8,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
 import type { Label, List, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
+import { useI18n } from '../../i18n';
 import { normalizeName } from '../../lib/catalog';
 import { useLast } from '../../core/useLast';
-import { ALL_LIST_ID, ALL_LIST_NAME, listLabelIds } from '../../lib/lists';
+import { ALL_LIST_ID, listLabelIds } from '../../lib/lists';
 import { Button, Centered, CommitInput, Input, KeyboardAvoid, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
 import { createLabel, deleteList, renameList, setListLabels, useLabels, useLists } from '../api';
 
 export function ListEditScreen() {
+  const { t } = useI18n();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { household } = useReadySession();
   const lists = useLists(household.id);
@@ -23,12 +25,12 @@ export function ListEditScreen() {
   const list = useLast(lists.data.find((l) => l.id === id));
 
   if (!lists.loaded || !labels.loaded) return null;
-  // Das Dokument von "Alle" entsteht erst beim ersten Sortieren – die Liste gibt es trotzdem immer.
+  // The document of "All" is only created on first sorting, but the list always exists.
   if (id !== ALL_LIST_ID && !list) {
     return (
       <Centered>
-        <Text style={styles.muted}>Diese Liste gibt es nicht mehr.</Text>
-        <Button title="Zurück" variant="secondary" onPress={() => router.back()} />
+        <Text style={styles.muted}>{t('lists.gone')}</Text>
+        <Button title={t('common.back')} variant="secondary" onPress={() => router.back()} />
       </Centered>
     );
   }
@@ -50,6 +52,7 @@ function ListEditor({
   list: WithId<List> | undefined;
   labels: WithId<Label>[];
 }) {
+  const { t } = useI18n();
   const builtIn = listId === ALL_LIST_ID;
   const storedName = list?.name ?? '';
   const [newLabel, setNewLabel] = useState('');
@@ -57,9 +60,9 @@ function ListEditor({
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
 
   const storedIds = useMemo(() => listLabelIds(listId, list, labels), [listId, list, labels]);
-  // Nach dem Loslassen gilt die gezogene Reihenfolge, bis Firestore sich meldet. Sonst spränge die
-  // Liste für einen Moment zurück. `base` ist der Stand, auf dem gezogen wurde: Sobald die Daten
-  // davon abweichen, haben sie wieder das letzte Wort.
+  // After dropping, the dragged order applies until Firestore responds. Otherwise the list would
+  // jump back for a moment. `base` is the state the drag started from: as soon as the data differs
+  // from it, the data has the last word again.
   const [dragged, setDragged] = useState<{ ids: string[]; base: string[] } | null>(null);
   const waiting = dragged !== null && sameIds(dragged.base, storedIds);
   if (dragged && !waiting) setDragged(null);
@@ -72,7 +75,7 @@ function ListEditor({
 
   const otherLabels = useMemo(() => {
     const byId = new Map(labels.map((label) => [label.id, label]));
-    // Über "Alle" kommen die Labels in ihrer Standard-Reihenfolge.
+    // "All" provides the labels in their default order.
     return listLabelIds(ALL_LIST_ID, undefined, labels)
       .filter((id) => !labelIds.includes(id))
       .map((id) => byId.get(id))
@@ -93,7 +96,7 @@ function ListEditor({
   const renderItem = useCallback<SortableGridRenderItem<WithId<Label>>>(
     ({ item }) => (
       <View style={styles.row}>
-        {/* Gezogen wird nur hier – der Rest der Zeile bleibt für Scrollen und Tippen frei. */}
+        {/* Dragging only works here, the rest of the row stays free for scrolling and tapping. */}
         <Sortable.Handle style={styles.handle}>
           <Ionicons name="reorder-three" size={26} color={colors.muted} />
         </Sortable.Handle>
@@ -103,7 +106,7 @@ function ListEditor({
         {!builtIn && (
           <Pressable
             hitSlop={8}
-            accessibilityLabel={`${item.name} aus der Liste entfernen`}
+            accessibilityLabel={t('lists.removeLabel', { name: item.name })}
             style={styles.rowAction}
             onPress={() => remove(item.id)}
           >
@@ -112,7 +115,7 @@ function ListEditor({
         )}
       </View>
     ),
-    [builtIn, remove],
+    [builtIn, remove, t],
   );
 
   function reordered({ fromIndex, toIndex, data }: SortableGridDragEndParams<WithId<Label>>) {
@@ -122,25 +125,25 @@ function ListEditor({
     setListLabels(householdId, listId, ids);
   }
 
-  /** Legt ein Label an und nimmt es in die Liste auf. Gibt es das Label schon, wird nur aufgenommen. */
+  /** Creates a label and adds it to the list. An existing label is only added. */
   function addNewLabel() {
     const wanted = newLabel.trim();
     setNewLabel('');
     if (!wanted) return;
     const existing = labels.find((label) => normalizeName(label.name) === normalizeName(wanted));
     const labelId = existing?.id ?? createLabel(householdId, wanted);
-    // „Alle“ führt jedes Label von selbst.
+    // "All" contains every label anyway.
     if (!builtIn && !labelIds.includes(labelId)) setListLabels(householdId, listId, [...labelIds, labelId]);
   }
 
   function confirmDelete() {
     Alert.alert(
-      'Liste löschen?',
-      `„${storedName}“ wird für den ganzen Haushalt gelöscht. Die Einträge der Einkaufsliste bleiben erhalten, nur diese Sicht verschwindet.`,
+      t('lists.deleteTitle'),
+      t('lists.deleteText', { name: storedName }),
       [
-        { text: 'Abbrechen', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Löschen',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => {
             deleteList(householdId, listId);
@@ -155,12 +158,12 @@ function ListEditor({
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <KeyboardAvoid offset={headerHeight}>
         <Animated.ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Section title="Name">
+          <Section title={t('common.name')}>
             {builtIn ? (
               <>
-                <Text style={styles.fixedName}>{ALL_LIST_NAME}</Text>
+                <Text style={styles.fixedName}>{t('list.all')}</Text>
                 <Text style={styles.muted}>
-                  Die eingebaute Liste enthält immer alle Labels. Hier legst du ihre Reihenfolge fest.
+                  {t('lists.builtInText')}
                 </Text>
               </>
             ) : (
@@ -172,19 +175,19 @@ function ListEditor({
             )}
           </Section>
 
-          <Section title="Reihenfolge">
+          <Section title={t('lists.order')}>
             {labels.length === 0 ? (
               <Text style={styles.muted}>
-                Dein Haushalt hat noch keine Labels.{' '}
+                {t('lists.householdEmpty')}{' '}
                 <Text style={styles.link} onPress={() => router.push('/labels')}>
-                  Labels verwalten
+                  {t('labels.manage')}
                 </Text>
               </Text>
             ) : rows.length === 0 ? (
-              <Text style={styles.muted}>Diese Liste hat noch keine Labels. Füge unten welche hinzu.</Text>
+              <Text style={styles.muted}>{t('lists.empty')}</Text>
             ) : (
               <>
-                <Text style={styles.muted}>Zieh die Labels in die Reihenfolge, in der du durch den Laden gehst.</Text>
+                <Text style={styles.muted}>{t('lists.dragHint')}</Text>
                 <Sortable.Grid
                   columns={1}
                   data={rows}
@@ -202,12 +205,12 @@ function ListEditor({
             )}
           </Section>
 
-          <Section title={builtIn ? 'Neues Label' : 'Weitere Labels'}>
+          <Section title={builtIn ? t('labels.new') : t('lists.moreLabels')}>
             {!builtIn &&
               otherLabels.map((label) => (
                 <Pressable
                   key={label.id}
-                  accessibilityLabel={`${label.name} zur Liste hinzufügen`}
+                  accessibilityLabel={t('lists.addLabel', { name: label.name })}
                   style={[styles.row, styles.otherRow]}
                   onPress={() => setListLabels(householdId, listId, [...labelIds, label.id])}
                 >
@@ -222,14 +225,14 @@ function ListEditor({
             <Input
               value={newLabel}
               onChangeText={setNewLabel}
-              placeholder={builtIn ? 'Neues Label' : 'Neues Label anlegen und aufnehmen'}
+              placeholder={builtIn ? t('labels.new') : t('lists.newLabelPlaceholder')}
               returnKeyType="done"
               submitBehavior="submit"
               onSubmitEditing={addNewLabel}
             />
           </Section>
 
-          {!builtIn && <Button title="Liste löschen" variant="danger" onPress={confirmDelete} />}
+          {!builtIn && <Button title={t('lists.delete')} variant="danger" onPress={confirmDelete} />}
         </Animated.ScrollView>
       </KeyboardAvoid>
     </SafeAreaView>

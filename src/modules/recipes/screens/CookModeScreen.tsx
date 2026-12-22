@@ -8,14 +8,16 @@ import type { HowToStep, Ingredient, Recipe, WithId } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
+import { useI18n } from '../../../i18n';
 import { Button, Centered } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
 import { useRecipes } from '../api';
 import { displayIngredient, scaleFactor } from '../scaling';
 import { ingredientsByStep } from '../stepIngredients';
 
-/** Kochmodus: ein Schritt pro Bildschirm, große Schrift, Display bleibt an, Wischen zum nächsten Schritt. */
+/** Cooking mode: one step per screen, large text, the display stays on, swipe to the next step. */
 export function CookModeScreen() {
+  const { t } = useI18n();
   const { id, servings } = useLocalSearchParams<{ id: string; servings?: string }>();
   const { household } = useReadySession();
   const recipes = useRecipes(household.id);
@@ -26,8 +28,8 @@ export function CookModeScreen() {
   if (!recipe || recipe.recipeInstructions.length === 0) {
     return (
       <Centered>
-        <Text style={styles.muted}>{recipe ? 'Dieses Rezept hat keine Schritte.' : 'Dieses Rezept gibt es nicht mehr.'}</Text>
-        <Button title="Zurück" variant="secondary" onPress={() => router.back()} />
+        <Text style={styles.muted}>{recipe ? t('recipe.noSteps') : t('recipe.gone')}</Text>
+        <Button title={t('common.back')} variant="secondary" onPress={() => router.back()} />
       </Centered>
     );
   }
@@ -43,6 +45,7 @@ export function CookModeScreen() {
 
 function CookMode({ recipe, catalog, factor }: { recipe: WithId<Recipe>; catalog: WithId<Ingredient>[]; factor: number }) {
   useKeepAwake();
+  const { t } = useI18n();
   const { width } = useWindowDimensions();
   const list = useRef<FlatList<HowToStep>>(null);
   const [index, setIndex] = useState(0);
@@ -59,11 +62,11 @@ function CookMode({ recipe, catalog, factor }: { recipe: WithId<Recipe>; catalog
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
-        <Pressable hitSlop={12} accessibilityLabel="Kochmodus beenden" onPress={() => router.back()}>
+        <Pressable hitSlop={12} accessibilityLabel={t('cook.exit')} onPress={() => router.back()}>
           <Ionicons name="close" size={28} color={colors.text} />
         </Pressable>
         <Text style={styles.progressText}>
-          Schritt {index + 1} von {steps.length}
+          {t('cook.progress', { step: index + 1, total: steps.length })}
         </Text>
         <View style={styles.headerSpacer} />
       </View>
@@ -78,7 +81,7 @@ function CookMode({ recipe, catalog, factor }: { recipe: WithId<Recipe>; catalog
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        // Seitenbreite steht fest – nötig für scrollToIndex.
+        // The page width is fixed, scrollToIndex needs this.
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         scrollEventThrottle={32}
         onScroll={(event) => {
@@ -107,14 +110,14 @@ function CookMode({ recipe, catalog, factor }: { recipe: WithId<Recipe>; catalog
 
       <View style={styles.footer}>
         <Button
-          title="Zurück"
+          title={t('common.back')}
           variant="secondary"
           disabled={index === 0}
           style={styles.footerButton}
           onPress={() => goTo(index - 1)}
         />
         <Button
-          title={last ? 'Fertig' : 'Weiter'}
+          title={last ? t('common.done') : t('common.next')}
           style={styles.footerButton}
           onPress={() => (last ? router.back() : goTo(index + 1))}
         />

@@ -8,6 +8,7 @@ import { ArticleSheet } from '../../../catalog/ArticleSheet';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
+import { useI18n } from '../../../i18n';
 import { Button, Centered, Section, Stepper } from '../../../ui/components';
 import { colors, spacing } from '../../../ui/theme';
 import { useRecipes } from '../api';
@@ -17,6 +18,7 @@ import { resolveIngredient } from '../resolve';
 import { displayIngredient, scaleFactor } from '../scaling';
 
 export function RecipeScreen() {
+  const { t } = useI18n();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { household } = useReadySession();
   const recipes = useRecipes(household.id);
@@ -26,8 +28,8 @@ export function RecipeScreen() {
   if (!recipe) {
     return (
       <Centered>
-        <Text style={styles.muted}>Dieses Rezept gibt es nicht mehr.</Text>
-        <Button title="Zurück" variant="secondary" onPress={() => router.back()} />
+        <Text style={styles.muted}>{t('recipe.gone')}</Text>
+        <Button title={t('common.back')} variant="secondary" onPress={() => router.back()} />
       </Centered>
     );
   }
@@ -35,31 +37,32 @@ export function RecipeScreen() {
 }
 
 function RecipeView({ householdId, recipe }: { householdId: string; recipe: WithId<Recipe> }) {
+  const { t } = useI18n();
   const ingredients = useIngredients(householdId);
-  // Skaliert wird nur in der Anzeige – die Basis-Portionen des Rezepts bleiben unverändert.
+  // Only the display is scaled, the base servings of the recipe stay unchanged.
   const [servings, setServings] = useState(recipe.ext.servings);
   const [openedArticle, setOpenedArticle] = useState<string | null>(null);
   const factor = scaleFactor(servings, recipe.ext.servings);
   const source = recipe.isBasedOn;
-  // Die Quelle ist die Adresse einer Rezeptseite oder freier Text ("Kochbuch, S. 84").
+  // The source is the address of a recipe page or free text ("Cookbook, p. 84").
   const sourceIsLink = source !== undefined && /^https?:\/\//i.test(source);
   const minutes = parseDuration(recipe.totalTime);
 
-  // Bearbeiten (und dort auch Löschen) liegt in der Kopfzeile – unabhängig davon, wie lang das Rezept ist.
+  // Editing (and deleting, from there) is in the header, no matter how long the recipe is.
   const headerOptions = useMemo(
     () => ({
       headerRight: () => (
         <Pressable
           hitSlop={12}
           accessibilityRole="button"
-          accessibilityLabel="Rezept bearbeiten"
+          accessibilityLabel={t('recipe.edit')}
           onPress={() => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } })}
         >
           <Ionicons name="pencil" size={22} color={colors.primary} />
         </Pressable>
       ),
     }),
-    [recipe.id],
+    [recipe.id, t],
   );
 
   return (
@@ -81,11 +84,11 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
           {recipe.description && <Text style={styles.description}>{recipe.description}</Text>}
 
           <View style={styles.servings}>
-            <Text style={styles.servingsLabel}>Portionen</Text>
+            <Text style={styles.servingsLabel}>{t('recipe.servings')}</Text>
             <Stepper value={servings} onChange={setServings} />
           </View>
 
-          <Section title="Zutaten">
+          <Section title={t('recipe.ingredients')}>
             {recipe.ext.ingredients.map((entry, index) => {
               const { amount, name, note } = displayIngredient(entry, factor);
               return (
@@ -93,7 +96,7 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
                   key={index}
                   style={styles.ingredient}
                   accessibilityRole="button"
-                  // Gibt es den Artikel nicht mehr, zählt der Name aus der Zeile.
+                  // If the item no longer exists, the name in the line counts.
                   onPress={() => setOpenedArticle(resolveIngredient(entry, ingredients.data)?.id ?? entry.ingredientId)}
                 >
                   <Text style={styles.amount}>{amount}</Text>
@@ -105,11 +108,11 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
               );
             })}
             {recipe.ext.ingredients.length > 0 && (
-              <Text style={styles.muted}>Tippe eine Zutat an, um Labels und Vorrat ihres Artikels zu ändern.</Text>
+              <Text style={styles.muted}>{t('recipe.tapIngredient')}</Text>
             )}
           </Section>
 
-          <Section title="Zubereitung">
+          <Section title={t('recipe.steps')}>
             {recipe.recipeInstructions.map((step, index) => (
               <View key={index} style={styles.step}>
                 <Text style={styles.stepNumber}>{index + 1}</Text>
@@ -122,14 +125,14 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
 
       <View style={styles.footer}>
         <Button
-          title="Einkaufen"
+          title={t('recipe.shop')}
           variant="secondary"
           style={styles.footerButton}
           disabled={recipe.ext.ingredients.length === 0}
           onPress={() => router.push({ pathname: '/recipe-shopping', params: { ids: recipe.id, servings: String(servings) } })}
         />
         <Button
-          title="Kochmodus"
+          title={t('cook.title')}
           style={styles.footerButton}
           disabled={recipe.recipeInstructions.length === 0}
           onPress={() => router.push({ pathname: '/cook/[id]', params: { id: recipe.id, servings: String(servings) } })}

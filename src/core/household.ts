@@ -13,13 +13,18 @@ import {
 } from '@react-native-firebase/firestore';
 import { Invite, type Household, type Person, type WithId } from '../../schema';
 import { seedNewHousehold } from '../catalog/seed';
+import { t } from '../i18n/core';
 import { db, fireAndForget } from './firebase';
 import { householdCollection, householdRef, inviteRef } from './paths';
 
 const defaultModules = ['shopping', 'recipes'];
 
-/** Haushalt mit einer Person für den Nutzer anlegen. Beim ersten Login geschieht das automatisch. */
-export function createHousehold(uid: string, displayName: string, name = `Haushalt von ${displayName}`): string {
+/** Creates a household with a person for the user. This happens automatically on first sign-in. */
+export function createHousehold(
+  uid: string,
+  displayName: string,
+  name = t('household.defaultName', { name: displayName }),
+): string {
   const ref = doc(collection(db, 'households'));
   const household: Household = {
     name,
@@ -28,8 +33,8 @@ export function createHousehold(uid: string, displayName: string, name = `Hausha
     labelsSeeded: true,
     createdAt: Timestamp.now(),
   };
-  // Getrennte Schreibvorgänge statt eines Batches: Die Rule für Unterkollektionen prüft per get(),
-  // dass der Haushalt bereits existiert. Die Reihenfolge bleibt auch offline erhalten.
+  // Separate writes instead of a batch: the rule for subcollections uses get() to check that the
+  // household already exists. The order is preserved offline too.
   fireAndForget(setDoc(ref, household));
   addPerson(ref.id, { displayName, uid });
   fireAndForget(seedNewHousehold(ref.id));
@@ -37,8 +42,8 @@ export function createHousehold(uid: string, displayName: string, name = `Hausha
 }
 
 /**
- * Lässt sich der Haushalt jetzt öffnen? Ohne Netz geht das nur, wenn er auf diesem Gerät schon
- * einmal geladen war – sonst bliebe die App nach dem Wechsel leer.
+ * Can the household be opened right now? Offline this only works if it was loaded on this device
+ * before. Otherwise the app would stay empty after switching.
  */
 export async function canOpenHousehold(householdId: string, uid: string): Promise<boolean> {
   const people = householdCollection(householdId, 'people');
@@ -46,7 +51,7 @@ export async function canOpenHousehold(householdId: string, uid: string): Promis
     const cached = await getDocsFromCache(people);
     if (cached.docs.some((person) => person.data().uid === uid)) return true;
   } catch {
-    // Nichts im Cache: Der Server entscheidet.
+    // Nothing cached: the server decides.
   }
   try {
     await getDocsFromServer(people);
@@ -60,7 +65,7 @@ export function renameHousehold(householdId: string, name: string): void {
   fireAndForget(updateDoc(householdRef(householdId), { name }));
 }
 
-/** Modul für den ganzen Haushalt ein- oder ausschalten (Eintrag in `activeModules`). */
+/** Turns a module on or off for the whole household (entry in `activeModules`). */
 export function setModuleActive(householdId: string, moduleId: string, active: boolean): void {
   fireAndForget(
     updateDoc(householdRef(householdId), { activeModules: active ? arrayUnion(moduleId) : arrayRemove(moduleId) }),
@@ -68,7 +73,7 @@ export function setModuleActive(householdId: string, moduleId: string, active: b
 }
 
 // ---------------------------------------------------------------------------
-// Personen
+// People
 // ---------------------------------------------------------------------------
 
 export function addPerson(householdId: string, person: Person): string {
@@ -81,16 +86,16 @@ export function renamePerson(householdId: string, personId: string, displayName:
   fireAndForget(updateDoc(doc(householdCollection(householdId, 'people'), personId), { displayName }));
 }
 
-/** Eine bestehende Person (z. B. Gast) mit dem eigenen Account verknüpfen. Alle Einträge gehören damit ihr. */
+/** Links an existing person (e.g. a guest) to the user's account. All their entries then belong to the user. */
 export function claimPerson(householdId: string, personId: string, uid: string): void {
   fireAndForget(updateDoc(doc(householdCollection(householdId, 'people'), personId), { uid }));
 }
 
 // ---------------------------------------------------------------------------
-// Einladungen
+// Invitations
 // ---------------------------------------------------------------------------
 
-const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne 0/O und 1/I
+const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // without 0/O and 1/I
 const INVITE_LENGTH = 6;
 const INVITE_VALIDITY_HOURS = 4;
 
@@ -106,7 +111,7 @@ export function normalizeInviteCode(input: string): string {
   return input.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-/** Erzeugt einen kurzen Code, gültig für wenige Stunden. Braucht Netz (wird vom Server bestätigt). */
+/** Creates a short code that is valid for a few hours. Requires a connection (confirmed by the server). */
 export async function createInvite(householdId: string, uid: string): Promise<WithId<Invite>> {
   const invite: Invite = {
     householdId,
@@ -114,34 +119,34 @@ export async function createInvite(householdId: string, uid: string): Promise<Wi
     expiresAt: Timestamp.fromMillis(Date.now() + INVITE_VALIDITY_HOURS * 3600_000),
   };
   const code = randomCode();
-  // Offline würde setDoc nie auflösen – nach kurzer Zeit abbrechen.
+  // Offline, setDoc would never resolve, so give up after a short time.
   await Promise.race([
     setDoc(inviteRef(code), invite),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('Zeitüberschreitung')), 10_000)),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out')), 10_000)),
   ]);
   return { ...invite, id: code };
 }
 
+/** The message is shown to the user and is already translated. */
 export class JoinError extends Error {}
 
 /**
- * Tritt dem Haushalt des Codes bei und liefert dessen ID. Die bisherigen Haushalte (`households`)
- * bleiben bestehen.
+ * Joins the household of the code and returns its id. The existing households (`households`) are kept.
  */
 export async function joinHousehold(code: string, uid: string, households: WithId<Household>[]): Promise<string> {
   let snapshot;
   try {
     snapshot = await getDocFromServer(inviteRef(code));
   } catch {
-    throw new JoinError('Keine Verbindung. Zum Beitreten wird Internet benötigt.');
+    throw new JoinError(t('join.offline'));
   }
   const parsed = Invite.safeParse(snapshot.data());
-  if (!snapshot.exists() || !parsed.success) throw new JoinError('Diesen Code gibt es nicht.');
+  if (!snapshot.exists() || !parsed.success) throw new JoinError(t('join.unknownCode'));
   const invite = parsed.data;
-  if (invite.usedAt) throw new JoinError('Dieser Code wurde schon verwendet.');
-  if (invite.expiresAt.toMillis() < Date.now()) throw new JoinError('Dieser Code ist abgelaufen.');
+  if (invite.usedAt) throw new JoinError(t('join.usedCode'));
+  if (invite.expiresAt.toMillis() < Date.now()) throw new JoinError(t('join.expiredCode'));
   if (households.some((h) => h.id === invite.householdId)) {
-    throw new JoinError('Du bist bereits Mitglied in diesem Haushalt.');
+    throw new JoinError(t('join.alreadyMember'));
   }
 
   const batch = writeBatch(db);
@@ -150,13 +155,13 @@ export async function joinHousehold(code: string, uid: string, households: WithI
   try {
     await batch.commit();
   } catch {
-    throw new JoinError('Beitritt fehlgeschlagen. Ist der Code noch gültig?');
+    throw new JoinError(t('join.rejected'));
   }
 
   return invite.householdId;
 }
 
-/** Haushalt verlassen. Das letzte Mitglied löscht ihn dabei (Soft Delete). */
+/** Leaves the household. The last member deletes it by doing so (soft delete). */
 export function leaveHousehold(household: WithId<Household>, uid: string): void {
   const isLastMember = household.memberUids.length <= 1;
   fireAndForget(

@@ -1,30 +1,32 @@
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useI18n } from '../../i18n';
 import { Button, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
 import { addPerson, claimPerson } from '../household';
 import { useSession } from '../session';
 
 /**
- * Nach dem Beitritt: Gibt es die Person schon (z. B. als Gast angelegt), wird der Account mit ihr
- * verknüpft – alle bisherigen Einträge gehören damit automatisch ihr. Sonst entsteht eine neue Person.
+ * After joining: if the person already exists (e.g. added as a guest), the account is linked to them,
+ * so all their previous entries belong to them. Otherwise a new person is created.
  */
 export function WhoAmIScreen() {
+  const { t } = useI18n();
   const { user, household, people } = useSession();
   if (!user || !household) return null;
   const guests = people.filter((p) => !p.uid);
-  const ownName = user.displayName?.split(' ')[0] || 'Ich';
+  const ownName = user.displayName?.split(' ')[0] || t('whoAmI.me');
 
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Willkommen in „{household.name}“</Text>
+        <Text style={styles.title}>{t('whoAmI.welcome', { name: household.name })}</Text>
         {guests.length > 0 && (
-          <Section title="Bist du schon eingetragen?">
+          <Section title={t('whoAmI.alreadyThere')}>
             {guests.map((guest) => (
               <Button
                 key={guest.id}
-                title={`Ich bin ${guest.displayName}`}
+                title={t('whoAmI.iAm', { name: guest.displayName })}
                 variant="secondary"
                 onPress={() => claimPerson(household.id, guest.id, user.uid)}
               />
@@ -32,7 +34,7 @@ export function WhoAmIScreen() {
           </Section>
         )}
         <Button
-          title={`Neu als ${ownName}`}
+          title={t('whoAmI.new', { name: ownName })}
           onPress={() => addPerson(household.id, { displayName: ownName, uid: user.uid })}
         />
       </ScrollView>

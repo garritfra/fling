@@ -6,24 +6,26 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Label, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
+import { useI18n, type Translate } from '../../i18n';
 import { normalizeName } from '../../lib/catalog';
 import { ALL_LIST_ID, labelsInDefaultOrder } from '../../lib/lists';
 import { CommitInput, Input, KeyboardAvoid, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
 import { createLabel, deleteLabel, renameLabel, useIngredients, useLabels, useLists } from '../api';
 
-/** Was das Löschen eines Labels nach sich zieht, für die Rückfrage. */
-function consequences(articleCount: number, listCount: number): string {
-  const parts: string[] = [];
-  if (articleCount > 0) parts.push(`von ${articleCount} ${articleCount === 1 ? 'Artikel' : 'Artikeln'}`);
-  if (listCount > 0) parts.push(`aus ${listCount} ${listCount === 1 ? 'Liste' : 'Listen'}`);
-  if (parts.length === 0) return 'Kein Artikel trägt das Label, und es steht in keiner Liste.';
-  const kept = articleCount > 0 ? ' Die Artikel selbst bleiben erhalten.' : '';
-  return `Das Label wird ${parts.join(' und ')} entfernt.${kept}`;
+/** What deleting a label entails, for the confirmation. */
+function consequences(t: Translate, articleCount: number, listCount: number): string {
+  const places: string[] = [];
+  if (articleCount > 0) places.push(t('labels.fromItems', { count: articleCount }));
+  if (listCount > 0) places.push(t('labels.fromLists', { count: listCount }));
+  if (places.length === 0) return t('labels.unused');
+  const removed = t('labels.removedFrom', { places: places.join(t('common.and')) });
+  return articleCount > 0 ? `${removed} ${t('labels.itemsKept')}` : removed;
 }
 
-/** Labels des Haushalts anlegen, umbenennen und löschen. */
+/** Create, rename and delete the household's labels. */
 export function LabelsScreen() {
+  const { t } = useI18n();
   const { household } = useReadySession();
   const headerHeight = useHeaderHeight();
   const hid = household.id;
@@ -32,25 +34,25 @@ export function LabelsScreen() {
   const lists = useLists(hid);
   const [newName, setNewName] = useState('');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  /** Nach dem Anlegen zum neuen Label (am Ende) scrollen, sobald es in der Liste steht. */
+  /** After creating a label, scroll to it (at the end) as soon as it is in the list. */
   const scrollToNew = useRef(false);
 
-  // Labels in der Reihenfolge der Liste „Alle“.
+  // Labels in the order of the list "All".
   const orderedLabels = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
 
-  // Auch auf Artikel und Listen warten: Löschen räumt nur auf, was hier bekannt ist.
+  // Also wait for items and lists: deleting only cleans up what is known here.
   if (!labels.loaded || !ingredients.loaded || !lists.loaded) return null;
 
   const articleCount = (labelId: string) =>
     ingredients.data.filter((ingredient) => ingredient.labelIds.includes(labelId)).length;
 
   function confirmDelete(label: WithId<Label>) {
-    // „Alle“ führt ohnehin jedes Label und zählt hier nicht als Liste.
+    // "All" contains every label anyway and does not count as a list here.
     const listCount = lists.data.filter((list) => list.id !== ALL_LIST_ID && list.labelIds.includes(label.id)).length;
-    Alert.alert(`„${label.name}“ löschen?`, consequences(articleCount(label.id), listCount), [
-      { text: 'Abbrechen', style: 'cancel' },
+    Alert.alert(t('common.deleteTitle', { name: label.name }), consequences(t, articleCount(label.id), listCount), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Löschen',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => deleteLabel(hid, label.id, ingredients.data, lists.data),
       },
@@ -61,7 +63,7 @@ export function LabelsScreen() {
     const wanted = newName.trim();
     setNewName('');
     if (!wanted) return;
-    // Gibt es das Label schon, entsteht kein zweites.
+    // If the label already exists, no second one is created.
     if (labels.data.some((label) => normalizeName(label.name) === normalizeName(wanted))) return;
     createLabel(hid, wanted);
     scrollToNew.current = true;
@@ -82,17 +84,16 @@ export function LabelsScreen() {
           }}
         >
           <Text style={styles.hint}>
-            Labels sind frei: Lege an, was dir beim Sortieren hilft. In welcher Reihenfolge sie beim Einkaufen
-            erscheinen, legt jede Liste für sich fest.
+            {t('labels.hint')}
           </Text>
           <Pressable style={styles.link} hitSlop={8} accessibilityRole="link" onPress={() => router.push('/lists')}>
-            <Text style={styles.linkText}>Zu den Listen</Text>
+            <Text style={styles.linkText}>{t('labels.toLists')}</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.primary} />
           </Pressable>
 
-          <Section title="Labels">
+          <Section title={t('nav.labels')}>
             {orderedLabels.length === 0 && (
-              <Text style={styles.hint}>Noch keine Labels. Lege unten das erste an, z. B. „Obst & Gemüse“.</Text>
+              <Text style={styles.hint}>{t('labels.empty')}</Text>
             )}
             {orderedLabels.map((label) => (
               <LabelRow
@@ -109,7 +110,7 @@ export function LabelsScreen() {
             <Input
               value={newName}
               onChangeText={setNewName}
-              placeholder="Neues Label"
+              placeholder={t('labels.new')}
               returnKeyType="done"
               submitBehavior="submit"
               onSubmitEditing={addLabel}
@@ -131,27 +132,28 @@ function LabelRow({
   name: string;
   articleCount: number;
   onRename: (name: string) => void;
-  /** Zum Artikel-Tab, gefiltert auf dieses Label. */
+  /** To the items tab, filtered by this label. */
   onShowArticles: () => void;
   onDelete: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <View style={styles.row}>
       <CommitInput
         style={styles.name}
         value={name}
         onCommit={onRename}
-        accessibilityLabel={`Name des Labels ${name}`}
+        accessibilityLabel={t('labels.nameOf', { name })}
       />
       <Text
         style={[styles.count, articleCount > 0 && styles.countLink]}
         accessibilityRole="link"
-        accessibilityLabel={`Artikel mit dem Label ${name} zeigen`}
+        accessibilityLabel={t('labels.showItems', { name })}
         onPress={articleCount > 0 ? onShowArticles : undefined}
       >
-        {articleCount} Artikel
+        {t('labels.itemCount', { count: articleCount })}
       </Text>
-      <Pressable hitSlop={12} accessibilityLabel={`Label ${name} löschen`} onPress={onDelete}>
+      <Pressable hitSlop={12} accessibilityLabel={t('labels.delete', { name })} onPress={onDelete}>
         <Ionicons name="trash-outline" size={22} color={colors.danger} />
       </Pressable>
     </View>

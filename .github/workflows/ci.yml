@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # Firestore-Emulator für die Security-Rules-Tests
+      # Firestore emulator for the security rules tests
       - uses: actions/setup-java@v5
         with:
           distribution: zulu
@@ -42,7 +42,7 @@ jobs:
       - name: Deploy to Firebase
         run: |
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp_key.json"
-          # Das Secret darf das JSON direkt oder base64-kodiert enthalten.
+          # The secret may contain the JSON directly or base64-encoded.
           if jq empty <<< "$GCP_SA_KEY" 2>/dev/null; then
             echo "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
           else

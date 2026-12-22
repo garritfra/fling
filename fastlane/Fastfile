@@ -1,10 +1,10 @@
-# Läuft in .github/workflows/release-android.yml. android/ muss vorher mit
-# `APP_VARIANT=production npx expo prebuild --platform android` erzeugt worden sein.
+# Runs in .github/workflows/release-android.yml. android/ must have been generated first with
+# `APP_VARIANT=production npx expo prebuild --platform android`.
 
 default_platform(:android)
 
 platform :android do
-  desc "Baut das signierte App Bundle"
+  desc "Builds the signed app bundle"
   lane :build do
     gradle(
       project_dir: "android",
@@ -21,7 +21,7 @@ platform :android do
     )
   end
 
-  desc "Baut die App und lädt sie in den Beta-Track von Google Play"
+  desc "Builds the app and uploads it to the Google Play beta track"
   lane :beta do
     build
     upload_to_play_store(
@@ -31,7 +31,7 @@ platform :android do
     )
   end
 
-  desc "Gibt den Stand aus dem Beta-Track für alle frei"
+  desc "Releases the version in the beta track to everyone"
   lane :promote_to_production do
     upload_to_play_store(
       track: "beta",

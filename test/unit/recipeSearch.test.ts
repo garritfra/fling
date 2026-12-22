@@ -4,8 +4,8 @@ import { newIngredient } from '../../src/lib/catalog';
 import { matchesSearch } from '../../src/modules/recipes/search';
 
 const catalog = new Map([
-  ['lentils', newIngredient('Rote Linsen')],
-  ['onion', newIngredient('Zwiebel')],
+  ['lentils', newIngredient('Red lentils')],
+  ['onion', newIngredient('Onion')],
 ]);
 
 const recipe = (name: string, lines: [raw: string, ingredientId: string | null][]): Pick<RecipeDraft['recipe'], 'name' | 'ext'> => ({
@@ -13,45 +13,45 @@ const recipe = (name: string, lines: [raw: string, ingredientId: string | null][
   ext: { servings: 4, ingredients: lines.map(([raw, ingredientId]) => ({ raw, ingredientId })) },
 });
 
-const soup = recipe('Omas Suppe', [
-  ['250 g Linsen', 'lentils'],
-  ['1 m.-große Zwiebel(n)', 'onion'],
-  ['2 EL Dal-Mischung', 'lentils'],
+const soup = recipe("Grandma's soup", [
+  ['250 g lentils', 'lentils'],
+  ['1 medium-sized onion(s)', 'onion'],
+  ['2 tbsp dal mix', 'lentils'],
 ]);
-const cake = recipe('Apfelkuchen', [['300 g Mehl', 'gone']]);
+const cake = recipe('Cheesecake', [['300 g flour', 'gone']]);
 
-describe('Suche in der Rezeptliste', () => {
+describe('Search in the recipe list', () => {
   const found = (search: string) => [soup, cake].filter((r) => matchesSearch(r, search, catalog)).map((r) => r.name);
 
-  it('findet über den Rezeptnamen', () => {
-    expect(found('kuchen')).toEqual(['Apfelkuchen']);
-    expect(found('  OMAS   suppe ')).toEqual(['Omas Suppe']);
+  it('finds by recipe name', () => {
+    expect(found('cake')).toEqual(['Cheesecake']);
+    expect(found("  GRANDMA'S   Soup ")).toEqual(["Grandma's soup"]);
   });
 
-  it('findet über die Zutatenzeilen', () => {
-    expect(found('linsen')).toEqual(['Omas Suppe']);
-    expect(found('Mehl')).toEqual(['Apfelkuchen']);
+  it('finds by ingredient lines', () => {
+    expect(found('lentils')).toEqual(["Grandma's soup"]);
+    expect(found('Flour')).toEqual(['Cheesecake']);
   });
 
-  it('findet über die Namen der verknüpften Artikel', () => {
-    expect(found('rote linsen')).toEqual(['Omas Suppe']);
-    expect(found('zwiebel')).toEqual(['Omas Suppe']);
+  it('finds by the names of linked items', () => {
+    expect(found('red lentils')).toEqual(["Grandma's soup"]);
+    expect(found('onion')).toEqual(["Grandma's soup"]);
   });
 
-  it('trifft alles ohne Suchtext und nichts ohne Treffer', () => {
-    expect(found('')).toEqual(['Omas Suppe', 'Apfelkuchen']);
-    expect(found('   ')).toEqual(['Omas Suppe', 'Apfelkuchen']);
+  it('matches everything without a search text and nothing without a match', () => {
+    expect(found('')).toEqual(["Grandma's soup", 'Cheesecake']);
+    expect(found('   ')).toEqual(["Grandma's soup", 'Cheesecake']);
     expect(found('quark')).toEqual([]);
   });
 
-  it('sucht in Entwürfen nur in Name und Zeilen', () => {
+  it('searches only name and lines in drafts', () => {
     const draft = recipe('Dal', [
-      ['250 g Linsen', null],
-      ['1 Zwiebel', 'onion'],
+      ['250 g lentils', null],
+      ['1 onion', 'onion'],
     ]);
     expect(matchesSearch(draft, 'dal')).toBe(true);
-    expect(matchesSearch(draft, 'linsen')).toBe(true);
-    expect(matchesSearch(soup, 'rote linsen')).toBe(false);
-    expect(matchesSearch(draft, 'rote')).toBe(false);
+    expect(matchesSearch(draft, 'lentils')).toBe(true);
+    expect(matchesSearch(soup, 'red lentils')).toBe(false);
+    expect(matchesSearch(draft, 'red')).toBe(false);
   });
 });

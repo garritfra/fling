@@ -28,7 +28,7 @@ jobs:
           ruby-version: '3.4'
           bundler-cache: true
 
-      # Freigeben verschiebt nur den Stand aus dem Beta-Track, gebaut wird dafür nichts.
+      # Promoting only moves the release from the beta track, nothing is built for it.
       - if: inputs.lane == 'beta'
         uses: actions/setup-node@v7
         with:

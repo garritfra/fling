@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useIngredients } from '../../catalog/api';
+import { useI18n } from '../../i18n';
 import { useRecipes } from '../../modules/recipes/api';
 import { useShoppingItems } from '../../modules/shopping/api';
 import { Button, Input } from '../../ui/components';
@@ -9,12 +10,13 @@ import { JoinError, joinHousehold, leaveHousehold, normalizeInviteCode } from '.
 import { useReadySession } from '../session';
 
 export function JoinScreen() {
+  const { t } = useI18n();
   const { user, households, household, setActiveHousehold, people } = useReadySession();
   const [code, setCode] = useState('');
   const [joining, setJoining] = useState(false);
 
-  // Der beim ersten Login automatisch angelegte, noch leere Haushalt wird beim Beitritt kommentarlos
-  // verworfen. Wer schon mehrere hat, hat sie bewusst angelegt.
+  // The household created automatically on first sign-in is silently discarded on joining if it is
+  // still empty. Users with several households created them on purpose.
   const items = useShoppingItems(household.id);
   const ingredients = useIngredients(household.id);
   const recipes = useRecipes(household.id);
@@ -27,13 +29,13 @@ export function JoinScreen() {
   async function join() {
     setJoining(true);
     try {
-      // Danach wechselt die Session den Haushalt; die Routen-Guards im Root-Layout
-      // führen automatisch weiter (z. B. zu „Wer bist du?“).
+      // The session then switches the household, and the route guards in the root layout
+      // navigate on their own (e.g. to the "who am I" screen).
       const joinedId = await joinHousehold(normalizeInviteCode(code), user.uid, households);
       setActiveHousehold(joinedId);
       if (discardCurrent) leaveHousehold(household, user.uid);
     } catch (error) {
-      Alert.alert('Beitritt nicht möglich', error instanceof JoinError ? error.message : String(error));
+      Alert.alert(t('join.failed'), error instanceof JoinError ? error.message : String(error));
     } finally {
       setJoining(false);
     }
@@ -41,7 +43,7 @@ export function JoinScreen() {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.text}>Gib den Code ein, den du von einem Mitglied des Haushalts bekommen hast.</Text>
+      <Text style={styles.text}>{t('join.text')}</Text>
       <Input
         style={styles.code}
         value={code}
@@ -53,7 +55,7 @@ export function JoinScreen() {
         maxLength={8}
       />
       <Button
-        title="Beitreten"
+        title={t('join.submit')}
         loading={joining}
         disabled={normalizeInviteCode(code).length < 6}
         onPress={join}

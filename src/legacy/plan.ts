@@ -1,30 +1,32 @@
 import type { Ingredient, Label, List, Recipe, ShoppingItem, TimestampLike, WithId } from '../../schema';
+import { currentLanguage } from '../i18n/core';
+import { de } from '../i18n/de';
+import { en } from '../i18n/en';
 import { findIngredient, newIngredient, normalizeName } from '../lib/catalog';
-import { ALL_LIST_NAME } from '../lib/lists';
 import { parseIngredientLine } from '../lib/parseIngredientLine';
 import { buildRecipe, emptyRecipe, lineFromText, newIngredients } from '../modules/recipes/editor';
 import type { LegacyHousehold } from './data';
 
 /**
- * Was aus alten Listen und Vorlagen im neuen Haushalt wird:
+ * What old lists and templates become in the new household:
  *
- *   Liste            -> Label und Liste mit ihrem Namen
- *   offener Eintrag  -> Artikel mit diesem Label, dazu ein Eintrag auf der Einkaufsliste
- *   erledigter       -> nur der Artikel
- *   Tag              -> weiteres Label
- *   Vorlage          -> Rezept ohne Zubereitung
+ *   list           -> label and list with its name
+ *   open entry     -> item with this label, plus an entry on the shopping list
+ *   checked entry  -> only the item
+ *   tag            -> another label
+ *   template       -> recipe without steps
  *
- * Vorhandene Labels, Listen und Artikel werden am Namen erkannt und weiterverwendet. Neue Dokumente
- * bekommen IDs, die nur vom Inhalt abhängen: Bricht die Übernahme ab, schreibt der nächste Versuch
- * dieselben Dokumente statt Dubletten.
+ * Existing labels, lists and items are recognized by name and reused. New documents get IDs that only
+ * depend on their content: if the import is interrupted, the next attempt writes the same documents
+ * instead of duplicates.
  */
 export interface ImportPlan {
   labels: WithId<Label>[];
   lists: WithId<List>[];
-  /** Vorhandene Listen, die Labels dazubekommen. */
+  /** Existing lists that gain labels. */
   listLabels: { listId: string; labelIds: string[] }[];
   ingredients: WithId<Ingredient>[];
-  /** Vorhandene Artikel, die Labels dazubekommen. */
+  /** Existing items that gain labels. */
   ingredientLabels: { ingredientId: string; labelIds: string[] }[];
   shoppingItems: WithId<ShoppingItem>[];
   recipes: WithId<Recipe>[];
@@ -36,15 +38,18 @@ export interface ImportTarget {
   ingredients: WithId<Ingredient>[];
 }
 
-/** Eine ID aus einem Namen, nur aus Zeichen, die in Firestore-Pfaden und Routen unverändert bleiben. */
+/** An ID from a name, only with characters that stay unchanged in Firestore paths and routes. */
 const idFor = (name: string) =>
   `legacy-${normalizeName(name).replace(/[^a-z0-9]/gu, (char) => `_${char.codePointAt(0)?.toString(16)}`)}`;
 
-const byText = (a: { text: string }, b: { text: string }) => a.text.localeCompare(b.text, 'de');
+const byText = (a: { text: string }, b: { text: string }) => a.text.localeCompare(b.text, currentLanguage());
+
+/** "All" is built in. The old list may have been named in any language, whatever the app is set to now. */
+const builtInNames = [en, de].map((texts) => normalizeName(texts['list.all']));
 
 /**
- * Name und Menge eines alten Eintrags. Der Parser trennt Zusätze ab ("Brot, Butter", "Käse
- * (gerieben)"); die alten Listen kannten nur Text, deshalb bleiben sie hier Teil des Namens.
+ * Name and amount of an old entry. The parser splits off notes ("bread, butter", "cheese (grated)");
+ * the old lists only knew text, so here they stay part of the name.
  */
 function parseItem(text: string) {
   const { name, note, amount, unit } = parseIngredientLine(text);
@@ -66,12 +71,12 @@ export function planImport(
     shoppingItems: [],
     recipes: [],
   };
-  // Aufsteigende Zeitstempel halten die Reihenfolge überall dort, wo nach Anlage sortiert wird.
+  // Ascending timestamps keep the order wherever documents are sorted by creation.
   let created = 0;
   const now = () => timestamp(created++);
 
   const catalog = [...target.ingredients];
-  /** Labels, die ein Artikel durch die Übernahme bekommt. */
+  /** Labels an item gains through the import. */
   const gained = new Map<string, Set<string>>();
 
   function labelFor(name: string): string {
@@ -85,8 +90,8 @@ export function planImport(
 
   function addToList(name: string, labelId: string) {
     const wanted = normalizeName(name);
-    // „Alle“ ist eingebaut und führt jedes Label von selbst.
-    if (wanted === normalizeName(ALL_LIST_NAME)) return;
+    // The built-in list contains every label on its own.
+    if (builtInNames.includes(wanted)) return;
     if (plan.lists.some((list) => normalizeName(list.name) === wanted)) return;
     const existing = target.lists.find((list) => normalizeName(list.name) === wanted);
     if (!existing) plan.lists.push({ id: idFor(name), name: name.trim(), labelIds: [labelId], createdAt: now() });
@@ -107,7 +112,7 @@ export function planImport(
   }
 
   for (const household of households) {
-    // Beim Anwenden einer Vorlage hat die alte App ihren Namen als Tag vergeben. Das ist jetzt das Rezept.
+    // When a template was applied, the old app added its name as a tag. That is now the recipe.
     const templateNames = new Set(household.templates.map((template) => normalizeName(template.name)));
     const tagLabels = (tags: string[]) =>
       tags.filter((tag) => tag.trim() && !templateNames.has(normalizeName(tag))).map(labelFor);
@@ -146,7 +151,7 @@ export function planImport(
     }
   }
 
-  // Neue Artikel tragen ihre Labels von Anfang an, vorhandene bekommen nur die fehlenden dazu.
+  // New items have their labels from the start, existing ones only gain the missing ones.
   plan.ingredients = plan.ingredients.map((ingredient) => ({
     ...ingredient,
     labelIds: [...(gained.get(ingredient.id) ?? [])],

@@ -8,6 +8,7 @@ import { openHouseholds, pickHousehold } from '../lib/households';
 import { useDeviceValue } from './deviceStorage';
 import { createHousehold } from './household';
 import { householdCollection } from './paths';
+import { t } from '../i18n/core';
 import { useQuery } from './useQuery';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'needsPerson' | 'ready';
@@ -15,13 +16,13 @@ export type SessionStatus = 'loading' | 'signedOut' | 'needsPerson' | 'ready';
 interface SessionValue {
   status: SessionStatus;
   user: User | null;
-  /** Alle Haushalte des Nutzers, der älteste zuerst. */
+  /** All households of the user, oldest first. */
   households: WithId<Household>[];
-  /** Der aktive Haushalt. Welcher das ist, merkt sich jedes Gerät. */
+  /** The active household. Each device remembers its own choice. */
   household?: WithId<Household>;
   setActiveHousehold: (householdId: string) => void;
   people: WithId<Person>[];
-  /** Die Person des angemeldeten Nutzers im aktiven Haushalt. */
+  /** The person of the signed-in user in the active household. */
   me?: WithId<Person>;
 }
 
@@ -49,25 +50,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const households = useMemo(() => openHouseholds(memberships.data), [memberships.data]);
 
   const [storedId, setActiveHousehold] = useDeviceValue(`fling:household:${uid}`);
-  // Ein gerade angelegter oder beigetretener Haushalt kann noch in der Abfrage fehlen. Bis er da ist,
-  // bleibt der bisherige aktiv.
+  // A household that was just created or joined may still be missing from the query. Until it
+  // arrives, the previous one stays active.
   const [shownId, setShownId] = useState<string>();
   const household = storedId === undefined ? undefined : pickHousehold(households, [storedId, shownId]);
   if (household && household.id !== shownId) setShownId(household.id);
 
-  // Erster Login: Erst wenn der Server bestätigt, dass es keinen Haushalt gibt, wird einer angelegt.
-  // (Ein leerer Cache-Snapshot heißt nur „noch nichts geladen“.)
+  // First sign-in: a household is only created once the server confirms that there is none.
+  // (An empty cache snapshot only means "nothing loaded yet".)
   const creating = useRef<string | null>(null);
   useEffect(() => {
     if (!user) return;
-    // Wer schon einen hatte, bekommt keinen neuen: Beim Beitritt kann die Abfrage kurz leer sein.
+    // Users who already had one do not get a new one: the query can be empty briefly while joining.
     if (households.length > 0) creating.current = user.uid;
     if (!memberships.loaded || memberships.fromCache || creating.current === user.uid) return;
     creating.current = user.uid;
-    createHousehold(user.uid, user.displayName?.split(' ')[0] || 'Ich');
+    createHousehold(user.uid, user.displayName?.split(' ')[0] || t('whoAmI.me'));
   }, [user, memberships.loaded, memberships.fromCache, households.length]);
 
-  // Haushalte aus der Zeit vor den Labels einmalig umstellen – erst, wenn der Server den Stand bestätigt.
+  // Migrates households from before labels existed, once the server has confirmed their state.
   const migrating = useRef<string | null>(null);
   const needsLabels = !!household && !household.labelsSeeded && !memberships.fromCache;
   const householdId = household?.id;
@@ -75,7 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!householdId || !needsLabels || migrating.current === householdId) return;
     migrating.current = householdId;
     migrateHouseholdToLabels(householdId).catch((error) => {
-      console.warn('Umstellung auf Labels fehlgeschlagen', error);
+      console.warn('Migration to labels failed', error);
       migrating.current = null;
     });
   }, [householdId, needsLabels]);
@@ -89,7 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   else if (!user) status = 'signedOut';
   else if (!household || !people.loaded) status = 'loading';
   else if (me) status = 'ready';
-  // Person fehlt erst dann wirklich, wenn der Server das bestätigt hat.
+  // A person is only really missing once the server has confirmed it.
   else status = people.fromCache ? 'loading' : 'needsPerson';
 
   const value = useMemo(
@@ -101,7 +102,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 export function useSession(): SessionValue {
   const value = useContext(SessionContext);
-  if (!value) throw new Error('useSession außerhalb von SessionProvider');
+  if (!value) throw new Error('useSession outside of SessionProvider');
   return value;
 }
 
@@ -115,9 +116,9 @@ interface ReadySession {
 }
 
 /**
- * Für Screens, die nur im Status `ready` erreichbar sind. Während eines Wechsels (z. B. Beitritt
- * zu einem anderen Haushalt) kann ein Screen noch einmal rendern, bevor die Routen-Guards ihn
- * entfernen – dann gilt der letzte vollständige Stand.
+ * For screens that are only reachable in status `ready`. During a switch (e.g. joining another
+ * household) a screen can render once more before the route guards remove it. In that case the
+ * last complete state applies.
  */
 export function useReadySession(): ReadySession {
   const { user, households, household, setActiveHousehold, me, people } = useSession();
@@ -126,9 +127,9 @@ export function useReadySession(): ReadySession {
     () => (user && household && me ? { user, households, household, setActiveHousehold, me, people } : null),
     [user, households, household, setActiveHousehold, me, people],
   );
-  // Abgeleiteter State: beim Rendern aktualisieren statt in einem Effect.
+  // Derived state: update while rendering instead of in an effect.
   if (current && current !== last) setLast(current);
   const value = current ?? last;
-  if (!value) throw new Error('Session ist nicht bereit');
+  if (!value) throw new Error('Session is not ready');
   return value;
 }

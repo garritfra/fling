@@ -5,9 +5,9 @@ import type { WithId } from '../../schema';
 
 export interface QueryState<T> {
   data: WithId<T>[];
-  /** Mindestens ein Snapshot ist da (ggf. aus dem Cache). */
+  /** At least one snapshot has arrived (possibly from the cache). */
   loaded: boolean;
-  /** Letzter Snapshot kam aus dem lokalen Cache, nicht vom Server. */
+  /** The last snapshot came from the local cache, not from the server. */
   fromCache: boolean;
 }
 
@@ -19,16 +19,16 @@ const initial: QueryState<never> = { data: [], loaded: false, fromCache: true };
 function parse<T>(schema: z.ZodType<T>, id: string, raw: unknown): WithId<T> | undefined {
   const result = schema.safeParse(raw);
   if (!result.success) {
-    console.warn(`Ungültiges Dokument ${id}`, result.error.issues);
+    console.warn(`Invalid document ${id}`, result.error.issues);
     return undefined;
   }
   return { ...result.data, id };
 }
 
 /**
- * Realtime-Listener auf eine Abfrage. `key` muss sich ändern, wenn sich die Abfrage ändert
- * (Query-Objekte sind bei jedem Render neu). `makeQuery` darf `null` liefern (noch nichts zu laden).
- * Ungültige Dokumente werden übersprungen und protokolliert.
+ * Realtime listener on a query. `key` must change when the query changes (query objects are new on
+ * every render). `makeQuery` may return `null` (nothing to load yet).
+ * Invalid documents are skipped and logged.
  */
 export function useQuery<T>(key: string, makeQuery: () => Query | null, schema: z.ZodType<T>): QueryState<T> {
   const [state, setState] = useState<{ key: string } & QueryState<T>>({ key, ...initial });
@@ -51,10 +51,10 @@ export function useQuery<T>(key: string, makeQuery: () => Query | null, schema: 
             .filter((d): d is WithId<T> => d !== undefined);
           setState({ key, data, loaded: true, fromCache: snapshot.metadata.fromCache });
         },
-        // Nach einem Fehler liefert ein Listener nichts mehr. Das passiert beim ersten Login: Der neue
-        // Haushalt steht schon im Cache, der Server kennt ihn aber noch nicht und lehnt ab.
+        // After an error a listener delivers nothing more. This happens on first sign-in: the new
+        // household is already cached, but the server does not know it yet and rejects the query.
         (error) => {
-          console.warn(`Listener ${key} fehlgeschlagen`, error);
+          console.warn(`Listener ${key} failed`, error);
           unsubscribe();
           retry = setTimeout(subscribe, delay);
           delay = Math.min(delay * 2, RETRY_MAX_MS);
@@ -66,10 +66,10 @@ export function useQuery<T>(key: string, makeQuery: () => Query | null, schema: 
       clearTimeout(retry);
       unsubscribe();
     };
-    // makeQuery und schema sind über key abgedeckt.
+    // makeQuery and schema are covered by key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  // Ergebnisse einer früheren Abfrage (anderer key) nie anzeigen.
+  // Never show results of an earlier query (different key).
   return state.key === key ? state : initial;
 }

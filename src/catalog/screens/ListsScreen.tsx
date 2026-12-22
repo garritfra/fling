@@ -5,12 +5,14 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useReadySession } from '../../core/session';
-import { ALL_LIST_ID, ALL_LIST_NAME, customLists, listLabelIds } from '../../lib/lists';
+import { useI18n } from '../../i18n';
+import { ALL_LIST_ID, customLists, listLabelIds } from '../../lib/lists';
 import { Input, KeyboardAvoid } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
 import { createList, useLabels, useLists } from '../api';
 
 export function ListsScreen() {
+  const { t } = useI18n();
   const { household } = useReadySession();
   const headerHeight = useHeaderHeight();
   const hid = household.id;
@@ -30,7 +32,7 @@ export function ListsScreen() {
     const name = newName.trim();
     if (!name) return;
     setNewName('');
-    // Die ID steht sofort fest, der Editor kann direkt aufgehen.
+    // The id is known immediately, so the editor can open right away.
     open(createList(hid, name));
   }
 
@@ -39,19 +41,18 @@ export function ListsScreen() {
       <KeyboardAvoid offset={headerHeight}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.intro}>
-            Eine Liste zeigt die Einträge der Einkaufsliste, die zu ihren Labels passen, in deiner Reihenfolge – z. B.
-            eine Liste pro Laden.
+            {t('lists.intro')}
           </Text>
 
           <View style={styles.rows}>
-            <ListRow name={ALL_LIST_NAME} detail="Eingebaut · enthält alle Labels" onPress={() => open(ALL_LIST_ID)} />
+            <ListRow name={t('list.all')} detail={t('lists.builtIn')} onPress={() => open(ALL_LIST_ID)} />
             {customLists(lists.data).map((list) => {
               const names = listLabelIds(list.id, list, labels.data).map((id) => labelNames.get(id) ?? '');
               return (
                 <ListRow
                   key={list.id}
                   name={list.name}
-                  detail={names.length > 0 ? names.join(' → ') : 'Noch keine Labels'}
+                  detail={names.length > 0 ? names.join(' → ') : t('lists.noLabels')}
                   onPress={() => open(list.id)}
                 />
               );
@@ -61,13 +62,13 @@ export function ListsScreen() {
           <Input
             value={newName}
             onChangeText={setNewName}
-            placeholder="Neue Liste, z. B. dm"
+            placeholder={t('lists.newPlaceholder')}
             returnKeyType="done"
             onSubmitEditing={create}
           />
 
           <Text style={styles.link} onPress={() => router.push('/labels')}>
-            Labels verwalten
+            {t('labels.manage')}
           </Text>
         </ScrollView>
       </KeyboardAvoid>

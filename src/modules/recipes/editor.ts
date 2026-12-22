@@ -1,29 +1,30 @@
 import type { Ingredient, Recipe, RecipeDraft, Unit, WithId } from '../../../schema';
+import { currentLanguage } from '../../i18n/core';
 import { findIngredient, normalizeName } from '../../lib/catalog';
 import { parseDuration, toIsoDuration } from './duration';
 import { parseRecipeLine } from './ingredientLine';
 
 /**
- * Zustand des Rezept-Formulars. Dasselbe Formular prüft importierte Entwürfe, legt Rezepte von
- * Hand an und bearbeitet gespeicherte.
+ * State of the recipe form. The same form reviews imported drafts, creates recipes by hand and edits
+ * saved ones.
  *
- * Eine Zutatenzeile ist Freitext wie auf der Einkaufsliste ("200 g Mehl"). Menge und Artikel
- * werden daraus abgeleitet; nichts muss von Hand zugeordnet werden. Neue Artikel entstehen erst
- * beim Speichern im Katalog – ohne Label und ohne Vorrat, die App rät nichts.
+ * An ingredient line is free text as on the shopping list ("200 g flour"). Amount and item are derived
+ * from it; nothing has to be assigned by hand. New items are only created in the catalog on save,
+ * without a label and not as pantry items: the app does not guess.
  */
 
 export type EditorTarget = { type: 'existing'; ingredientId: string } | { type: 'new'; name: string };
 
 export interface EditorLine {
   raw: string;
-  /** Pro Basis-Portionen, in Basiseinheit. */
+  /** For the base servings, in the base unit. */
   amount?: number;
   unit?: Unit;
   stepIndices?: number[];
   target: EditorTarget;
 }
 
-/** Felder, aus denen das Formular startet – ein Entwurf, ein gespeichertes Rezept oder ein leeres. */
+/** Fields the form starts from: a draft, a saved recipe or an empty one. */
 export type EditorBase = RecipeDraft['recipe'];
 
 export const emptyRecipe: EditorBase = {
@@ -35,21 +36,21 @@ export const emptyRecipe: EditorBase = {
   ext: { servings: 2, ingredients: [] },
 };
 
-/** Eine frisch eingefügte, noch leere Zeile. */
+/** A newly inserted line that is still empty. */
 export const emptyLine: EditorLine = { raw: '', target: { type: 'new', name: '' } };
 
 function cleanName(name: string): string {
   return name.trim().replace(/\s+/g, ' ');
 }
 
-/** Ziel für einen Artikelnamen: Ein Katalog-Treffer gewinnt, sonst wird es ein neuer Artikel. */
+/** Target for an item name: a catalog match wins, otherwise it becomes a new item. */
 export function targetForName(name: string, catalog: WithId<Ingredient>[]): EditorTarget {
   const cleaned = cleanName(name);
   const match = findIngredient(cleaned, catalog);
   return match ? { type: 'existing', ingredientId: match.id } : { type: 'new', name: cleaned };
 }
 
-/** Eine getippte Zeile: Menge und Artikel werden aus dem Text abgeleitet. */
+/** A typed line: amount and item are derived from the text. */
 export function lineFromText(text: string, catalog: WithId<Ingredient>[]): EditorLine {
   const raw = cleanName(text);
   const parsed = parseRecipeLine(raw);
@@ -64,7 +65,7 @@ export function lineFromText(text: string, catalog: WithId<Ingredient>[]): Edito
 export function initialLines(base: EditorBase, catalog: WithId<Ingredient>[]): EditorLine[] {
   return base.ext.ingredients.map((entry) => {
     const name = entry.suggestedName?.trim() || parseRecipeLine(entry.raw).ingredientName;
-    // Der Katalog kann sich seit dem Import geändert haben (Artikel angelegt oder zusammengeführt).
+    // The catalog may have changed since the import (items created or merged).
     const match = catalog.find((i) => i.id === entry.ingredientId);
     return {
       raw: entry.raw,
@@ -81,12 +82,12 @@ function sameTarget(a: EditorTarget, b: EditorTarget): boolean {
 }
 
 /**
- * Die Zeile, nachdem ihr Text im Formular geändert wurde. Menge und Artikel folgen dem neuen Text.
- * Eine Zuordnung von Hand bleibt, solange sich nur die Menge ändert ("2 Knoblauchzehen" ->
- * "3 Knoblauchzehen"); ändert sich der Name in der Zeile, wird neu abgeleitet.
+ * The line after its text was changed in the form. Amount and item follow the new text.
+ * A manual assignment is kept as long as only the amount changes ("2 garlic cloves" ->
+ * "3 garlic cloves"); if the name in the line changes, the item is derived again.
  *
- * Gibt es den zugeordneten Artikel nicht mehr (gelöscht oder zusammengeführt, während das Formular
- * offen war), zählt ebenfalls der Text.
+ * If the assigned item no longer exists (deleted or merged while the form was open), the text counts
+ * as well.
  */
 export function editedLine(line: EditorLine, text: string, catalog: WithId<Ingredient>[]): EditorLine {
   const raw = cleanName(text);
@@ -105,14 +106,20 @@ export function editedLine(line: EditorLine, text: string, catalog: WithId<Ingre
   return assignedByHand && sameName ? { ...derived, target } : derived;
 }
 
-const PLURAL_ENDINGS = ['e', 'er', 'en', 'n'];
+const PLURAL_ENDINGS = ['e', 'er', 'en', 'n', 's', 'es'];
+
+/** An added "s" only counts from three letters on: German "Ei" (egg) and "Eis" (ice cream) are different things. */
+function isPlural(singular: string, plural: string): boolean {
+  const ending = plural.slice(singular.length);
+  return PLURAL_ENDINGS.includes(ending) && (singular.length >= 3 || !ending.endsWith('s'));
+}
 
 /**
- * Artikel, die einem Namen ähneln, der beste zuerst. Grundlage für den Vorschlag unter einer
- * „neuen“ Zeile („oder Weizenmehl?“) – zugeordnet wird nur, wenn der Nutzer ihn antippt.
+ * Items that resemble a name, the best one first. Basis for the suggestion below a "new" line
+ * ("or wheat flour?"). It is only assigned if the user taps it.
  *
- * Es zählen ganze Wörter und Wortanfang oder -ende ("Mehl" -> "Weizenmehl", "Knoblauchzehen" ->
- * "Knoblauch"), nicht beliebige Teilstrings: "Ei" soll nicht "Reis" vorschlagen.
+ * Whole words and the start or end of a word count ("flour" -> "wheat flour", "garlic cloves" ->
+ * "garlic"), not arbitrary substrings: "ice" should not suggest "spices".
  */
 export function similarIngredients<T extends Ingredient>(name: string, catalog: WithId<T>[]): WithId<T>[] {
   const query = normalizeName(name);
@@ -121,14 +128,14 @@ export function similarIngredients<T extends Ingredient>(name: string, catalog: 
 
   const rank = (candidate: string): number | undefined => {
     if (candidate === query) return 0;
-    // Ein ganzes Wort stimmt überein: "frische Petersilie" und "Petersilie".
+    // A whole word matches: "fresh parsley" and "parsley".
     if (queryWords.includes(candidate) || candidate.split(' ').includes(query)) return 1;
-    // Einzahl und Mehrzahl, wo der Abgleich des Katalogs nicht greift: "Ei" und "Eier".
+    // Singular and plural where the catalog matching does not apply, e.g. for very short words.
     const [shorter, longer] = candidate.length < query.length ? [candidate, query] : [query, candidate];
-    if (longer.startsWith(shorter) && PLURAL_ENDINGS.includes(longer.slice(shorter.length))) return 1;
-    // Der Artikel ist eine Sorte des Getippten: "Mehl" und "Weizenmehl".
+    if (longer.startsWith(shorter) && isPlural(shorter, longer)) return 1;
+    // The item is a kind of what was typed: "berries" and "strawberries".
     if (candidate.endsWith(query) || (query.length >= 3 && candidate.startsWith(query))) return 2;
-    // Das Getippte baut auf dem Artikel auf: "Knoblauchzehen" und "Knoblauch".
+    // What was typed builds on the item: "cornstarch" and "corn".
     if (candidate.length >= 4 && (query.startsWith(candidate) || query.endsWith(candidate))) return 3;
     return undefined;
   };
@@ -143,12 +150,12 @@ export function similarIngredients<T extends Ingredient>(name: string, catalog: 
         a.rank - b.rank ||
         Math.abs(a.ingredient.nameNormalized.length - query.length) -
           Math.abs(b.ingredient.nameNormalized.length - query.length) ||
-        a.ingredient.name.localeCompare(b.ingredient.name, 'de'),
+        a.ingredient.name.localeCompare(b.ingredient.name, currentLanguage()),
     )
     .map(({ ingredient }) => ingredient);
 }
 
-/** Namen der Artikel, die beim Speichern neu angelegt werden, je Name einmal. */
+/** Names of the items that are created on save, once per name. */
 export function newIngredients(lines: EditorLine[]): string[] {
   const byName = new Map<string, string>();
   for (const { target } of lines) {
@@ -160,18 +167,18 @@ export function newIngredients(lines: EditorLine[]): string[] {
 }
 
 /**
- * Zuordnungen merken: Steht eine Zeile bei einem vorhandenen Artikel, obwohl ihr Text von sich
- * aus zu keinem Artikel führt ("2 Knoblauchzehen" bei "Knoblauch"), wird der Name aus der Zeile
- * ein Alias dieses Artikels – das nächste Rezept trifft dann automatisch.
+ * Remembering assignments: if a line is assigned to an existing item although its text alone does not
+ * lead to any item ("2 garlic cloves" at "garlic"), the name in the line becomes an alias of that
+ * item. The next recipe then matches automatically.
  *
- * Nichts gelernt wird, wenn der Text schon zu einem Artikel führt (dem zugeordneten oder einem
- * anderen) oder wenn derselbe Name auf mehrere Artikel zeigen würde.
+ * Nothing is learned if the text already leads to an item (the assigned one or another one) or if the
+ * same name would point to several items.
  */
 export function aliasesToLearn(
   lines: EditorLine[],
   catalog: WithId<Ingredient>[],
 ): { ingredientId: string; alias: string }[] {
-  // Namen, die beim selben Speichern eigene Artikel werden, sind als Alias vergeben.
+  // Names that become items of their own in the same save cannot be used as an alias.
   const taken = new Set(newIngredients(lines).map(normalizeName));
   const byAlias = new Map<string, Set<string>>();
   for (const { raw, target } of lines) {
@@ -187,7 +194,7 @@ export function aliasesToLearn(
   );
 }
 
-/** Ein Schritt pro Absatz. */
+/** One step per paragraph. */
 export function stepsFromText(text: string): string[] {
   return text
     .split(/\n+/)
@@ -199,13 +206,13 @@ export function stepsToText(steps: { text: string }[]): string {
   return steps.map((step) => step.text).join('\n\n');
 }
 
-/** Die Felder des Formulars neben den Zutatenzeilen. */
+/** The fields of the form besides the ingredient lines. */
 export interface EditorFields {
   name: string;
   servings: number;
-  /** Gesamtzeit in Minuten. */
+  /** Total time in minutes. */
   totalMinutes?: number;
-  /** Adresse der Rezeptseite oder freier Text. */
+  /** Address of the recipe page or free text. */
   source: string;
   note: string;
   steps: string[];
@@ -224,15 +231,15 @@ export function initialFields(base: EditorBase): EditorFields {
 }
 
 /**
- * Baut aus dem Formular das Rezept. `createdIds` enthält die IDs der neu angelegten Artikel,
- * Schlüssel ist der normalisierte Name.
+ * Builds the recipe from the form. `createdIds` contains the IDs of the newly created items, the key
+ * is the normalized name.
  */
 export function buildRecipe(
   base: EditorBase,
   edits: EditorFields & { lines: EditorLine[] },
   createdIds: Map<string, string>,
 ): Omit<Recipe, 'createdAt'> {
-  // Verweise auf Schritte stimmen nur, solange sich die Schritte nicht geändert haben.
+  // References to steps are only correct as long as the steps have not changed.
   const stepsUnchanged =
     edits.steps.length === base.recipeInstructions.length &&
     edits.steps.every((text, i) => text === base.recipeInstructions[i].text);
@@ -240,7 +247,7 @@ export function buildRecipe(
   const ingredients = edits.lines.map((line) => {
     const ingredientId =
       line.target.type === 'existing' ? line.target.ingredientId : createdIds.get(normalizeName(line.target.name));
-    if (!ingredientId) throw new Error(`Zutat nicht zugeordnet: ${line.raw}`);
+    if (!ingredientId) throw new Error(`Ingredient not assigned: ${line.raw}`);
     return {
       raw: line.raw,
       ingredientId,

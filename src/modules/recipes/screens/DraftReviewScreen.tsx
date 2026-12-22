@@ -3,13 +3,15 @@ import { StyleSheet, Text } from 'react-native';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
+import { useI18n } from '../../../i18n';
 import { Button, Centered } from '../../../ui/components';
 import { colors } from '../../../ui/theme';
 import { acceptDraft, discardDraft, usePendingDrafts } from '../api';
 import { RecipeForm } from './RecipeForm';
 
-/** Prüf-Bildschirm: Alles, was von außen kommt, wird hier geprüft, bevor es ein Rezept wird. */
+/** Review screen: everything that comes from outside is reviewed here before it becomes a recipe. */
 export function DraftReviewScreen() {
+  const { t } = useI18n();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { household } = useReadySession();
   const hid = household.id;
@@ -17,13 +19,13 @@ export function DraftReviewScreen() {
   const ingredients = useIngredients(hid);
   const draft = useLast(drafts.data.find((d) => d.id === id));
 
-  // Erst anzeigen, wenn auch der Katalog da ist – sonst sähen alle Zutaten nach „neu“ aus.
+  // Only show once the catalog has loaded too, otherwise all ingredients would look "new".
   if (!drafts.loaded || !ingredients.loaded) return null;
   if (!draft) {
     return (
       <Centered>
-        <Text style={styles.muted}>Dieser Entwurf wurde bereits gespeichert oder verworfen.</Text>
-        <Button title="Zurück" variant="secondary" onPress={() => router.back()} />
+        <Text style={styles.muted}>{t('draft.gone')}</Text>
+        <Button title={t('common.back')} variant="secondary" onPress={() => router.back()} />
       </Centered>
     );
   }
@@ -34,16 +36,16 @@ export function DraftReviewScreen() {
       householdId={hid}
       base={draft.recipe}
       catalog={ingredients.data}
-      saveTitle="Rezept speichern"
+      saveTitle={t('recipe.save')}
       onSave={(recipe) => {
         const recipeId = acceptDraft(hid, draft.id, recipe);
         router.replace({ pathname: '/recipe/[id]', params: { id: recipeId } });
       }}
       danger={{
-        title: 'Entwurf verwerfen',
-        question: 'Entwurf verwerfen?',
-        detail: 'Das Rezept wird nicht gespeichert.',
-        confirm: 'Verwerfen',
+        title: t('draft.discard'),
+        question: t('draft.discardTitle'),
+        detail: t('draft.discardText'),
+        confirm: t('common.discard'),
         onConfirm: () => {
           discardDraft(hid, draft.id);
           router.back();

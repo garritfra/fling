@@ -1,20 +1,21 @@
 import { z } from 'zod';
 import type { WithId } from '../../schema';
+import { t } from '../i18n/core';
 
 /**
- * Datenmodell der bisherigen Flutter-App (0.11.x), soweit die Übernahme es liest:
+ * Data model of the previous Flutter app (0.11.x), as far as the import reads it:
  *
- *   users/{uid}                                  Haushalte des Nutzers
- *   households/{id}                              { name }, Mitglieder unter members/{uid}
+ *   users/{uid}                                  households of the user
+ *   households/{id}                              { name }, members under members/{uid}
  *   households/{id}/lists/{id}/items/{id}        { text, checked, tags? }
  *   households/{id}/templates/{id}/items/{id}    { text, tags? }
  *
- * Der Ordner `src/legacy/` kann weg, sobald niemand die alte App mehr benutzt.
+ * The folder `src/legacy/` can go once nobody uses the old app anymore.
  */
 
 const strings = z.array(z.string()).nullish();
 
-/** Die Haushalte stehen je nach Alter des Dokuments in verschiedenen Feldern. */
+/** Depending on the age of the document, the households are in different fields. */
 const LegacyUser = z.object({
   households: strings,
   household_ids: strings,
@@ -22,7 +23,7 @@ const LegacyUser = z.object({
   current_household_id: z.string().nullish(),
 });
 
-/** Alle Haushalte aus dem Nutzerdokument, der zuletzt gewählte zuerst. */
+/** All households from the user document, the last selected one first. */
 export function legacyHouseholdIds(user: unknown): string[] {
   const parsed = LegacyUser.safeParse(user);
   if (!parsed.success) return [];
@@ -33,7 +34,7 @@ export function legacyHouseholdIds(user: unknown): string[] {
 
 export const LegacyHouseholdDoc = z.object({
   name: z.string().catch(''),
-  /** Neue Haushalte, in die dieser schon übernommen wurde. Schreibt nur die neue App. */
+  /** New households this one was already imported into. Only written by the new app. */
   importedInto: z.array(z.string()).catch([]),
 });
 
@@ -44,7 +45,7 @@ export const LegacyItemDoc = z.object({
 });
 export type LegacyItem = z.infer<typeof LegacyItemDoc>;
 
-/** Eine alte Liste oder Vorlage mit ihren Einträgen. */
+/** An old list or template with its entries. */
 export interface LegacyCollection {
   id: string;
   name: string;
@@ -54,19 +55,18 @@ export interface LegacyCollection {
 export interface LegacyHousehold {
   id: string;
   name: string;
-  /** Schon in einen anderen neuen Haushalt übernommen, z. B. von einem anderen Mitglied. */
+  /** Already imported into another new household, e.g. by another member. */
   importedElsewhere: boolean;
   lists: LegacyCollection[];
   templates: LegacyCollection[];
 }
 
-const count = (n: number, one: string, many: string) => (n === 0 ? undefined : n === 1 ? `1 ${one}` : `${n} ${many}`);
-
-/** "3 Listen, 1 Vorlage" */
+/** "3 lists, 1 template" */
 export function describeLegacyHousehold(household: LegacyHousehold): string {
+  const { lists, templates } = household;
   return [
-    count(household.lists.length, 'Liste', 'Listen'),
-    count(household.templates.length, 'Vorlage', 'Vorlagen'),
+    lists.length > 0 && t('legacy.lists', { count: lists.length }),
+    templates.length > 0 && t('legacy.templates', { count: templates.length }),
   ]
     .filter(Boolean)
     .join(', ');

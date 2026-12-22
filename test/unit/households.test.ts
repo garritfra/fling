@@ -15,21 +15,21 @@ const household = (id: string, createdAt: number, extra: Partial<Household> = {}
 const home = household('home', 1);
 const holiday = household('holiday', 2, { memberUids: ['garrit', 'lia', 'tom'] });
 
-describe('Haushalte', () => {
-  it('listet nur nicht gelöschte, den ältesten zuerst', () => {
+describe('Households', () => {
+  it('lists only those that are not deleted, the oldest first', () => {
     const deleted = household('deleted', 0, { deletedAt: ts(5) });
     expect(openHouseholds([holiday, deleted, home]).map((h) => h.id)).toEqual(['home', 'holiday']);
   });
 
-  it('nimmt den gewählten Haushalt', () => {
+  it('picks the selected household', () => {
     expect(pickHousehold([home, holiday], ['holiday', 'home'])?.id).toBe('holiday');
   });
 
-  it('bleibt beim bisherigen, solange der gewählte noch nicht geladen ist', () => {
+  it('stays with the previous one as long as the selected one has not loaded yet', () => {
     expect(pickHousehold([home, holiday], ['new', 'holiday'])?.id).toBe('holiday');
   });
 
-  it('nimmt ohne gültige Wahl den ältesten', () => {
+  it('picks the oldest without a valid selection', () => {
     expect(pickHousehold([home, holiday], [null, undefined])?.id).toBe('home');
     expect(pickHousehold([home], ['left'])?.id).toBe('home');
     expect(pickHousehold([], ['left'])).toBeUndefined();

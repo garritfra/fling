@@ -1,9 +1,9 @@
 /**
- * Gesamtzeit eines Rezepts. Gespeichert wird sie wie in schema.org als ISO-8601-Dauer (`totalTime`,
- * z. B. "PT1H15M"); getippt und gerechnet wird in Minuten.
+ * Total time of a recipe. It is stored as in schema.org, as an ISO 8601 duration (`totalTime`,
+ * e.g. "PT1H15M"); input and calculations use minutes.
  */
 
-/** "PT1H15M" -> 75. Unlesbares und 0 liefern `undefined`. */
+/** "PT1H15M" -> 75. Unreadable input and 0 return `undefined`. */
 export function parseDuration(iso: string | undefined): number | undefined {
   const match = iso?.trim().match(/^P(?:(\d+)D)?(?:T(?:(\d+(?:[.,]\d+)?)H)?(?:(\d+(?:[.,]\d+)?)M)?(?:\d+(?:[.,]\d+)?S)?)?$/i);
   if (!match) return undefined;
@@ -26,7 +26,7 @@ export function formatDuration(minutes: number): string {
   return [hours > 0 ? `${hours} h` : '', rest > 0 || hours === 0 ? `${rest} min` : ''].filter(Boolean).join(' ');
 }
 
-/** Eingabe im Formular: ganze Minuten. Leer oder unlesbar heißt "keine Angabe". */
+/** Input in the form: whole minutes. Empty or unreadable means "not specified". */
 export function minutesFromText(text: string): number | undefined {
   const value = /^\d+$/.test(text.trim()) ? Number(text.trim()) : 0;
   return value > 0 ? value : undefined;

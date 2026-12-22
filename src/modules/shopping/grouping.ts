@@ -1,20 +1,21 @@
 import type { Ingredient, Label, ShoppingItem, Unit, WithId } from '../../../schema';
+import { currentLanguage, type Language } from '../../i18n/core';
 import { placement } from '../../lib/lists';
 import { formatAmount, toBaseUnit, unitSortIndex } from '../../lib/units';
 
 /**
- * Gespeichert wird ein Eintrag pro Herkunft – zusammengefasst wird nur hier, in der Anzeige.
+ * One entry is stored per source. They are only combined here, for display.
  */
 export interface ShoppingGroup {
   ingredientId: string;
   ingredient?: WithId<Ingredient>;
   name: string;
   items: WithId<ShoppingItem>[];
-  /** Summe pro Dimension, z. B. [{200, 'g'}, {1, 'bund'}] */
+  /** Sum per dimension, e.g. [{200, 'g'}, {1, 'bund'}] */
   totals: { amount: number; unit: Unit }[];
 }
 
-/** Summen pro Dimension. Nicht umrechenbare Einheiten bleiben getrennt. */
+/** Sums per dimension. Units that cannot be converted stay separate. */
 export function sumAmounts(items: Pick<ShoppingItem, 'amount' | 'unit'>[]): { amount: number; unit: Unit }[] {
   const sums = new Map<Unit, number>();
   for (const item of items) {
@@ -27,12 +28,15 @@ export function sumAmounts(items: Pick<ShoppingItem, 'amount' | 'unit'>[]): { am
     .sort((a, b) => unitSortIndex(a.unit) - unitSortIndex(b.unit));
 }
 
-/** "200 g + 1 Bund" – leer, wenn keiner der Einträge eine Menge hat. */
-export function formatTotals(totals: { amount: number; unit: Unit }[]): string {
-  return totals.map((t) => formatAmount(t.amount, t.unit)).join(' + ');
+/** "200 g + 1 bunch", empty if none of the entries has an amount. */
+export function formatTotals(
+  totals: { amount: number; unit: Unit }[],
+  language: Language = currentLanguage(),
+): string {
+  return totals.map(({ amount, unit }) => formatAmount(amount, unit, language)).join(' + ');
 }
 
-/** Pro Artikel eine Gruppe, alphabetisch. */
+/** One group per item, alphabetically. */
 export function groupByIngredient(items: WithId<ShoppingItem>[], catalog: Map<string, WithId<Ingredient>>): ShoppingGroup[] {
   const byIngredient = new Map<string, WithId<ShoppingItem>[]>();
   for (const item of items) {
@@ -51,7 +55,7 @@ export function groupByIngredient(items: WithId<ShoppingItem>[], catalog: Map<st
         totals: sumAmounts(groupItems),
       };
     })
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    .sort((a, b) => a.name.localeCompare(b.name, currentLanguage()));
 }
 
 export interface ListSection {
@@ -61,22 +65,22 @@ export interface ListSection {
 }
 
 export interface ListView {
-  /** Offene Einträge je Label, in der Laufreihenfolge der Liste. Leere Abschnitte fehlen. */
+  /** Open entries per label, in the walking order of the list. Empty sections are left out. */
   sections: ListSection[];
-  /** Offene Einträge, deren Artikel kein Label hat – stehen in jeder Liste am Ende. */
+  /** Open entries whose item has no label. They appear at the end of every list. */
   unlabeled: ShoppingGroup[];
-  /** Abgehakte Einträge, die zu dieser Liste gehören. */
+  /** Checked entries that belong to this list. */
   done: ShoppingGroup[];
-  /** Offene Artikel, die nur in anderen Listen stehen. */
+  /** Open items that only appear in other lists. */
   hiddenCount: number;
 }
 
 /**
- * Eine Liste ist eine Sicht auf den gemeinsamen Bedarf. `orderedLabelIds` sind ihre Labels in
- * Laufreihenfolge (siehe `listLabelIds`).
+ * A list is a view of everything the household needs. `orderedLabelIds` are its labels in walking
+ * order (see `listLabelIds`).
  *
- * Abgehakte Einträge bilden eigene Gruppen – so entsteht für einen bereits abgehakten Artikel,
- * der erneut gebraucht wird, automatisch eine neue offene Gruppe.
+ * Checked entries form their own groups, so an item that was already checked and is needed again
+ * automatically gets a new open group.
  */
 export function buildListView(
   items: WithId<ShoppingItem>[],

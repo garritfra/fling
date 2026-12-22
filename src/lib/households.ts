@@ -1,13 +1,13 @@
 import type { Household, WithId } from '../../schema';
 
-/** Alle nicht gelöschten Haushalte, der älteste zuerst. */
+/** All households that are not deleted, oldest first. */
 export function openHouseholds(households: WithId<Household>[]): WithId<Household>[] {
   return households
     .filter((h) => !h.deletedAt)
     .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis() || a.id.localeCompare(b.id));
 }
 
-/** Der erste bevorzugte Haushalt, den es (noch) gibt, sonst der älteste. */
+/** The first preferred household that (still) exists, otherwise the oldest. */
 export function pickHousehold(
   open: WithId<Household>[],
   preferredIds: (string | null | undefined)[],

@@ -1,121 +1,128 @@
 # Fling
 
-Haushalts-App für Garrit und Lia: gemeinsame Einkaufsliste und Rezepte, später Wochenplan.
-Expo (React Native, TypeScript) + Firebase Auth/Firestore über `react-native-firebase`.
+Household app for Garrit and Lia: shared shopping list and recipes, later a meal plan.
+Expo (React Native, TypeScript) + Firebase Auth/Firestore via `react-native-firebase`.
 
-Die Spezifikation liegt in [`docs/spezifikation.md`](docs/spezifikation.md).
-Umgesetzt sind die **Roadmap-Schritte 1 und 2**:
+The specification is in [`docs/specification.md`](docs/specification.md).
+**Roadmap steps 1 and 2** are implemented:
 
-1. Einkaufsliste mit Google-Login, Haushalt, Personen, Einladungscode, Artikel-Katalog mit freien
-   Labels, Listen als Sichten auf den gemeinsamen Bedarf (z. B. eine pro Laden), Parser und
-   Offline-Betrieb.
-2. Rezepte: von Hand schreiben (ein Formular, durch das die Tastatur führt) oder per URL
-   importieren (schema.org-JSON-LD) und prüfen, Portionen skalieren, Kochmodus, Zutaten
-   ausgewählter Rezepte auf die Einkaufsliste übernehmen.
+1. Shopping list with Google sign-in, household, people, invitation code, item catalog with free-form
+   labels, lists as views of the shared shopping need (e.g. one per store), parser and
+   offline support.
+2. Recipes: write them by hand (a form that the keyboard leads you through) or import them by URL
+   (schema.org JSON-LD) and review them, scale servings, cooking mode, add the ingredients
+   of selected recipes to the shopping list.
 
-Module werden pro Haushalt im Tab „Haushalt“ ein- und ausgeschaltet (`household.activeModules`).
-Bestehende Haushalte müssen „Rezepte“ dort einmal aktivieren; neue haben es von Anfang an.
+Modules are turned on and off per household in the “Household” tab (`household.activeModules`).
+Existing households have to activate “Recipes” there once; new ones have it from the start.
 
-## Struktur
+## Structure
 
 ```
-schema/                  Zod-Datenmodell (einzige Quelle der Wahrheit)
-firestore.rules          Security Rules
-src/app/                 Routen (Expo Router) – nur dünne Re-Exports
-src/core/                Kern: Firebase, Login, Session, Haushalt, Personen, Einladung
-src/catalog/             Katalog (geteilt von allen Modulen): Artikel, Labels, Listen, Artikel-Blatt
-src/lib/                 Reine Logik: Parser, Einheiten, Katalog-Abgleich, Listen, Startinhalt
-src/modules/shopping/    Modul Einkaufsliste (api.ts = öffentliche Schnittstelle für andere Module)
-src/modules/recipes/     Modul Rezepte: Import, Formular, Skalieren, Kochmodus, Übernahme auf die Einkaufsliste
-src/legacy/              Begrüßung und Übernahme von Listen und Vorlagen aus der Flutter-App
-src/modules/index.ts     Modul-Registry (Tab pro Modul, gesteuert über household.activeModules)
-test/unit/               Unit-Tests (vitest)
-test/rules/              Security-Rules-Tests gegen den Firestore-Emulator
+schema/                  Zod data model (single source of truth)
+firestore.rules          Security rules
+src/app/                 Routes (Expo Router), only thin re-exports
+src/core/                Core: Firebase, sign-in, session, household, people, invitation
+src/catalog/             Catalog (shared by all modules): items, labels, lists, item sheet
+src/i18n/                UI texts in English and German
+src/lib/                 Pure logic: parser, units, catalog matching, lists, starter content
+src/modules/shopping/    Shopping list module (api.ts = public interface for other modules)
+src/modules/recipes/     Recipes module: import, form, scaling, cooking mode, adding to the shopping list
+src/legacy/              Welcome and import of lists and templates from the Flutter app
+src/modules/index.ts     Module registry (one tab per module, controlled by household.activeModules)
+test/unit/               Unit tests (vitest)
+test/rules/              Security rules tests against the Firestore emulator
 ```
 
-## Entwicklung
+## Development
 
-Voraussetzungen: Node 22, Java 21 (Firestore-Emulator), Android SDK für lokale Builds
-oder ein EAS-Account für Cloud-Builds.
+Requirements: Node 22, Java 21 (Firestore emulator), Android SDK for local builds
+or an EAS account for cloud builds.
 
 ```bash
 npm install
 npm run typecheck && npm run lint
-npm test                # Parser, Einheiten, Listen, Katalog-Abgleich, Rezepte
-npm run test:rules      # Security Rules im Emulator
+npm test                # Parser, units, lists, catalog matching, recipes
+npm run test:rules      # Security rules in the emulator
 ```
 
-### Firebase-Projekte
+### Translations
 
-| Variante | `APP_VARIANT` | Firebase-Projekt | Android-Paket | Konfiguration |
+The app is available in English and German. To add a text, add its key to both `src/i18n/en.ts` and
+`src/i18n/de.ts`; the types enforce that both languages have every key. Code, comments and docs are
+in English.
+
+### Firebase projects
+
+| Variant | `APP_VARIANT` | Firebase project | Android package | Configuration |
 |---|---|---|---|---|
-| development (Standard) | `development` | neues `dev`-Projekt | `de.garritfra.fling.dev` | `firebase/dev/google-services.json` |
+| development (default) | `development` | new `dev` project | `de.garritfra.fling.dev` | `firebase/dev/google-services.json` |
 | production | `production` | `fling-list` | `de.garritfra.fling` | `firebase/prod/google-services.json` |
 
-Einmalig für das **dev-Projekt**:
+One-time setup for the **dev project**:
 
-1. Firebase-Projekt anlegen, Firestore in **`europe-west3`** erstellen (nicht nachträglich änderbar).
-2. Authentication → Google als Anbieter aktivieren.
-3. Android-App `de.garritfra.fling.dev` registrieren, SHA-1 des Debug-/EAS-Keystores eintragen
-   (`npx eas-cli credentials` zeigt den EAS-Fingerprint).
-4. `google-services.json` nach `firebase/dev/google-services.json` legen.
-5. `.firebaserc` um `"dev": "<projekt-id>"` ergänzen, Rules deployen:
+1. Create a Firebase project, create Firestore in **`europe-west3`** (cannot be changed later).
+2. Authentication → enable Google as a provider.
+3. Register the Android app `de.garritfra.fling.dev`, enter the SHA-1 of the debug/EAS keystore
+   (`npx eas-cli credentials` shows the EAS fingerprint).
+4. Put `google-services.json` at `firebase/dev/google-services.json`.
+5. Add `"dev": "<project-id>"` to `.firebaserc`, deploy the rules:
    `npx firebase deploy --only firestore --project dev`.
 
-Die Web-Client-ID für Google Sign-In wird beim Build automatisch aus der jeweiligen
-`google-services.json` gelesen (siehe `app.config.ts`).
+The web client ID for Google Sign-In is read automatically from the respective
+`google-services.json` at build time (see `app.config.ts`).
 
-### App starten
+### Running the app
 
-Die App braucht einen Development Build (native Module), Expo Go reicht nicht.
+The app needs a development build (native modules); Expo Go is not enough.
 
 ```bash
-npx expo run:android          # lokal bauen und installieren
-npm start                     # Metro für den Development Build
+npx expo run:android          # build and install locally
+npm start                     # Metro for the development build
 ```
 
-### Mit Emulator
+### With the emulator
 
 ```bash
-npx firebase emulators:start --project <dev-projekt-id>
+npx firebase emulators:start --project <dev-project-id>
 EXPO_PUBLIC_USE_EMULATOR=true npm start
-# Physisches Gerät statt Android-Emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP des Rechners>
+# Physical device instead of the Android emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP of your computer>
 ```
 
 ## Release (Google Play)
 
-Gebaut und hochgeladen wird in GitHub Actions mit fastlane (`fastlane/Fastfile`). Signiert wird mit dem
-Upload-Key der bisherigen Flutter-App; Schlüssel und Play-Zugang liegen in den Secrets des Repositorys.
+GitHub Actions builds and uploads the app with fastlane (`fastlane/Fastfile`). It is signed with the
+upload key of the previous Flutter app; the key and Play credentials are in the repository's secrets.
 
-1. `version` in `package.json` (`npm version <version> --no-git-tag-version`) und `versionCode` in
-   `app.config.ts` erhöhen. Google Play nimmt jeden `versionCode` nur einmal an.
-2. `CHANGELOG.md` ergänzen und mit dem Namen der Version committen.
-3. `git tag -a v<version> -m "$(git shortlog <letzter Tag>..HEAD)"` und `git push --follow-tags`.
-4. In den Beta-Track laden: `gh workflow run release-android.yml --ref v<version> -f lane=beta`
-5. Beta testen, dann für alle freigeben:
+1. Increase `version` in `package.json` (`npm version <version> --no-git-tag-version`) and `versionCode` in
+   `app.config.ts`. Google Play accepts each `versionCode` only once.
+2. Update `CHANGELOG.md` and commit with the name of the version.
+3. `git tag -a v<version> -m "$(git shortlog <last tag>..HEAD)"` and `git push --follow-tags`.
+4. Upload to the beta track: `gh workflow run release-android.yml --ref v<version> -f lane=beta`
+5. Test the beta, then release it to everyone:
    `gh workflow run release-android.yml --ref v<version> -f lane=promote_to_production`
-6. GitHub-Release mit dem Changelog der Version anlegen.
+6. Create a GitHub release with the version's changelog.
 
-Google Sign-In funktioniert nur, wenn der SHA-1 des Play-App-Signing-Keys im Firebase-Projekt
-`fling-list` eingetragen ist (ist er seit 1.0.0). Danach muss `firebase/prod/google-services.json` neu
-heruntergeladen werden.
+Google Sign-In only works if the SHA-1 of the Play app signing key is registered in the Firebase project
+`fling-list` (it has been since 1.0.0). After that, `firebase/prod/google-services.json` must be
+downloaded again.
 
-Das App-Icon liegt als SVG in `assets/icon-src/`; die PNGs in `assets/images/` sind mit
-`rsvg-convert -w 1024 -h 1024` daraus erzeugt.
+The app icon is stored as SVG in `assets/icon-src/`; the PNGs in `assets/images/` are generated from it
+with `rsvg-convert -w 1024 -h 1024`.
 
-Security Rules und Indizes deployt der CI-Workflow bei jedem Push auf `main` nach `fling-list`.
+The CI workflow deploys security rules and indexes to `fling-list` on every push to `main`.
 
-EAS ist nicht eingerichtet; `eas.json` enthält nur ein Profil für Development Builds. EAS Update
-(Hotfixes ohne Play Store) schaltet sich in `app.config.ts` ein, sobald `EAS_PROJECT_ID` gesetzt ist.
+EAS is not set up; `eas.json` only contains a profile for development builds. EAS Update
+(hotfixes without the Play Store) is enabled in `app.config.ts` as soon as `EAS_PROJECT_ID` is set.
 
-## Hinweise
+## Notes
 
-- **Die bisherige Flutter-App (0.11.x) läuft auf demselben Projekt `fling-list` weiter**, als App und im
-  Web. Ihre Daten (`users`, `households/{id}/members`, `lists`, `templates`) liest die neue App nur für die
-  Übernahme (`src/legacy/`, Spezifikation 6.6) und löscht sie nie; sie ergänzt am alten Haushalt nur
-  `importedInto`. Die Indizes in `firestore.indexes.json` und die deployten Cloud Functions werden nur noch
-  für die alte App gebraucht, die mit „Legacy“ markierten Teile von `firestore.rules` für beides.
-- Der Firestore-Emulator-Test nutzt `firebase@13.1.0` als devDependency. Die Version muss zu der von
-  `@react-native-firebase/app` mitgebrachten passen, sonst lädt `@firebase/rules-unit-testing` zwei
-  Kopien des compat-SDKs.
-- iOS ist nicht eingerichtet (fehlende `GoogleService-Info.plist`, „Sign in with Apple“ für den App Store).
+- **The previous Flutter app (0.11.x) keeps running on the same project `fling-list`**, as an app and on
+  the web. The new app reads its data (`users`, `households/{id}/members`, `lists`, `templates`) only for the
+  import (`src/legacy/`, specification 6.6) and never deletes it; it only adds `importedInto` to the old
+  household. The indexes in `firestore.indexes.json` and the deployed Cloud Functions are only needed
+  for the old app, the parts of `firestore.rules` marked “Legacy” for both.
+- The Firestore emulator test uses `firebase@13.1.0` as a devDependency. The version must match the one
+  that ships with `@react-native-firebase/app`, otherwise `@firebase/rules-unit-testing` loads two
+  copies of the compat SDK.
+- iOS is not set up (missing `GoogleService-Info.plist`, “Sign in with Apple” for the App Store).

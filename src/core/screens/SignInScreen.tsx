@@ -2,11 +2,13 @@ import { statusCodes } from '@react-native-google-signin/google-signin';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useI18n } from '../../i18n';
 import { Button, Centered } from '../../ui/components';
 import { colors } from '../../ui/theme';
 import { signInWithGoogle } from '../auth';
 
 export function SignInScreen() {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
 
   async function signIn() {
@@ -16,7 +18,7 @@ export function SignInScreen() {
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code !== statusCodes.IN_PROGRESS) {
-        Alert.alert('Anmeldung fehlgeschlagen', error instanceof Error ? error.message : String(error));
+        Alert.alert(t('signIn.failed'), error instanceof Error ? error.message : String(error));
       }
     } finally {
       setBusy(false);
@@ -27,8 +29,8 @@ export function SignInScreen() {
     <SafeAreaView style={styles.screen}>
       <Centered>
         <Text style={styles.title}>Fling</Text>
-        <Text style={styles.subtitle}>Einkaufsliste für euren Haushalt</Text>
-        <Button title="Mit Google anmelden" loading={busy} onPress={signIn} style={styles.button} />
+        <Text style={styles.subtitle}>{t('signIn.subtitle')}</Text>
+        <Button title={t('signIn.google')} loading={busy} onPress={signIn} style={styles.button} />
       </Centered>
     </SafeAreaView>
   );

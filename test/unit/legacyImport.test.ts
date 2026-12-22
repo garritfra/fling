@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Recipe, ShoppingItem, type Ingredient, type Label, type List, type WithId } from '../../schema';
+import { setCurrentLanguage } from '../../src/i18n/core';
 import { newIngredient } from '../../src/lib/catalog';
 import { describeLegacyHousehold, legacyHouseholdIds, type LegacyHousehold } from '../../src/legacy/data';
 import { planImport, type ImportTarget } from '../../src/legacy/plan';
@@ -9,99 +10,99 @@ const options = { personId: 'garrit', timestamp: ts };
 
 const target: ImportTarget = {
   labels: [
-    { id: 'drogerie', name: 'Drogerie', createdAt: ts(0) },
-    { id: 'kuehlregal', name: 'Kühlregal', createdAt: ts(1) },
+    { id: 'toiletries', name: 'Toiletries', createdAt: ts(0) },
+    { id: 'chilled', name: 'Chilled', createdAt: ts(1) },
   ] satisfies WithId<Label>[],
-  lists: [{ id: 'supermarkt', name: 'Supermarkt', labelIds: ['kuehlregal'], createdAt: ts(0) }] satisfies WithId<List>[],
-  ingredients: [{ id: 'milk', ...newIngredient('Milch', ['kuehlregal']) }] satisfies WithId<Ingredient>[],
+  lists: [{ id: 'supermarket', name: 'Supermarket', labelIds: ['chilled'], createdAt: ts(0) }] satisfies WithId<List>[],
+  ingredients: [{ id: 'milk', ...newIngredient('Milk', ['chilled']) }] satisfies WithId<Ingredient>[],
 };
 
 let nextId = 0;
 const item = (text: string, { checked = false, tags = [] as string[] } = {}) => ({ id: `i${nextId++}`, text, checked, tags });
 const old = (parts: Partial<LegacyHousehold>): LegacyHousehold => ({
   id: 'old',
-  name: 'Zuhause',
+  name: 'Home',
   importedElsewhere: false,
   lists: [],
   templates: [],
   ...parts,
 });
 
-describe('Übernahme alter Listen', () => {
-  it('macht aus einer Liste Label und Liste, aus offenen Einträgen Artikel auf der Einkaufsliste', () => {
+describe('Importing old lists', () => {
+  it('turns a list into a label and a list, and open entries into items on the shopping list', () => {
     const plan = planImport(
-      [old({ lists: [{ id: 'l1', name: 'dm', items: [item('2 Zahnbürsten'), item('Seife', { checked: true })] }] })],
+      [old({ lists: [{ id: 'l1', name: 'Drugstore', items: [item('2 toothbrushes'), item('Soap', { checked: true })] }] })],
       target,
       options,
     );
-    expect(plan.labels.map((l) => l.name)).toEqual(['dm']);
-    expect(plan.lists).toMatchObject([{ name: 'dm', labelIds: [plan.labels[0].id] }]);
+    expect(plan.labels.map((l) => l.name)).toEqual(['Drugstore']);
+    expect(plan.lists).toMatchObject([{ name: 'Drugstore', labelIds: [plan.labels[0].id] }]);
     expect(plan.ingredients.map((i) => [i.name, i.labelIds])).toEqual([
-      ['Zahnbürsten', [plan.labels[0].id]],
-      ['Seife', [plan.labels[0].id]],
+      ['Toothbrushes', [plan.labels[0].id]],
+      ['Soap', [plan.labels[0].id]],
     ]);
-    // Erledigtes wird nur Artikel.
+    // Checked entries only become items.
     expect(plan.shoppingItems).toMatchObject([{ ingredientId: plan.ingredients[0].id, amount: 2, unit: 'stk', createdBy: 'garrit' }]);
     plan.shoppingItems.forEach((entry) => expect(ShoppingItem.safeParse(entry).success).toBe(true));
   });
 
-  it('verwendet vorhandene Labels, Listen und Artikel weiter', () => {
+  it('reuses existing labels, lists and items', () => {
     const plan = planImport(
       [
         old({
           lists: [
-            { id: 'l1', name: 'drogerie ', items: [item('milch')] },
-            { id: 'l2', name: 'Supermarkt', items: [item('Milch')] },
+            { id: 'l1', name: 'toiletries ', items: [item('milk')] },
+            { id: 'l2', name: 'Supermarket', items: [item('Milk')] },
           ],
         }),
       ],
       target,
       options,
     );
-    expect(plan.labels.map((l) => l.name)).toEqual(['Supermarkt']);
-    expect(plan.lists).toMatchObject([{ name: 'drogerie', labelIds: ['drogerie'] }]);
-    expect(plan.listLabels).toEqual([{ listId: 'supermarkt', labelIds: [plan.labels[0].id] }]);
+    expect(plan.labels.map((l) => l.name)).toEqual(['Supermarket']);
+    expect(plan.lists).toMatchObject([{ name: 'toiletries', labelIds: ['toiletries'] }]);
+    expect(plan.listLabels).toEqual([{ listId: 'supermarket', labelIds: [plan.labels[0].id] }]);
     expect(plan.ingredients).toEqual([]);
-    expect(plan.ingredientLabels).toEqual([{ ingredientId: 'milk', labelIds: ['drogerie', plan.labels[0].id] }]);
+    expect(plan.ingredientLabels).toEqual([{ ingredientId: 'milk', labelIds: ['toiletries', plan.labels[0].id] }]);
   });
 
-  it('behält leere Listen und legt für „Alle“ keine zweite Liste an', () => {
+  it.each(['All', 'Alle'])('keeps empty lists and does not create a second list for “%s”', (all) => {
     const plan = planImport(
-      [old({ lists: [{ id: 'l1', name: 'Baumarkt', items: [] }, { id: 'l2', name: 'Alle', items: [item('Brot')] }] })],
+      [old({ lists: [{ id: 'l1', name: 'DIY store', items: [] }, { id: 'l2', name: all, items: [item('Bread')] }] })],
       target,
       options,
     );
-    expect(plan.lists.map((l) => l.name)).toEqual(['Baumarkt']);
+    expect(plan.lists.map((l) => l.name)).toEqual(['DIY store']);
     expect(plan.shoppingItems).toHaveLength(1);
   });
 
-  it('verliert keinen Text, den der Parser als Zusatz abtrennt', () => {
-    const texts = ['Brot, Butter', 'Käse (gerieben)', '12', '200 g Mehl, Type 405'];
+  it('loses no text that the parser splits off as a note', () => {
+    const texts = ['Bread, butter', 'Cheese (grated)', '12', '200 g flour, whole wheat'];
     const plan = planImport([old({ lists: [{ id: 'l', name: 'L', items: texts.map((t) => item(t)) }] })], target, options);
-    expect(plan.ingredients.map((i) => i.name).sort()).toEqual(['12', 'Brot, Butter', 'Käse, gerieben', 'Mehl, Type 405']);
+    expect(plan.ingredients.map((i) => i.name).sort()).toEqual(['12', 'Bread, butter', 'Cheese, grated', 'Flour, whole wheat']);
   });
 
-  it('macht aus Tags Labels, aber nicht aus dem Namen einer angewendeten Vorlage', () => {
+  it('turns tags into labels, but not the name of an applied template', () => {
     const plan = planImport(
       [
         old({
-          lists: [{ id: 'l1', name: 'dm', items: [item('Nudeln', { tags: ['Lasagne', 'Vorrat', ' '] })] }],
-          templates: [{ id: 't1', name: 'Lasagne', items: [] }],
+          lists: [{ id: 'l1', name: 'Drugstore', items: [item('Pasta', { tags: ['Lasagna', 'Pantry', ' '] })] }],
+          templates: [{ id: 't1', name: 'Lasagna', items: [] }],
         }),
       ],
       target,
       options,
     );
-    expect(plan.labels.map((l) => l.name)).toEqual(['dm', 'Vorrat']);
+    expect(plan.labels.map((l) => l.name)).toEqual(['Drugstore', 'Pantry']);
     expect(plan.ingredients[0].labelIds).toEqual(plan.labels.map((l) => l.id));
   });
 
-  it('macht aus einer Vorlage ein gültiges Rezept mit denselben Artikeln', () => {
+  it('turns a template into a valid recipe with the same items', () => {
     const plan = planImport(
       [
         old({
-          lists: [{ id: 'l1', name: 'dm', items: [item('Hackfleisch')] }],
-          templates: [{ id: 't1', name: 'Lasagne', items: [item('500 g Hackfleisch', { tags: ['Fleisch'] }), item('Milch')] }],
+          lists: [{ id: 'l1', name: 'Drugstore', items: [item('Ground beef')] }],
+          templates: [{ id: 't1', name: 'Lasagna', items: [item('500 g ground beef', { tags: ['Meat'] }), item('Milk')] }],
         }),
       ],
       target,
@@ -109,23 +110,23 @@ describe('Übernahme alter Listen', () => {
     );
     const [recipe] = plan.recipes;
     expect(Recipe.safeParse(recipe).success).toBe(true);
-    expect(recipe).toMatchObject({ id: 'legacy-t1', name: 'Lasagne', recipeIngredient: ['500 g Hackfleisch', 'Milch'] });
+    expect(recipe).toMatchObject({ id: 'legacy-t1', name: 'Lasagna', recipeIngredient: ['500 g ground beef', 'Milk'] });
     const [meat] = plan.ingredients;
     expect(recipe.ext.ingredients).toEqual([
-      { raw: '500 g Hackfleisch', ingredientId: meat.id, amount: 500, unit: 'g' },
-      { raw: 'Milch', ingredientId: 'milk' },
+      { raw: '500 g ground beef', ingredientId: meat.id, amount: 500, unit: 'g' },
+      { raw: 'Milk', ingredientId: 'milk' },
     ]);
     expect(plan.ingredients).toHaveLength(1);
     expect(meat.labelIds).toEqual(plan.labels.map((l) => l.id));
-    // Vorlagen landen nicht auf der Einkaufsliste.
+    // Templates do not end up on the shopping list.
     expect(plan.shoppingItems).toHaveLength(1);
   });
 
-  it('erzeugt beim zweiten Versuch dieselben Dokumente, auch wenn der erste schon etwas geschrieben hat', () => {
+  it('creates the same documents on the second attempt, even if the first one already wrote something', () => {
     const households = [
       old({
-        lists: [{ id: 'l1', name: 'dm', items: [item('Käse/Wurst'), item('100 % Saft')] }],
-        templates: [{ id: 't1', name: 'Lasagne', items: [item('Nudelplatten')] }],
+        lists: [{ id: 'l1', name: 'Drugstore', items: [item('Käse/Wurst'), item('100 % juice')] }],
+        templates: [{ id: 't1', name: 'Lasagna', items: [item('Pasta sheets')] }],
       }),
     ];
     const first = planImport(households, target, options);
@@ -149,11 +150,11 @@ describe('Übernahme alter Listen', () => {
     expect(afterwards.recipes[0].ext).toEqual(first.recipes[0].ext);
   });
 
-  it('führt gleichnamige Listen aus mehreren alten Haushalten zusammen', () => {
+  it('merges lists with the same name from several old households', () => {
     const plan = planImport(
       [
-        old({ id: 'a', lists: [{ id: 'l1', name: 'Einkauf', items: [item('Brot')] }] }),
-        old({ id: 'b', lists: [{ id: 'l2', name: 'einkauf', items: [item('Brot')] }] }),
+        old({ id: 'a', lists: [{ id: 'l1', name: 'Groceries', items: [item('Bread')] }] }),
+        old({ id: 'b', lists: [{ id: 'l2', name: 'groceries', items: [item('Bread')] }] }),
       ],
       target,
       options,
@@ -164,15 +165,20 @@ describe('Übernahme alter Listen', () => {
   });
 });
 
-describe('Alte Haushalte finden', () => {
-  it('liest alle Felder, den zuletzt gewählten zuerst und jeden einmal', () => {
+describe('Finding old households', () => {
+  it('reads all fields, the last selected one first and each one once', () => {
     expect(legacyHouseholdIds({ households: ['a', 'b'], current_household: 'b', household_ids: ['a', 'c'], current_household_id: null })).toEqual(['b', 'a', 'c']);
     expect(legacyHouseholdIds(undefined)).toEqual([]);
     expect(legacyHouseholdIds({ households: [] })).toEqual([]);
   });
 
-  it('beschreibt, was sich übernehmen lässt', () => {
+  afterEach(() => setCurrentLanguage('en'));
+
+  it('describes what can be imported', () => {
     const collection = { id: 'x', name: 'x', items: [] };
+    expect(describeLegacyHousehold(old({ lists: [collection, collection], templates: [collection] }))).toBe('2 lists, 1 template');
+    expect(describeLegacyHousehold(old({ lists: [collection] }))).toBe('1 list');
+    setCurrentLanguage('de');
     expect(describeLegacyHousehold(old({ lists: [collection, collection], templates: [collection] }))).toBe('2 Listen, 1 Vorlage');
     expect(describeLegacyHousehold(old({ lists: [collection] }))).toBe('1 Liste');
   });

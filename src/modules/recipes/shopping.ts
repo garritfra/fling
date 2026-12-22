@@ -1,4 +1,5 @@
 import type { Ingredient, Recipe, ShoppingItem, Unit, WithId } from '../../../schema';
+import { currentLanguage, translators, type Language } from '../../i18n/core';
 import { formatTotals, sumAmounts } from '../shopping/grouping';
 import { normalizeName } from '../../lib/catalog';
 import { isPortionWord, parseRecipeLine } from './ingredientLine';
@@ -6,25 +7,25 @@ import { resolveIngredient } from './resolve';
 import { scaleFactor } from './scaling';
 
 /**
- * Übernahme eines Rezepts auf die Einkaufsliste: Mengen skalieren, pro Zutat zusammenfassen und
- * auf das bringen, was man im Laden braucht. Was Vorrat ist, wird nur markiert – ob es trotzdem
- * auf die Liste kommt, entscheidet der Prüfschritt.
+ * Adding a recipe to the shopping list: scale amounts, combine them per ingredient and turn them into
+ * what you need in the shop. Pantry items are only marked, the review step decides whether they go on
+ * the list anyway.
  */
 export interface ShoppingCandidate {
-  /** Eindeutig innerhalb des Rezepts. */
+  /** Unique within the recipe. */
   key: string;
-  /** Fehlt, wenn es den Artikel nicht mehr gibt: Er wird beim Übernehmen unter `name` neu angelegt. */
+  /** Missing if the item no longer exists: it is created again as `name` when adding. */
   ingredientId?: string;
   name: string;
-  /** In Basiseinheit; fehlt, wenn die Menge beim Einkaufen nichts sagt ("2 EL Öl", "1 Prise Salz"). */
+  /** In the base unit; missing if the amount says nothing when shopping ("2 tbsp oil", "1 pinch of salt"). */
   amount?: number;
   unit?: Unit;
   pantryStaple: boolean;
 }
 
-/** Einheiten, die man ganz kauft. */
+/** Units that are bought whole. */
 const WHOLE_UNITS: Unit[] = ['stk', 'bund', 'dose', 'packung'];
-/** Küchenmaße sagen im Laden nichts. */
+/** Kitchen measures say nothing in the shop. */
 const KITCHEN_UNITS: Unit[] = ['el', 'tl', 'prise'];
 
 function shoppingAmount(
@@ -35,9 +36,9 @@ function shoppingAmount(
   const unit = entry.unit ?? 'stk';
   if (KITCHEN_UNITS.includes(unit)) return undefined;
   if (unit === 'stk') {
-    // "2 Zehen Knoblauch", "2 Knoblauchzehen": eine Kleinstmenge, gekauft wird die Zutat.
+    // "2 cloves of garlic", "2 garlic cloves": a small portion, what you buy is the ingredient.
     const { countWord, name } = parseRecipeLine(entry.raw);
-    if (isPortionWord(countWord) || /zehen?$/i.test(name)) return undefined;
+    if (isPortionWord(countWord) || /(?:zehen?|\s(?:cloves?|leaf|leaves|sprigs?|slices?))$/i.test(name)) return undefined;
   }
   return { amount: entry.amount * factor, unit };
 }
@@ -54,7 +55,7 @@ export function shoppingCandidates(
     const ingredient = resolveIngredient(entry, catalog);
     const name = ingredient?.name ?? parseRecipeLine(entry.raw).ingredientName;
     const scaled = shoppingAmount(entry, factor);
-    const key = `${ingredient?.id ?? `neu:${normalizeName(name)}`}:${scaled?.unit ?? ''}`;
+    const key = `${ingredient?.id ?? `new:${normalizeName(name)}`}:${scaled?.unit ?? ''}`;
     const existing = merged.get(key);
     if (existing) {
       if (scaled && existing.amount !== undefined) existing.amount += scaled.amount;
@@ -72,19 +73,21 @@ export function shoppingCandidates(
   return [...merged.values()].map((candidate) => {
     if (candidate.amount === undefined || !candidate.unit) return candidate;
     const whole = WHOLE_UNITS.includes(candidate.unit);
-    // Halbe Eier gibt es nicht; Gramm und Milliliter auf ganze Zahlen.
+    // There are no half eggs; grams and milliliters are rounded to whole numbers.
     return { ...candidate, amount: whole ? Math.ceil(candidate.amount - 1e-9) : Math.max(1, Math.round(candidate.amount)) };
   });
 }
 
 /**
- * Vermerk im Prüfschritt für Artikel, die schon offen (nicht abgehakt) auf der Einkaufsliste
- * stehen: "schon auf der Liste: 500 g" – ohne Menge, wenn keiner der offenen Einträge eine hat.
- * Schlüssel ist die `ingredientId`.
+ * Note in the review step for items that are already open (not checked) on the shopping list:
+ * "already on the list: 500 g", without an amount if none of the open entries has one.
+ * The key is the `ingredientId`.
  */
 export function alreadyOnList(
   items: Pick<ShoppingItem, 'ingredientId' | 'amount' | 'unit' | 'checkedAt'>[],
+  language: Language = currentLanguage(),
 ): Map<string, string> {
+  const t = translators[language];
   const open = new Map<string, Pick<ShoppingItem, 'amount' | 'unit'>[]>();
   for (const item of items) {
     if (item.checkedAt) continue;
@@ -92,8 +95,8 @@ export function alreadyOnList(
   }
   return new Map(
     [...open].map(([ingredientId, entries]) => {
-      const totals = formatTotals(sumAmounts(entries));
-      return [ingredientId, totals ? `schon auf der Liste: ${totals}` : 'schon auf der Liste'];
+      const totals = formatTotals(sumAmounts(entries), language);
+      return [ingredientId, totals ? t('recipeShopping.onListAmount', { amount: totals }) : t('recipeShopping.onList')];
     }),
   );
 }

@@ -13,11 +13,11 @@ import { db, fireAndForget } from '../core/firebase';
 import { householdCollection } from '../core/paths';
 import { useQuery } from '../core/useQuery';
 import { mergedAliases, mergedLabelIds, newIngredient, normalizeName } from '../lib/catalog';
-import { ALL_LIST_ID, ALL_LIST_NAME } from '../lib/lists';
+import { ALL_LIST_ID } from '../lib/lists';
 
 /**
- * Der Katalog des Haushalts: Artikel, Labels und Listen. Wird von allen Modulen genutzt.
- * Wie überall: Schreibvorgänge ohne await, sie wirken sofort im lokalen Cache.
+ * The household's catalog: items, labels and lists. Used by all modules.
+ * As everywhere: writes are not awaited, they take effect in the local cache immediately.
  */
 
 const ingredientsCollection = (householdId: string) => householdCollection(householdId, 'ingredients');
@@ -25,14 +25,14 @@ const labelsCollection = (householdId: string) => householdCollection(householdI
 const listsCollection = (householdId: string) => householdCollection(householdId, 'lists');
 
 // ---------------------------------------------------------------------------
-// Artikel
+// Items (called "ingredients" in code and Firestore)
 // ---------------------------------------------------------------------------
 
 export function useIngredients(householdId: string) {
   return useQuery(`ingredients:${householdId}`, () => ingredientsCollection(householdId), Ingredient);
 }
 
-/** Legt einen Artikel an und liefert sofort seine ID. Neue Artikel starten ohne Label. */
+/** Creates an item and returns its id immediately. New items start without a label. */
 export function createIngredient(householdId: string, name: string, labelIds: string[] = [], pantryStaple = false): string {
   const ref = doc(ingredientsCollection(householdId));
   fireAndForget(setDoc(ref, newIngredient(name, labelIds, pantryStaple)));
@@ -49,7 +49,7 @@ export function updateIngredient(
   fireAndForget(updateDoc(doc(ingredientsCollection(householdId), ingredientId), update));
 }
 
-/** Ein Label an- oder abwählen. arrayUnion/arrayRemove, damit zwei Geräte sich nicht überschreiben. */
+/** Selects or deselects a label. arrayUnion/arrayRemove keep two devices from overwriting each other. */
 export function setIngredientLabel(householdId: string, ingredientId: string, labelId: string, selected: boolean): void {
   fireAndForget(
     updateDoc(doc(ingredientsCollection(householdId), ingredientId), {
@@ -58,7 +58,7 @@ export function setIngredientLabel(householdId: string, ingredientId: string, la
   );
 }
 
-/** Merkt sich einen weiteren Namen für den Artikel, z. B. "Knoblauchzehe" für "Knoblauch". */
+/** Remembers another name for the item, e.g. "garlic clove" for "garlic". */
 export function addAlias(householdId: string, ingredientId: string, alias: string): void {
   const normalized = normalizeName(alias);
   if (!normalized) return;
@@ -70,8 +70,8 @@ export function removeAlias(householdId: string, ingredientId: string, alias: st
 }
 
 /**
- * Doppelte Artikel zusammenführen: `source` wird zum Alias von `target` und gelöscht.
- * Verweise anderer Module müssen vorher über deren eigene Funktionen umgehängt werden.
+ * Merges duplicate items: `source` becomes an alias of `target` and is deleted.
+ * References from other modules must be moved first, through those modules' own functions.
  */
 export function mergeIngredientInto(householdId: string, target: WithId<Ingredient>, source: WithId<Ingredient>): void {
   const col = ingredientsCollection(householdId);
@@ -82,8 +82,8 @@ export function mergeIngredientInto(householdId: string, target: WithId<Ingredie
 }
 
 /**
- * Löscht den Artikel. Einträge anderer Module, die auf ihn verweisen, räumt der Aufrufer vorher
- * über deren Schnittstellen auf (Einkaufsliste). Rezepte behalten ihre Zutatenzeilen als Text.
+ * Deletes the item. The caller first cleans up entries of other modules that refer to it, through
+ * their interfaces (shopping list). Recipes keep their ingredient lines as text.
  */
 export function deleteIngredient(householdId: string, ingredientId: string): void {
   fireAndForget(deleteDoc(doc(ingredientsCollection(householdId), ingredientId)));
@@ -108,7 +108,7 @@ export function renameLabel(householdId: string, labelId: string, name: string):
   fireAndForget(updateDoc(doc(labelsCollection(householdId), labelId), { name: name.trim() }));
 }
 
-/** Löscht das Label und entfernt es von allen Artikeln und aus allen Listen. */
+/** Deletes the label and removes it from all items and lists. */
 export function deleteLabel(
   householdId: string,
   labelId: string,
@@ -129,10 +129,10 @@ export function deleteLabel(
 }
 
 // ---------------------------------------------------------------------------
-// Listen
+// Lists
 // ---------------------------------------------------------------------------
 
-/** Alle Listen des Haushalts. Die eingebaute Liste "Alle" ist nur dabei, wenn ihre Reihenfolge gespeichert wurde. */
+/** All lists of the household. The built-in list "All" is only included once its order was saved. */
 export function useLists(householdId: string) {
   return useQuery(`lists:${householdId}`, () => listsCollection(householdId), List);
 }
@@ -149,13 +149,14 @@ export function renameList(householdId: string, listId: string, name: string): v
 }
 
 /**
- * Setzt die Labels einer Liste in Laufreihenfolge. Für "Alle" (`ALL_LIST_ID`) wird damit nur die
- * Reihenfolge festgelegt; das Dokument entsteht beim ersten Sortieren.
+ * Sets the labels of a list in walking order. For "All" (`ALL_LIST_ID`) this only defines the
+ * order; the document is created the first time it is sorted.
  */
 export function setListLabels(householdId: string, listId: string, labelIds: string[]): void {
   const ref = doc(listsCollection(householdId), listId);
   if (listId === ALL_LIST_ID) {
-    const list: List = { name: ALL_LIST_NAME, labelIds, createdAt: Timestamp.fromMillis(0) };
+    // The stored name is never shown: the UI translates the name of the built-in list.
+    const list: List = { name: 'All', labelIds, createdAt: Timestamp.fromMillis(0) };
     fireAndForget(setDoc(ref, list));
   } else {
     fireAndForget(updateDoc(ref, { labelIds }));

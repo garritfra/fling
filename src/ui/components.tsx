@@ -11,6 +11,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import { useI18n } from '../i18n';
 import { colors, spacing } from './theme';
 
 export function Button({
@@ -57,7 +58,7 @@ export function Button({
   );
 }
 
-/** Das Feld hinter `Input`, z. B. um den Cursor hineinzusetzen. */
+/** The field behind `Input`, e.g. to focus it. */
 export type InputRef = ComponentRef<typeof TextInput>;
 
 export function Input(props: TextInputProps & { ref?: Ref<InputRef> }) {
@@ -65,14 +66,14 @@ export function Input(props: TextInputProps & { ref?: Ref<InputRef> }) {
 }
 
 /**
- * Textfeld für einen gespeicherten Wert, der ohne Speichern-Knopf geändert wird (z. B. ein Name).
+ * Text field for a stored value that is changed without a save button (e.g. a name).
  *
- * Übernommen wird, wenn das Feld den Cursor abgibt – aber auch, wenn die Tastatur zugeht oder das
- * Feld verschwindet. Beides passiert, ohne dass das Feld den Cursor abgibt: Wer nach dem Tippen
- * die Tastatur schließt oder gleich „Fertig“ bzw. „Zurück“ antippt, hätte sonst nichts geändert.
+ * The text is committed when the field loses focus, but also when the keyboard closes or the field
+ * disappears. Both happen without the field losing focus: users who close the keyboard after typing
+ * or tap "Done" or "Back" right away would otherwise have changed nothing.
  *
- * `onCommit` bekommt den getrimmten Text. Liefert es `false` (nicht lesbar), steht wieder der
- * gespeicherte Wert im Feld. Leerer Text wird nur mit `allowEmpty` übernommen.
+ * `onCommit` receives the trimmed text. If it returns `false` (not readable), the field shows the
+ * stored value again. Empty text is only committed with `allowEmpty`.
  */
 export function CommitInput({
   value,
@@ -86,7 +87,7 @@ export function CommitInput({
   ref?: Ref<InputRef>;
 }) {
   const [text, setText] = useState(value);
-  // Ändert sich der gespeicherte Wert (auch von einem anderen Gerät), zeigt das Feld ihn.
+  // If the stored value changes (also from another device), the field shows it.
   const [shown, setShown] = useState(value);
   if (value !== shown) {
     setShown(value);
@@ -94,14 +95,14 @@ export function CommitInput({
   }
 
   const latest = useRef({ text, value, onCommit, allowEmpty });
-  /** Zuletzt übernommener Text – bis der gespeicherte Wert nachzieht, wird er nicht noch einmal übernommen. */
+  /** Last committed text. It is not committed again until the stored value catches up. */
   const committed = useRef<string | null>(null);
   useEffect(() => {
     if (latest.current.value !== value) committed.current = null;
     latest.current = { text, value, onCommit, allowEmpty };
   });
 
-  /** Liefert `false`, wenn der Text nicht übernommen werden kann. */
+  /** Returns `false` if the text cannot be committed. */
   const commit = useCallback((): boolean => {
     const current = latest.current;
     const trimmed = current.text.trim();
@@ -154,13 +155,14 @@ export function Chip({
   );
 }
 
-/** Ganzzahl mit Minus/Plus, z. B. Portionen. */
+/** Integer with minus/plus, e.g. servings. */
 export function Stepper({ value, onChange, min = 1 }: { value: number; onChange: (value: number) => void; min?: number }) {
+  const { t } = useI18n();
   const step = (delta: number) => onChange(Math.max(min, Math.round(value) + delta));
   return (
     <View style={styles.stepper}>
       <Pressable
-        accessibilityLabel="Weniger"
+        accessibilityLabel={t('stepper.less')}
         hitSlop={8}
         disabled={value <= min}
         onPress={() => step(-1)}
@@ -169,7 +171,7 @@ export function Stepper({ value, onChange, min = 1 }: { value: number; onChange:
         <Text style={styles.stepperSign}>−</Text>
       </Pressable>
       <Text style={styles.stepperValue}>{value}</Text>
-      <Pressable accessibilityLabel="Mehr" hitSlop={8} onPress={() => step(1)} style={styles.stepperButton}>
+      <Pressable accessibilityLabel={t('stepper.more')} hitSlop={8} onPress={() => step(1)} style={styles.stepperButton}>
         <Text style={styles.stepperSign}>+</Text>
       </Pressable>
     </View>
@@ -177,8 +179,8 @@ export function Stepper({ value, onChange, min = 1 }: { value: number; onChange:
 }
 
 /**
- * Hält den Inhalt über der Tastatur. Die App zeichnet bis unter die Systemleisten (edge-to-edge),
- * deshalb verkleinert Android das Fenster nicht von selbst, wenn die Tastatur aufgeht.
+ * Keeps the content above the keyboard. The app draws below the system bars (edge-to-edge), so
+ * Android does not shrink the window on its own when the keyboard opens.
  */
 export function KeyboardAvoid({
   children,
@@ -187,7 +189,7 @@ export function KeyboardAvoid({
 }: {
   children: ReactNode;
   style?: ViewStyle;
-  /** Höhe dessen, was über diesem Bereich liegt – bei Screens mit Stack-Header dessen Höhe (`useHeaderHeight`). */
+  /** Height of whatever is above this area. On screens with a stack header, its height (`useHeaderHeight`). */
   offset?: number;
 }) {
   return (

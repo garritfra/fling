@@ -1,14 +1,15 @@
 import type { Ingredient, RecipeDraft, SchemaOrgRecipe, WithId } from '../../../schema';
+import { t } from '../../i18n/core';
 import { findIngredient } from '../../lib/catalog';
 import { parseDuration, toIsoDuration } from './duration';
 import { parseRecipeLine } from './ingredientLine';
 
 /**
- * URL-Import, komplett in der App: HTML laden, schema.org-JSON-LD auslesen, Zutatenzeilen mit dem
- * gemeinsamen Parser zerlegen, auf den Katalog abbilden. Das Ergebnis ist immer ein Entwurf.
+ * URL import, entirely in the app: load the HTML, read the schema.org JSON-LD, split ingredient lines
+ * with the shared parser, map them to the catalog. The result is always a draft.
  */
 
-/** Fehler mit einer Meldung, die dem Nutzer angezeigt werden kann. */
+/** An error with a message that can be shown to the user. */
 export class ImportError extends Error {}
 
 const DEFAULT_SERVINGS = 4;
@@ -26,7 +27,7 @@ function toArray(value: unknown): unknown[] {
 }
 
 // ---------------------------------------------------------------------------
-// Text bereinigen
+// Clean up text
 // ---------------------------------------------------------------------------
 
 const namedEntities: Record<string, string> = {
@@ -65,7 +66,7 @@ function decodeEntity(match: string, body: string): string {
   return namedEntities[body] ?? match;
 }
 
-/** Entfernt HTML-Tags und -Entities. Absätze und Zeilenumbrüche bleiben als `\n` erhalten. */
+/** Removes HTML tags and entities. Paragraphs and line breaks are kept as `\n`. */
 export function cleanText(input: string): string {
   return input
     .replace(/<br\s*\/?>|<\/p>|<\/li>|<\/div>/gi, '\n')
@@ -90,7 +91,7 @@ function firstText(...values: unknown[]): string | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// JSON-LD finden
+// Find JSON-LD
 // ---------------------------------------------------------------------------
 
 const LD_SCRIPT = /<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi;
@@ -106,7 +107,7 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(body);
   } catch {
-    // Manche Seiten schreiben rohe Zeilenumbrüche in Strings.
+    // Some sites write raw line breaks in strings.
     try {
       return JSON.parse(body.replace(/\p{Cc}+/gu, ' '));
     } catch {
@@ -116,7 +117,7 @@ function parseJson(text: string): unknown {
 }
 
 function isRecipe(node: JsonObject): boolean {
-  return toArray(node['@type']).some((t) => t === 'Recipe' || t === 'https://schema.org/Recipe');
+  return toArray(node['@type']).some((type) => type === 'Recipe' || type === 'https://schema.org/Recipe');
 }
 
 function findRecipe(node: unknown, depth = 0): JsonObject | undefined {
@@ -133,7 +134,7 @@ function findRecipe(node: unknown, depth = 0): JsonObject | undefined {
   return findRecipe(node['@graph'], depth + 1) ?? findRecipe(node.mainEntity, depth + 1);
 }
 
-/** Sammelt alle Knoten mit `@id`, damit Verweise aufgelöst werden können. */
+/** Collects all nodes with an `@id` so that references can be resolved. */
 function collectIds(node: unknown, index: Map<string, JsonObject>, depth = 0): void {
   if (depth > 4) return;
   if (Array.isArray(node)) {
@@ -146,7 +147,7 @@ function collectIds(node: unknown, index: Map<string, JsonObject>, depth = 0): v
   collectIds(node['@graph'], index, depth + 1);
 }
 
-/** `{ "@id": … }` -> der Knoten, auf den verwiesen wird (z. B. das Bild bei Chefkoch). */
+/** `{ "@id": … }` -> the node it refers to (e.g. the image on chefkoch.de). */
 function resolveRefs(value: unknown, index: Map<string, JsonObject>): unknown {
   if (Array.isArray(value)) return value.map((child) => resolveRefs(child, index));
   if (isObject(value) && typeof value['@id'] === 'string' && Object.keys(value).length === 1) {
@@ -155,7 +156,7 @@ function resolveRefs(value: unknown, index: Map<string, JsonObject>): unknown {
   return value;
 }
 
-/** Liefert das erste schema.org/Recipe aus den JSON-LD-Blöcken einer Seite (roh, nicht normalisiert). */
+/** Returns the first schema.org/Recipe from the JSON-LD blocks of a page (raw, not normalized). */
 export function extractJsonLdRecipe(html: string): JsonObject | undefined {
   for (const match of html.matchAll(LD_SCRIPT)) {
     const document = parseJson(match[1]);
@@ -169,7 +170,7 @@ export function extractJsonLdRecipe(html: string): JsonObject | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// Normalisieren: die vielen erlaubten Formen von schema.org auf das gespeicherte Format bringen
+// Normalize: turn the many forms schema.org allows into the stored format
 // ---------------------------------------------------------------------------
 
 function instructionSteps(node: unknown): string[] {
@@ -193,7 +194,7 @@ function instructionSteps(node: unknown): string[] {
 function absoluteUrl(src: string, pageUrl: string | undefined): string | undefined {
   const value = src.trim();
   if (/^https:\/\//i.test(value)) return value;
-  // Android lädt kein Klartext-HTTP.
+  // Android does not load cleartext HTTP.
   if (/^http:\/\//i.test(value)) return value.replace(/^http:/i, 'https:');
   if (value.startsWith('//')) return `https:${value}`;
   const origin = pageUrl?.match(/^https?:\/\/[^/?#]+/i)?.[0];
@@ -219,11 +220,11 @@ function yieldText(node: unknown): string | undefined {
     .filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
     .map((v) => singleLine(String(v)))
     .filter(Boolean);
-  // ["4", "4 Portionen"] -> die sprechendere Angabe
+  // ["4", "4 servings"] -> the more descriptive one
   return values.find((v) => /\p{L}/u.test(v)) ?? values[0];
 }
 
-/** Basis-Portionen aus recipeYield ("4 Portionen", "4-6", "Ergibt 12 Stück"). */
+/** Base servings from recipeYield ("4 servings", "4-6", "Makes 12"). */
 export function parseServings(recipeYield: string | undefined): number | undefined {
   const match = recipeYield?.match(/\d+(?:[.,]\d+)?/);
   if (!match) return undefined;
@@ -231,25 +232,26 @@ export function parseServings(recipeYield: string | undefined): number | undefin
   return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-/** "Apfelkuchen von heresbach" -> "Apfelkuchen" (Chefkoch hängt den Autor an den Namen). */
+/** "Apple pie by jane" -> "Apple pie" (some sites, e.g. chefkoch.de, append the author to the name). */
 function withoutAuthor(name: string, author: unknown): string {
   for (const entry of toArray(author)) {
     const authorName = typeof entry === 'string' ? entry : isObject(entry) ? entry.name : undefined;
     if (typeof authorName !== 'string' || !authorName.trim()) continue;
-    const suffix = ` von ${authorName.trim()}`;
-    if (name.length > suffix.length && name.endsWith(suffix)) return name.slice(0, -suffix.length).trim();
+    for (const suffix of [` von ${authorName.trim()}`, ` by ${authorName.trim()}`]) {
+      if (name.length > suffix.length && name.endsWith(suffix)) return name.slice(0, -suffix.length).trim();
+    }
   }
   return name;
 }
 
-/** Gesamtzeit in Minuten. Fehlt `totalTime`, zählen Arbeits- und Kochzeit zusammen. */
+/** Total time in minutes. Without `totalTime`, preparation and cooking time are added up. */
 function totalMinutes(raw: JsonObject): number | undefined {
   const duration = (node: unknown) => (typeof node === 'string' ? parseDuration(node) : undefined);
   const parts = (duration(raw.prepTime) ?? 0) + (duration(raw.cookTime) ?? 0);
   return duration(raw.totalTime) ?? (parts > 0 ? parts : undefined);
 }
 
-/** Bringt ein rohes schema.org/Recipe auf die gespeicherten Felder. */
+/** Maps a raw schema.org/Recipe to the stored fields. */
 export function normalizeRecipe(raw: JsonObject, pageUrl?: string): SchemaOrgRecipe {
   const recipeIngredient = toArray(raw.recipeIngredient ?? raw.ingredients)
     .filter((line): line is string => typeof line === 'string')
@@ -257,7 +259,7 @@ export function normalizeRecipe(raw: JsonObject, pageUrl?: string): SchemaOrgRec
     .filter(Boolean);
   const steps = instructionSteps(raw.recipeInstructions);
   if (recipeIngredient.length === 0 && steps.length === 0) {
-    throw new ImportError('Das Rezept auf dieser Seite enthält weder Zutaten noch Schritte.');
+    throw new ImportError(t('import.empty'));
   }
 
   const name = firstText(raw.name, raw.headline);
@@ -269,7 +271,7 @@ export function normalizeRecipe(raw: JsonObject, pageUrl?: string): SchemaOrgRec
   return {
     '@context': 'https://schema.org',
     '@type': 'Recipe',
-    name: name ? withoutAuthor(singleLine(name), raw.author) : 'Rezept ohne Namen',
+    name: name ? withoutAuthor(singleLine(name), raw.author) : t('recipe.unnamed'),
     ...(description ? { description: cleanText(description) } : {}),
     ...(image ? { image } : {}),
     ...(recipeYield ? { recipeYield } : {}),
@@ -282,12 +284,12 @@ export function normalizeRecipe(raw: JsonObject, pageUrl?: string): SchemaOrgRec
 
 export function recipeFromHtml(html: string, pageUrl?: string): SchemaOrgRecipe {
   const raw = extractJsonLdRecipe(html);
-  if (!raw) throw new ImportError('Auf dieser Seite wurde kein Rezept (schema.org) gefunden.');
+  if (!raw) throw new ImportError(t('import.notFound'));
   return normalizeRecipe(raw, pageUrl);
 }
 
 // ---------------------------------------------------------------------------
-// Erweiterung `ext`: Zutatenzeilen zerlegen und auf den Katalog abbilden
+// Extension `ext`: split ingredient lines and map them to the catalog
 // ---------------------------------------------------------------------------
 
 export function buildDraftRecipe(recipe: SchemaOrgRecipe, catalog: WithId<Ingredient>[]): RecipeDraft['recipe'] {
@@ -310,18 +312,18 @@ export function buildDraftRecipe(recipe: SchemaOrgRecipe, catalog: WithId<Ingred
 }
 
 // ---------------------------------------------------------------------------
-// Laden
+// Load
 // ---------------------------------------------------------------------------
 
 export function normalizeUrl(input: string): string | undefined {
   const trimmed = input.trim();
   if (!trimmed || /\s/.test(trimmed)) return undefined;
-  // Android lädt kein Klartext-HTTP.
+  // Android does not load cleartext HTTP.
   const url = /^https?:\/\//i.test(trimmed) ? trimmed.replace(/^http:/i, 'https:') : `https://${trimmed}`;
   return /^https?:\/\/[^/?#]+\.[^/?#]+/i.test(url) ? url : undefined;
 }
 
-/** Für die Anzeige der Quelle: "https://www.chefkoch.de/rezepte/…" -> "chefkoch.de". Freier Text hat keinen Host. */
+/** For displaying the source: "https://www.chefkoch.de/rezepte/…" -> "chefkoch.de". Free text has no host. */
 export function sourceHost(url: string | undefined): string | undefined {
   return url?.match(/^https?:\/\/(?:www\.)?([^/?#]+)/i)?.[1];
 }
@@ -335,11 +337,11 @@ export async function fetchRecipe(url: string): Promise<SchemaOrgRecipe> {
       signal: controller.signal,
       headers: { Accept: 'text/html,application/xhtml+xml' },
     });
-    if (!response.ok) throw new ImportError(`Die Seite konnte nicht geladen werden (HTTP ${response.status}).`);
+    if (!response.ok) throw new ImportError(t('import.httpError', { status: response.status }));
     html = await response.text();
   } catch (error) {
     if (error instanceof ImportError) throw error;
-    throw new ImportError('Die Seite konnte nicht geladen werden. Besteht eine Internetverbindung?');
+    throw new ImportError(t('import.offline'));
   } finally {
     clearTimeout(timeout);
   }
