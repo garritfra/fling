@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Label, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
-import { useI18n, type Translate } from '../../i18n';
+import { compareText, useI18n, type Translate } from '../../i18n';
 import { findIngredient, normalizeName } from '../../lib/catalog';
 import { labelsInDefaultOrder } from '../../lib/lists';
 import { Button, Chip, Input } from '../../ui/components';
@@ -14,6 +14,8 @@ import { ArticleSheet, ArticleSortingRun } from '../ArticleSheet';
 import { createIngredient, useIngredients, useLabels, useLists } from '../api';
 
 type Filter = { type: 'all' } | { type: 'unlabeled' } | { type: 'label'; labelId: string };
+
+const ALL: Filter = { type: 'all' };
 
 interface Article {
   ingredient: WithId<Ingredient>;
@@ -42,7 +44,7 @@ export function ArticlesScreen() {
   const lists = useLists(hid);
 
   const [text, setText] = useState('');
-  const [filter, setFilter] = useState<Filter>({ type: 'all' });
+  const [filter, setFilter] = useState<Filter>(ALL);
   // Filter preselected from elsewhere (e.g. label management). `at` tells apart two visits with the same label.
   const params = useLocalSearchParams<{ label?: string; at?: string }>();
   const request = params.label ? `${params.label}:${params.at ?? ''}` : null;
@@ -64,7 +66,7 @@ export function ArticlesScreen() {
   const articles = useMemo(
     () =>
       [...ingredients.data]
-        .sort((a, b) => a.name.localeCompare(b.name, language))
+        .sort((a, b) => compareText(a.name, b.name, language))
         .map((ingredient): Article => ({
           ingredient,
           labels: orderedLabels.filter((label) => ingredient.labelIds.includes(label.id)),
@@ -78,34 +80,46 @@ export function ArticlesScreen() {
   const filterGone =
     (filter.type === 'label' && !orderedLabels.some((label) => label.id === filter.labelId)) ||
     (filter.type === 'unlabeled' && unlabeledCount === 0);
-  if (loaded && filterGone) setFilter({ type: 'all' });
-  const active: Filter = filterGone ? { type: 'all' } : filter;
+  if (loaded && filterGone) setFilter(ALL);
+  const selected = filterGone ? ALL : filter;
 
-  const query = normalizeName(text);
+  // The input and the chips react first, the list below follows.
+  const searchText = useDeferredValue(text);
+  const active = useDeferredValue(selected);
+
+  const query = normalizeName(searchText);
   // The same matching as when adding to the shopping list: whatever it finds is not created twice.
-  const match = findIngredient(text, ingredients.data);
+  const match = useMemo(() => findIngredient(searchText, ingredients.data), [searchText, ingredients.data]);
   const canCreate = ingredients.loaded && query !== '' && !match;
 
-  const inFilter = (article: Article) =>
-    active.type === 'all' ||
-    (active.type === 'unlabeled'
-      ? article.labels.length === 0
-      : article.labels.some((label) => label.id === active.labelId));
   // A singular/plural match ("onions" → "onion") does not contain the input literally but belongs here.
-  const inSearch = (article: Article) =>
-    !query || article.ingredient.id === match?.id || matchesQuery(article.ingredient, query);
-
-  const found = articles.filter(inSearch);
-  const visible = found.filter(inFilter);
+  const found = useMemo(
+    () =>
+      articles.filter(
+        ({ ingredient }) => !query || ingredient.id === match?.id || matchesQuery(ingredient, query),
+      ),
+    [articles, query, match?.id],
+  );
+  const visible = useMemo(
+    () =>
+      found.filter(
+        (article) =>
+          active.type === 'all' ||
+          (active.type === 'unlabeled'
+            ? article.labels.length === 0
+            : article.labels.some((label) => label.id === active.labelId)),
+      ),
+    [found, active],
+  );
   const open = articles.find((article) => article.ingredient.id === openId);
 
-  function openArticle(id: string) {
+  const openArticle = useCallback((id: string) => {
     Keyboard.dismiss();
     setOpenId(id);
-  }
+  }, []);
 
   function create() {
-    const id = createIngredient(hid, text);
+    const id = createIngredient(hid, searchText);
     setText('');
     openArticle(id);
   }
@@ -143,37 +157,14 @@ export function ArticlesScreen() {
         {canCreate && (
           <Pressable style={styles.create} accessibilityRole="button" onPress={create}>
             <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
-            <Text style={styles.createText}>{t('items.create', { name: text.trim() })}</Text>
+            <Text style={styles.createText}>{t('items.create', { name: searchText.trim() })}</Text>
           </Pressable>
         )}
       </View>
 
       {loaded && (
         <>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.filterBar}
-            contentContainerStyle={styles.filterBarContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            <Chip label={t('list.all')} selected={active.type === 'all'} onPress={() => setFilter({ type: 'all' })} />
-            {unlabeledCount > 0 && (
-              <Chip
-                label={t('items.unlabeledCount', { count: unlabeledCount })}
-                selected={active.type === 'unlabeled'}
-                onPress={() => setFilter({ type: 'unlabeled' })}
-              />
-            )}
-            {orderedLabels.map((label) => (
-              <Chip
-                key={label.id}
-                label={label.name}
-                selected={active.type === 'label' && active.labelId === label.id}
-                onPress={() => setFilter({ type: 'label', labelId: label.id })}
-              />
-            ))}
-          </ScrollView>
+          <FilterBar labels={orderedLabels} unlabeledCount={unlabeledCount} selected={selected} onSelect={setFilter} />
 
           {active.type === 'unlabeled' && visible.length > 0 && (
             <View style={styles.sorting}>
@@ -181,23 +172,7 @@ export function ArticlesScreen() {
             </View>
           )}
 
-          <FlatList
-            data={visible}
-            keyExtractor={(article) => article.ingredient.id}
-            contentContainerStyle={styles.list}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            ListEmptyComponent={<Text style={styles.empty}>{emptyText()}</Text>}
-            renderItem={({ item }) => (
-              <Pressable style={styles.row} onPress={() => openArticle(item.ingredient.id)}>
-                <View style={styles.rowText}>
-                  <Text style={styles.name}>{item.ingredient.name}</Text>
-                  <Text style={styles.detail}>{labelText(t, item)}</Text>
-                </View>
-                {item.ingredient.pantryStaple && <Text style={styles.detail}>{t('items.pantry')}</Text>}
-              </Pressable>
-            )}
-          />
+          <ArticleList articles={visible} emptyText={visible.length === 0 ? emptyText() : ''} onOpen={openArticle} />
         </>
       )}
 
@@ -208,6 +183,107 @@ export function ArticlesScreen() {
     </SafeAreaView>
   );
 }
+
+const FilterBar = memo(function FilterBar({
+  labels,
+  unlabeledCount,
+  selected,
+  onSelect,
+}: {
+  labels: WithId<Label>[];
+  unlabeledCount: number;
+  selected: Filter;
+  onSelect: (filter: Filter) => void;
+}) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.filterBar}
+      contentContainerStyle={styles.filterBarContent}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Chip label={t('list.all')} selected={selected.type === 'all'} onPress={() => onSelect(ALL)} />
+      {unlabeledCount > 0 && (
+        <Chip
+          label={t('items.unlabeledCount', { count: unlabeledCount })}
+          selected={selected.type === 'unlabeled'}
+          onPress={() => onSelect({ type: 'unlabeled' })}
+        />
+      )}
+      {labels.map((label) => (
+        <Chip
+          key={label.id}
+          label={label.name}
+          selected={selected.type === 'label' && selected.labelId === label.id}
+          onPress={() => onSelect({ type: 'label', labelId: label.id })}
+        />
+      ))}
+    </ScrollView>
+  );
+});
+
+/** Memoized so that the chips and the input do not have to wait for the list. */
+const ArticleList = memo(function ArticleList({
+  articles,
+  emptyText,
+  onOpen,
+}: {
+  articles: Article[];
+  emptyText: string;
+  onOpen: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <FlatList
+      data={articles}
+      keyExtractor={(article) => article.ingredient.id}
+      contentContainerStyle={styles.list}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      ListEmptyComponent={<Text style={styles.empty}>{emptyText}</Text>}
+      renderItem={({ item }) => (
+        <ArticleRow
+          id={item.ingredient.id}
+          name={item.ingredient.name}
+          labels={labelText(t, item)}
+          pantryStaple={item.ingredient.pantryStaple}
+          onOpen={onOpen}
+        />
+      )}
+    />
+  );
+});
+
+/** Memoized with plain values: only rows that show something new render again. */
+const ArticleRow = memo(function ArticleRow({
+  id,
+  name,
+  labels,
+  pantryStaple,
+  onOpen,
+}: {
+  id: string;
+  name: string;
+  labels: string;
+  pantryStaple: boolean;
+  onOpen: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <Pressable style={styles.row} onPress={() => onOpen(id)}>
+      <View style={styles.rowText}>
+        <Text style={styles.name}>{name}</Text>
+        <Text style={styles.detail}>{labels}</Text>
+      </View>
+      {pantryStaple && <Text style={styles.detail}>{t('items.pantry')}</Text>}
+    </Pressable>
+  );
+});
 
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },

@@ -23,8 +23,9 @@ import { useQuery } from '../../core/useQuery';
 
 const itemsCollection = (householdId: string) => householdCollection(householdId, 'shoppingItems');
 
-export function useShoppingItems(householdId: string) {
-  return useQuery(`shoppingItems:${householdId}`, () => itemsCollection(householdId), ShoppingItem);
+/** `confirmed`: see `useQuery`. */
+export function useShoppingItems(householdId: string, confirmed = false) {
+  return useQuery(`shoppingItems:${householdId}`, () => itemsCollection(householdId), ShoppingItem, confirmed);
 }
 
 export interface NewShoppingItem {

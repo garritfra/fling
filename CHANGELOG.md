@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- The app reacts to taps right away, e.g. when selecting labels, checking off items or switching lists. With many items, this could take up to a second
+
 ## v1.2.0 (2026-12-22)
 
 ### Added

@@ -4,7 +4,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Ingredient, WithId } from '../../schema';
-import { useI18n } from '../i18n';
+import { useInstant } from '../core/useInstant';
+import { compareText, useI18n } from '../i18n';
 import { normalizeName } from '../lib/catalog';
 import { labelsInDefaultOrder } from '../lib/lists';
 import { reassignRecipeIngredient, useRecipes } from '../modules/recipes/api';
@@ -148,17 +149,14 @@ function ArticleFields({
 
       <Section title={t('nav.labels')}>
         <View style={styles.chips}>
-          {labels.map((label) => {
-            const selected = labelIds.includes(label.id);
-            return (
-              <Chip
-                key={label.id}
-                label={label.name}
-                selected={selected}
-                onPress={() => setIngredientLabel(householdId, id, label.id, !selected)}
-              />
-            );
-          })}
+          {labels.map((label) => (
+            <ToggleChip
+              key={label.id}
+              label={label.name}
+              selected={labelIds.includes(label.id)}
+              onChange={(selected) => setIngredientLabel(householdId, id, label.id, selected)}
+            />
+          ))}
         </View>
         <Input
           value={newLabel}
@@ -175,10 +173,10 @@ function ArticleFields({
 
       <Section title={t('items.pantry')}>
         <View style={styles.chips}>
-          <Chip
+          <ToggleChip
             label={t('item.alwaysHave')}
             selected={pantryStaple}
-            onPress={() => updateIngredient(householdId, id, { pantryStaple: !pantryStaple })}
+            onChange={(selected) => updateIngredient(householdId, id, { pantryStaple: selected })}
           />
         </View>
         <Text style={styles.hint}>{t('item.pantryHint')}</Text>
@@ -214,6 +212,29 @@ function ArticleFields({
   );
 }
 
+/** A chip for a stored value. It reacts to the tap itself, not only once the value is stored. */
+function ToggleChip({
+  label,
+  selected,
+  onChange,
+}: {
+  label: string;
+  selected: boolean;
+  onChange: (selected: boolean) => void;
+}) {
+  const [shown, setShown] = useInstant(selected);
+  return (
+    <Chip
+      label={label}
+      selected={shown}
+      onPress={() => {
+        setShown(!shown);
+        onChange(!shown);
+      }}
+    />
+  );
+}
+
 /** Where the item is used, merging it with another one, deleting it. */
 function ArticleManagement({
   householdId,
@@ -239,7 +260,7 @@ function ArticleManagement({
   // Without the complete shopping list and recipes, moving or deleting would leave references behind.
   const ready = items.loaded && recipes.loaded;
   const usedIn = useMemo(
-    () => recipesUsing(recipes.data, ingredient.id).sort((a, b) => a.name.localeCompare(b.name, language)),
+    () => recipesUsing(recipes.data, ingredient.id).sort((a, b) => compareText(a.name, b.name, language)),
     [recipes.data, ingredient.id, language],
   );
   const ownItems = items.data.filter((item) => item.ingredientId === ingredient.id);
@@ -249,7 +270,7 @@ function ArticleManagement({
     if (!query || !ready) return [];
     return catalog
       .filter((other) => other.id !== ingredient.id && [other.nameNormalized, ...other.aliases].some((n) => n.includes(query)))
-      .sort((a, b) => a.name.localeCompare(b.name, language))
+      .sort((a, b) => compareText(a.name, b.name, language))
       .slice(0, 6);
   }, [catalog, filter, ready, ingredient.id, language]);
 

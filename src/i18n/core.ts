@@ -54,5 +54,17 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+const collators = new Map<Language, Intl.Collator>();
+
+/** For sorting by name. A lot faster than `localeCompare`, which sets up the language rules on every call. */
+export function compareText(a: string, b: string, language: Language = current): number {
+  let collator = collators.get(language);
+  if (!collator) {
+    collator = new Intl.Collator(language);
+    collators.set(language, collator);
+  }
+  return collator.compare(a, b);
+}
+
 /** For code outside components. Components use `useI18n` so that they re-render on a change. */
 export const t: Translate = (key, params) => translators[current](key, params);

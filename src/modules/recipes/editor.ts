@@ -1,5 +1,5 @@
 import type { Ingredient, Recipe, RecipeDraft, Unit, WithId } from '../../../schema';
-import { currentLanguage } from '../../i18n/core';
+import { compareText } from '../../i18n/core';
 import { findIngredient, normalizeName } from '../../lib/catalog';
 import { parseDuration, toIsoDuration } from './duration';
 import { parseRecipeLine } from './ingredientLine';
@@ -150,7 +150,7 @@ export function similarIngredients<T extends Ingredient>(name: string, catalog: 
         a.rank - b.rank ||
         Math.abs(a.ingredient.nameNormalized.length - query.length) -
           Math.abs(b.ingredient.nameNormalized.length - query.length) ||
-        a.ingredient.name.localeCompare(b.ingredient.name, currentLanguage()),
+        compareText(a.ingredient.name, b.ingredient.name),
     )
     .map(({ ingredient }) => ingredient);
 }

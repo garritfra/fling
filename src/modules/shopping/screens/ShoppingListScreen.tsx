@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, SectionList, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
@@ -8,6 +8,7 @@ import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
 import { createIngredient, useIngredients, useLabels, useLists } from '../../../catalog/api';
 import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
+import { useInstant } from '../../../core/useInstant';
 import { useI18n } from '../../../i18n';
 import { findIngredient } from '../../../lib/catalog';
 import { ALL_LIST_ID, customLists, listLabelIds, placement } from '../../../lib/lists';
@@ -27,7 +28,7 @@ interface Section {
 }
 
 export function ShoppingListScreen() {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { households, household, me, people } = useReadySession();
@@ -41,16 +42,20 @@ export function ShoppingListScreen() {
   // The device remembers which list is selected, the lists themselves belong to the household.
   const [storedListId, setListId] = useDeviceValue(`fling:list:${hid}`);
   const ownLists = useMemo(() => customLists(lists.data), [lists.data]);
-  const listId = ownLists.some((list) => list.id === storedListId) ? (storedListId as string) : ALL_LIST_ID;
+  const existingListId = (id: string | null | undefined) =>
+    id && ownLists.some((list) => list.id === id) ? id : ALL_LIST_ID;
+  const listId = existingListId(storedListId);
+  // The chips react first, the entries below follow.
+  const shownStoredId = useDeferredValue(storedListId);
+  const shownListId = existingListId(shownStoredId);
 
-  const [text, setText] = useState('');
   /** Opened item sheet: the item, and whether it is about its open or its done entries. */
   const [opened, setOpened] = useState<{ ingredientId: string; done: boolean } | null>(null);
   const [sorting, setSorting] = useState<string[] | null>(null);
 
   const orderedLabelIds = useMemo(
-    () => listLabelIds(listId, lists.data.find((list) => list.id === listId), labels.data),
-    [listId, lists.data, labels.data],
+    () => listLabelIds(shownListId, lists.data.find((list) => list.id === shownListId), labels.data),
+    [shownListId, lists.data, labels.data],
   );
   const view = useMemo(
     () => buildListView(items.data, ingredients.data, labels.data, orderedLabelIds),
@@ -81,20 +86,34 @@ export function ShoppingListScreen() {
 
   const editList = (id: string) => router.push({ pathname: '/list/[id]', params: { id } });
 
-  function submit() {
+  const itemsData = items.data;
+  const personId = me.id;
+  const check = useCallback(
+    (ingredientId: string, checked: boolean) => {
+      const group = itemsData.filter((item) => item.ingredientId === ingredientId && !item.checkedAt === checked);
+      setChecked(hid, group, checked, personId);
+    },
+    [hid, itemsData, personId],
+  );
+  const open = useCallback((ingredientId: string, done: boolean) => setOpened({ ingredientId, done }), []);
+  const clear = useCallback((done: WithId<ShoppingItem>[]) => deleteShoppingItems(hid, done), [hid]);
+  const showAll = useCallback(() => setListId(ALL_LIST_ID), [setListId]);
+
+  /** Returns `false` if there is nothing to add. */
+  function add(text: string): boolean {
     const parsed = parseIngredientLine(text);
-    if (!parsed.name) return;
+    if (!parsed.name) return false;
     const match = findIngredient(parsed.name, ingredients.data);
     // New items are created without asking and without a label, so they appear under "No label".
     const ingredientId = match?.id ?? createIngredient(hid, parsed.name);
     addShoppingItems(hid, [{ ingredientId, amount: parsed.amount, unit: parsed.unit }], { type: 'manual' }, me.id);
-    setText('');
 
     // If the item only has labels of other lists, it does not appear here. Nobody should have to search for it.
     const existing = new Set(labels.data.map((label) => label.id));
     if (match && placement(match.labelIds, orderedLabelIds, existing).type === 'hidden' && Platform.OS === 'android') {
       ToastAndroid.show(t('shopping.addedElsewhere', { name: match.name }), ToastAndroid.SHORT);
     }
+    return true;
   }
 
   return (
@@ -143,76 +162,20 @@ export function ShoppingListScreen() {
       </ScrollView>
 
       <View style={styles.inputRow}>
-        <Input
-          style={styles.input}
-          value={text}
-          onChangeText={setText}
-          placeholder={t('shopping.placeholder')}
-          returnKeyType="done"
-          submitBehavior="submit"
-          onSubmitEditing={submit}
-        />
+        <AddInput onAdd={add} />
       </View>
 
       {/* Only show once the remembered list is known, otherwise the view jumps on start. */}
-      {storedListId !== undefined && (
-        <SectionList
+      {shownStoredId !== undefined && (
+        <GroupList
           sections={sections}
-          keyExtractor={(group) => group.ingredientId}
-          contentContainerStyle={styles.list}
-          stickySectionHeadersEnabled={false}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={items.loaded ? <Text style={styles.empty}>{t('shopping.empty')}</Text> : undefined}
-          renderSectionHeader={({ section }) => {
-            if (section.kind === 'hidden') {
-              return (
-                <Pressable style={styles.hidden} onPress={() => setListId(ALL_LIST_ID)}>
-                  <Text style={styles.hiddenText}>
-                    {t('shopping.hidden', { count: view.hiddenCount })}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-                </Pressable>
-              );
-            }
-            return (
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>{section.title}</Text>
-                {section.kind === 'unlabeled' && (
-                  <Pressable hitSlop={8} onPress={() => setSorting(section.data.flatMap((g) => g.ingredient?.id ?? []))}>
-                    <Text style={styles.action}>{t('items.sort')}</Text>
-                  </Pressable>
-                )}
-                {section.kind === 'done' && (
-                  <Pressable hitSlop={8} onPress={() => deleteShoppingItems(hid, section.data.flatMap((g) => g.items))}>
-                    <Text style={styles.action}>{t('shopping.clearDone')}</Text>
-                  </Pressable>
-                )}
-              </View>
-            );
-          }}
-          renderItem={({ item: group, section }) => {
-            const done = section.kind === 'done';
-            return (
-              <View style={styles.row}>
-                <Pressable
-                  hitSlop={8}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: done }}
-                  onPress={() => setChecked(hid, group.items, !done, me.id)}
-                >
-                  <Ionicons
-                    name={done ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={26}
-                    color={done ? colors.muted : colors.primary}
-                  />
-                </Pressable>
-                <Pressable style={styles.rowText} onPress={() => setOpened({ ingredientId: group.ingredientId, done })}>
-                  <Text style={[styles.name, done && styles.doneText]}>{group.name}</Text>
-                  <Text style={styles.amount}>{formatTotals(group.totals, language)}</Text>
-                </Pressable>
-              </View>
-            );
-          }}
+          hiddenCount={view.hiddenCount}
+          loaded={items.loaded}
+          onCheck={check}
+          onOpen={open}
+          onShowAll={showAll}
+          onSort={setSorting}
+          onClear={clear}
         />
       )}
 
@@ -250,6 +213,143 @@ export function ShoppingListScreen() {
     </SafeAreaView>
   );
 }
+
+/** Keeps the text to itself, so that typing does not render the whole list. */
+function AddInput({ onAdd }: { onAdd: (text: string) => boolean }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  const [text, setText] = useState('');
+  return (
+    <Input
+      style={styles.input}
+      value={text}
+      onChangeText={setText}
+      placeholder={t('shopping.placeholder')}
+      returnKeyType="done"
+      submitBehavior="submit"
+      onSubmitEditing={() => {
+        if (onAdd(text)) setText('');
+      }}
+    />
+  );
+}
+
+/** Memoized so that the chips and the input do not have to wait for the list. */
+const GroupList = memo(function GroupList({
+  sections,
+  hiddenCount,
+  loaded,
+  onCheck,
+  onOpen,
+  onShowAll,
+  onSort,
+  onClear,
+}: {
+  sections: Section[];
+  hiddenCount: number;
+  loaded: boolean;
+  onCheck: (ingredientId: string, checked: boolean) => void;
+  onOpen: (ingredientId: string, done: boolean) => void;
+  onShowAll: () => void;
+  onSort: (ingredientIds: string[]) => void;
+  onClear: (done: WithId<ShoppingItem>[]) => void;
+}) {
+  const { t, language } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <SectionList
+      sections={sections}
+      keyExtractor={(group) => group.ingredientId}
+      contentContainerStyle={styles.list}
+      stickySectionHeadersEnabled={false}
+      keyboardShouldPersistTaps="handled"
+      ListEmptyComponent={loaded ? <Text style={styles.empty}>{t('shopping.empty')}</Text> : undefined}
+      renderSectionHeader={({ section }) => {
+        if (section.kind === 'hidden') {
+          return (
+            <Pressable style={styles.hidden} onPress={onShowAll}>
+              <Text style={styles.hiddenText}>{t('shopping.hidden', { count: hiddenCount })}</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+            </Pressable>
+          );
+        }
+        return (
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>{section.title}</Text>
+            {section.kind === 'unlabeled' && (
+              <Pressable hitSlop={8} onPress={() => onSort(section.data.flatMap((g) => g.ingredient?.id ?? []))}>
+                <Text style={styles.action}>{t('items.sort')}</Text>
+              </Pressable>
+            )}
+            {section.kind === 'done' && (
+              <Pressable hitSlop={8} onPress={() => onClear(section.data.flatMap((g) => g.items))}>
+                <Text style={styles.action}>{t('shopping.clearDone')}</Text>
+              </Pressable>
+            )}
+          </View>
+        );
+      }}
+      renderItem={({ item: group, section }) => (
+        <GroupRow
+          ingredientId={group.ingredientId}
+          name={group.name}
+          amount={formatTotals(group.totals, language)}
+          done={section.kind === 'done'}
+          onCheck={onCheck}
+          onOpen={onOpen}
+        />
+      )}
+    />
+  );
+});
+
+/** Memoized with plain values: only rows that show something new render again. */
+const GroupRow = memo(function GroupRow({
+  ingredientId,
+  name,
+  amount,
+  done,
+  onCheck,
+  onOpen,
+}: {
+  ingredientId: string;
+  name: string;
+  amount: string;
+  done: boolean;
+  onCheck: (ingredientId: string, checked: boolean) => void;
+  onOpen: (ingredientId: string, done: boolean) => void;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  // The check mark reacts to the tap itself. The row moves to its new section once the change is stored.
+  const [checked, setCheckedNow] = useInstant(done);
+  return (
+    <View style={styles.row}>
+      <Pressable
+        hitSlop={8}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked }}
+        onPress={() => {
+          // Still on its way: a second tap would act on entries that are about to change.
+          if (checked !== done) return;
+          setCheckedNow(!checked);
+          onCheck(ingredientId, !checked);
+        }}
+      >
+        <Ionicons
+          name={checked ? 'checkmark-circle' : 'ellipse-outline'}
+          size={26}
+          color={checked ? colors.muted : colors.primary}
+        />
+      </Pressable>
+      <Pressable style={styles.rowText} onPress={() => onOpen(ingredientId, done)}>
+        <Text style={[styles.name, checked && styles.doneText]}>{name}</Text>
+        <Text style={styles.amount}>{amount}</Text>
+      </Pressable>
+    </View>
+  );
+});
 
 /** An entry of the item: editable amount, source (a link for recipes), delete. */
 function EntryRow({

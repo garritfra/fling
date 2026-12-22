@@ -48,6 +48,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     `households:${uid}`,
     () => (uid ? query(collection(db, 'households'), where('memberUids', 'array-contains', uid)) : null),
     Household,
+    true,
   );
   const households = useMemo(() => openHouseholds(memberships.data), [memberships.data]);
 
@@ -118,7 +119,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [householdId, needsLabels]);
 
   const hid = household?.id;
-  const people = useQuery(`people:${hid}`, () => (hid ? householdCollection(hid, 'people') : null), Person);
+  const people = useQuery(`people:${hid}`, () => (hid ? householdCollection(hid, 'people') : null), Person, true);
   const me = people.data.find((p) => p.uid === uid);
 
   let status: SessionStatus;

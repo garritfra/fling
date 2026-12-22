@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Image, Pressable, SectionList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
-import { useI18n } from '../../../i18n';
+import { compareText, useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { formatNumber } from '../../../lib/units';
 import { Button, Input } from '../../../ui/components';
@@ -48,12 +48,17 @@ export function RecipeListScreen() {
 
   const hasAny = recipes.data.length > 0 || drafts.data.length > 0;
 
+  // The input reacts first, the list below follows.
+  const searchText = useDeferredValue(search);
+  // The items only matter while searching. Otherwise, changing one does not affect the list.
+  const searchedItems = normalizeName(searchText) ? ingredients.data : undefined;
+
   const sections = useMemo(() => {
     const result: Section[] = [];
-    const catalog = new Map(ingredients.data.map((i) => [i.id, i]));
+    const catalog = searchedItems && new Map(searchedItems.map((i) => [i.id, i]));
     // Drafts: only name and lines. Recipes: also the names of their items.
-    const foundDrafts = drafts.data.filter((d) => matchesSearch(d.recipe, search));
-    const foundRecipes = recipes.data.filter((r) => matchesSearch(r, search, catalog));
+    const foundDrafts = drafts.data.filter((d) => matchesSearch(d.recipe, searchText));
+    const foundRecipes = recipes.data.filter((r) => matchesSearch(r, searchText, catalog));
     if (foundDrafts.length > 0) {
       result.push({
         title: t('draft.toReview'),
@@ -73,7 +78,7 @@ export function RecipeListScreen() {
         title: t('module.recipes'),
         draft: false,
         data: [...foundRecipes]
-          .sort((a, b) => a.name.localeCompare(b.name, language))
+          .sort((a, b) => compareText(a.name, b.name, language))
           .map((r) => ({
             id: r.id,
             name: r.name,
@@ -91,12 +96,27 @@ export function RecipeListScreen() {
       });
     }
     return result;
-  }, [recipes.data, drafts.data, ingredients.data, search, t, language]);
+  }, [recipes.data, drafts.data, searchedItems, searchText, t, language]);
 
-  function toggleSelected(id: string) {
-    const current = selection ?? [];
-    setSelection(current.includes(id) ? current.filter((other) => other !== id) : [...current, id]);
-  }
+  const selecting = selection !== null;
+  const press = useCallback(
+    (id: string, draft: boolean) => {
+      if (selecting) {
+        setSelection((current) =>
+          current?.includes(id) ? current.filter((other) => other !== id) : [...(current ?? []), id],
+        );
+      } else {
+        router.push({ pathname: draft ? '/recipe-draft/[id]' : '/recipe/[id]', params: { id } });
+      }
+    },
+    [selecting],
+  );
+  const longPress = useCallback(
+    (id: string, draft: boolean) => {
+      if (!draft && !selecting) setSelection([id]);
+    },
+    [selecting],
+  );
 
   function shopSelection() {
     if (!selection || selection.length === 0) return;
@@ -150,51 +170,25 @@ export function RecipeListScreen() {
         ListEmptyComponent={
           recipes.loaded && drafts.loaded ? (
             <Text style={styles.empty}>
-              {hasAny && normalizeName(search)
+              {hasAny && normalizeName(searchText)
                 ? t('common.noMatches')
                 : t('recipes.empty')}
             </Text>
           ) : undefined
         }
         renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{section.title}</Text>}
-        renderItem={({ item, section }) => {
-          const selected = selection?.includes(item.id) ?? false;
-          return (
-            <Pressable
-              style={styles.row}
-              onPress={() => {
-                if (selection) toggleSelected(item.id);
-                else
-                  router.push({
-                    pathname: section.draft ? '/recipe-draft/[id]' : '/recipe/[id]',
-                    params: { id: item.id },
-                  });
-              }}
-              onLongPress={() => !section.draft && !selection && setSelection([item.id])}
-            >
-              {selection && (
-                <Ionicons
-                  name={selected ? 'checkbox' : 'square-outline'}
-                  size={24}
-                  color={selected ? colors.primary : colors.muted}
-                />
-              )}
-              {item.image ? (
-                <Image source={{ uri: item.image }} style={styles.thumbnail} />
-              ) : (
-                <View style={[styles.thumbnail, styles.placeholder]}>
-                  <Ionicons name="restaurant-outline" size={22} color={colors.muted} />
-                </View>
-              )}
-              <View style={styles.rowText}>
-                <Text style={styles.name} numberOfLines={2}>
-                  {item.name}
-                </Text>
-                <Text style={styles.detail}>{item.detail}</Text>
-              </View>
-            </Pressable>
-          );
-        }}
+        renderItem={({ item, section }) => (
+          <RecipeRow
+            id={item.id}
+            name={item.name}
+            image={item.image}
+            detail={item.detail}
+            draft={section.draft}
+            selected={selection?.includes(item.id)}
+            onPress={press}
+            onLongPress={longPress}
+          />
+        )}
       />
 
       {selection && (
@@ -216,6 +210,51 @@ export function RecipeListScreen() {
     </SafeAreaView>
   );
 }
+
+/** Memoized with plain values: only rows that show something new render again. */
+const RecipeRow = memo(function RecipeRow({
+  id,
+  name,
+  image,
+  detail,
+  draft,
+  selected,
+  onPress,
+  onLongPress,
+}: Row & {
+  draft: boolean;
+  /** `undefined` while no selection is active. */
+  selected?: boolean;
+  onPress: (id: string, draft: boolean) => void;
+  onLongPress: (id: string, draft: boolean) => void;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <Pressable style={styles.row} onPress={() => onPress(id, draft)} onLongPress={() => onLongPress(id, draft)}>
+      {selected !== undefined && (
+        <Ionicons
+          name={selected ? 'checkbox' : 'square-outline'}
+          size={24}
+          color={selected ? colors.primary : colors.muted}
+        />
+      )}
+      {image ? (
+        <Image source={{ uri: image }} style={styles.thumbnail} />
+      ) : (
+        <View style={[styles.thumbnail, styles.placeholder]}>
+          <Ionicons name="restaurant-outline" size={22} color={colors.muted} />
+        </View>
+      )}
+      <View style={styles.rowText}>
+        <Text style={styles.name} numberOfLines={2}>
+          {name}
+        </Text>
+        <Text style={styles.detail}>{detail}</Text>
+      </View>
+    </Pressable>
+  );
+});
 
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
