@@ -36,7 +36,7 @@ test/rules/              Security rules tests against the Firestore emulator
 
 ## Development
 
-Requirements: Node 22, Java 21 (Firestore emulator), Android SDK for local builds
+Requirements: Node 22, Java 25 (Firestore emulator), Android SDK for local builds
 or an EAS account for cloud builds.
 
 ```bash
