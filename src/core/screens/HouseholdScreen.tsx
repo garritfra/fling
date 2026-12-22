@@ -1,24 +1,89 @@
+import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Invite, WithId } from '../../../schema';
+import type { Household, Invite, WithId } from '../../../schema';
 import { useLegacyImport } from '../../legacy/LegacyImport';
 import { modules } from '../../modules';
 import { Button, Chip, CommitInput, Input, Section } from '../../ui/components';
 import { colors, spacing } from '../../ui/theme';
 import { signOut } from '../auth';
 import { openFeedback } from '../feedback';
-import { addPerson, createInvite, renameHousehold, renamePerson, setModuleActive } from '../household';
+import {
+  addPerson,
+  canOpenHousehold,
+  createHousehold,
+  createInvite,
+  leaveHousehold,
+  renameHousehold,
+  renamePerson,
+  setModuleActive,
+} from '../household';
 import { useReadySession } from '../session';
 
 export function HouseholdScreen() {
-  const { user, household, me, people } = useReadySession();
+  const { user, households, household, setActiveHousehold, me, people } = useReadySession();
   const legacy = useLegacyImport();
   const [guestName, setGuestName] = useState('');
   const [invite, setInvite] = useState<WithId<Invite> | null>(null);
   const [inviting, setInviting] = useState(false);
+  const [newName, setNewName] = useState('');
+  /** Ein Wechsel wird gerade vorbereitet. */
+  const [switching, setSwitching] = useState(false);
+
+  /** Wechselt den aktiven Haushalt; `false`, wenn er sich gerade nicht öffnen lässt. */
+  async function switchTo(target: WithId<Household>): Promise<boolean> {
+    setSwitching(true);
+    try {
+      if (!(await canOpenHousehold(target.id, user.uid))) {
+        Alert.alert(
+          'Wechsel nicht möglich',
+          `„${target.name}“ war auf diesem Gerät noch nie geöffnet. Beim ersten Mal wird Internet benötigt.`,
+        );
+        return false;
+      }
+      setActiveHousehold(target.id);
+      return true;
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  function create() {
+    const name = newName.trim();
+    if (!name) return;
+    setNewName('');
+    setActiveHousehold(createHousehold(user.uid, me.displayName, name));
+  }
+
+  const nextHousehold = households.find((h) => h.id !== household.id);
+
+  function confirmLeave(next: WithId<Household>) {
+    Alert.alert(
+      `„${household.name}“ verlassen?`,
+      household.memberUids.length === 1
+        ? 'Du bist das letzte Mitglied. Der Haushalt wird mit allen Listen und Rezepten gelöscht.'
+        : 'Du brauchst eine neue Einladung, um wieder beizutreten.',
+      [
+        { text: 'Abbrechen', style: 'cancel' },
+        {
+          text: 'Verlassen',
+          style: 'destructive',
+          onPress: async () => {
+            if (await switchTo(next)) leaveHousehold(household, user.uid);
+          },
+        },
+      ],
+    );
+  }
+
+  function role(person: (typeof people)[number]): string {
+    if (person.id === me.id) return 'du';
+    if (!person.uid) return 'Gast';
+    return household.memberUids.includes(person.uid) ? 'Mitglied' : 'Ehemalig';
+  }
 
   async function invitePerson() {
     setInviting(true);
@@ -40,6 +105,43 @@ export function HouseholdScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Haushalt</Text>
 
+        <Section title="Meine Haushalte">
+          {households.map((h) => {
+            const active = h.id === household.id;
+            return (
+              <Pressable
+                key={h.id}
+                style={styles.householdRow}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active }}
+                disabled={active || switching}
+                onPress={() => switchTo(h)}
+              >
+                <Text style={styles.householdName} numberOfLines={1}>
+                  {h.name}
+                </Text>
+                <Ionicons
+                  name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={24}
+                  color={active ? colors.primary : colors.muted}
+                />
+              </Pressable>
+            );
+          })}
+          <View style={styles.personRow}>
+            <Input
+              style={styles.personName}
+              value={newName}
+              onChangeText={setNewName}
+              placeholder="Neuer Haushalt, z. B. Urlaub"
+              returnKeyType="done"
+              onSubmitEditing={create}
+            />
+            <Button title="Anlegen" variant="secondary" disabled={!newName.trim() || switching} onPress={create} />
+          </View>
+          <Button title="Mit Code beitreten" variant="secondary" onPress={() => router.push('/join')} />
+        </Section>
+
         <Section title="Name">
           <CommitInput value={household.name} onCommit={(name) => renameHousehold(household.id, name)} />
         </Section>
@@ -52,7 +154,7 @@ export function HouseholdScreen() {
                 value={person.displayName}
                 onCommit={(name) => renamePerson(household.id, person.id, name)}
               />
-              <Text style={styles.badge}>{person.id === me.id ? 'du' : person.uid ? 'Mitglied' : 'Gast'}</Text>
+              <Text style={styles.badge}>{role(person)}</Text>
             </View>
           ))}
           <View style={styles.personRow}>
@@ -112,7 +214,21 @@ export function HouseholdScreen() {
           ) : (
             <Button title="Einladungscode erstellen" loading={inviting} onPress={invitePerson} />
           )}
-          <Button title="Mit Code beitreten" variant="secondary" onPress={() => router.push('/join')} />
+        </Section>
+
+        <Section title="Haushalt verlassen">
+          {nextHousehold ? (
+            <Button
+              title={`„${household.name}“ verlassen`}
+              variant="danger"
+              disabled={switching}
+              onPress={() => confirmLeave(nextHousehold)}
+            />
+          ) : (
+            <Text style={styles.muted}>
+              Das ist dein einziger Haushalt. Um ihn zu verlassen, lege zuerst einen anderen an oder tritt einem bei.
+            </Text>
+          )}
         </Section>
 
         {legacy.available.length > 0 && (
@@ -155,6 +271,16 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.l, paddingBottom: 80 },
   title: { fontSize: 28, fontWeight: '700', color: colors.text, marginBottom: spacing.l },
+  householdRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.m,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.m,
+  },
+  householdName: { flex: 1, fontSize: 17, color: colors.text },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   personName: { flex: 1 },
   modules: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },

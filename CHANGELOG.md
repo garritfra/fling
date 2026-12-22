@@ -8,6 +8,14 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Added
+
+- Multiple households, e.g. one for a trip with friends: create, switch and leave them in the household tab. With more than one, the shopping list shows which one is active (#693)
+
+### Changed
+
+- Joining a household with a code no longer makes you leave your current one
+
 ## v1.1.0 (2026-12-22)
 
 ### Added

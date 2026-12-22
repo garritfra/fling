@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Household, Person, type WithId } from '../../schema';
 import { auth, db } from './firebase';
 import { migrateHouseholdToLabels } from '../catalog/seed';
+import { openHouseholds, pickHousehold } from '../lib/households';
+import { useDeviceValue } from './deviceStorage';
 import { createHousehold } from './household';
 import { householdCollection } from './paths';
 import { useQuery } from './useQuery';
@@ -13,20 +15,17 @@ export type SessionStatus = 'loading' | 'signedOut' | 'needsPerson' | 'ready';
 interface SessionValue {
   status: SessionStatus;
   user: User | null;
+  /** Alle Haushalte des Nutzers, der älteste zuerst. */
+  households: WithId<Household>[];
+  /** Der aktive Haushalt. Welcher das ist, merkt sich jedes Gerät. */
   household?: WithId<Household>;
+  setActiveHousehold: (householdId: string) => void;
   people: WithId<Person>[];
   /** Die Person des angemeldeten Nutzers im aktiven Haushalt. */
   me?: WithId<Person>;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
-
-/** Bei mehreren Haushalten (kurz nach einem Beitritt) gewinnt der mit den meisten Mitgliedern. */
-function pickHousehold(households: WithId<Household>[]): WithId<Household> | undefined {
-  return households
-    .filter((h) => !h.deletedAt)
-    .sort((a, b) => b.memberUids.length - a.memberUids.length || a.createdAt.toMillis() - b.createdAt.toMillis())[0];
-}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -42,26 +41,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const uid = user?.uid;
-  const households = useQuery(
+  const memberships = useQuery(
     `households:${uid}`,
     () => (uid ? query(collection(db, 'households'), where('memberUids', 'array-contains', uid)) : null),
     Household,
   );
-  const household = pickHousehold(households.data);
+  const households = useMemo(() => openHouseholds(memberships.data), [memberships.data]);
+
+  const [storedId, setActiveHousehold] = useDeviceValue(`fling:household:${uid}`);
+  // Ein gerade angelegter oder beigetretener Haushalt kann noch in der Abfrage fehlen. Bis er da ist,
+  // bleibt der bisherige aktiv.
+  const [shownId, setShownId] = useState<string>();
+  const household = storedId === undefined ? undefined : pickHousehold(households, [storedId, shownId]);
+  if (household && household.id !== shownId) setShownId(household.id);
 
   // Erster Login: Erst wenn der Server bestätigt, dass es keinen Haushalt gibt, wird einer angelegt.
   // (Ein leerer Cache-Snapshot heißt nur „noch nichts geladen“.)
   const creating = useRef<string | null>(null);
   useEffect(() => {
-    if (!user || !households.loaded || households.fromCache || household) return;
-    if (creating.current === user.uid) return;
+    if (!user) return;
+    // Wer schon einen hatte, bekommt keinen neuen: Beim Beitritt kann die Abfrage kurz leer sein.
+    if (households.length > 0) creating.current = user.uid;
+    if (!memberships.loaded || memberships.fromCache || creating.current === user.uid) return;
     creating.current = user.uid;
     createHousehold(user.uid, user.displayName?.split(' ')[0] || 'Ich');
-  }, [user, households.loaded, households.fromCache, household]);
+  }, [user, memberships.loaded, memberships.fromCache, households.length]);
 
   // Haushalte aus der Zeit vor den Labels einmalig umstellen – erst, wenn der Server den Stand bestätigt.
   const migrating = useRef<string | null>(null);
-  const needsLabels = !!household && !household.labelsSeeded && !households.fromCache;
+  const needsLabels = !!household && !household.labelsSeeded && !memberships.fromCache;
   const householdId = household?.id;
   useEffect(() => {
     if (!householdId || !needsLabels || migrating.current === householdId) return;
@@ -85,8 +93,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   else status = people.fromCache ? 'loading' : 'needsPerson';
 
   const value = useMemo(
-    () => ({ status, user, household, people: people.data, me }),
-    [status, user, household, people.data, me],
+    () => ({ status, user, households, household, setActiveHousehold, people: people.data, me }),
+    [status, user, households, household, setActiveHousehold, people.data, me],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
@@ -99,7 +107,9 @@ export function useSession(): SessionValue {
 
 interface ReadySession {
   user: User;
+  households: WithId<Household>[];
   household: WithId<Household>;
+  setActiveHousehold: (householdId: string) => void;
   me: WithId<Person>;
   people: WithId<Person>[];
 }
@@ -110,11 +120,11 @@ interface ReadySession {
  * entfernen – dann gilt der letzte vollständige Stand.
  */
 export function useReadySession(): ReadySession {
-  const { user, household, me, people } = useSession();
+  const { user, households, household, setActiveHousehold, me, people } = useSession();
   const [last, setLast] = useState<ReadySession | null>(null);
   const current = useMemo(
-    () => (user && household && me ? { user, household, me, people } : null),
-    [user, household, me, people],
+    () => (user && household && me ? { user, households, household, setActiveHousehold, me, people } : null),
+    [user, households, household, setActiveHousehold, me, people],
   );
   // Abgeleiteter State: beim Rendern aktualisieren statt in einem Effect.
   if (current && current !== last) setLast(current);

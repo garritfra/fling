@@ -165,7 +165,7 @@ Rezepte und Rezept-Entwürfe: siehe Abschnitt 7.
 
 Benennung: In der Oberfläche heißen die Einträge des Katalogs „Artikel“ und die Zeilen eines Rezepts „Zutaten“. In Code und Firestore bleibt es bewusst bei `ingredients`, `Ingredient` und `ingredientId`.
 
-Welche Liste gerade gewählt ist, steht nicht in Firestore; das merkt sich jedes Gerät lokal.
+Welcher Haushalt aktiv und welche Liste gerade gewählt ist, steht nicht in Firestore; das merkt sich jedes Gerät lokal.
 
 ### Security Rules (Grundidee)
 
@@ -189,7 +189,9 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 - Beim ersten Login wird automatisch ein Haushalt angelegt, mit einer Person für den Nutzer.
 - Einladen: Mitglied erzeugt einen kurzen Code oder QR-Code. Die andere Person meldet sich an und gibt den Code ein.
 - Ein beim ersten Login automatisch angelegter, noch leerer Haushalt wird beim Beitritt verworfen.
-- MVP: ein Haushalt pro Nutzer. Das Modell erlaubt mehrere (Liste `memberUids`).
+- Ein Nutzer kann mehrere Haushalte haben, z. B. einen eigenen für einen Urlaub mit Freunden. Im Haushalt-Tab legt er weitere an, wechselt und verlässt sie. Ein Beitritt fügt einen Haushalt hinzu, die bisherigen bleiben.
+- Der aktive Haushalt gilt pro Gerät. Bei mehreren Haushalten steht sein Name über der Einkaufsliste. Ohne Netz lässt sich nur zu einem Haushalt wechseln, der auf dem Gerät schon einmal geladen war.
+- Verlässt das letzte Mitglied einen Haushalt, wird er als gelöscht markiert (`deletedAt`). Den einzigen Haushalt kann man nicht verlassen.
 - Personen ohne Account (z. B. Freunde im Urlaub) können angelegt werden. Tritt eine solche Person später bei, wird `uid` an ihrer bestehenden Person gesetzt; alle bisherigen Einträge gehören damit automatisch ihr.
 - Module (z. B. Rezepte) werden pro Haushalt im Haushalt-Tab ein- und ausgeschaltet (`activeModules`).
 - **Feedback:** Ein Knopf im Haushalt-Tab öffnet im Browser ein neues GitHub-Issue im Repository der App, vorausgefüllt mit App-Version, Update-Stand und Gerät und mit dem Label `feedback` versehen. Abgeschickt wird dort mit dem eigenen GitHub-Konto; Screenshots hängt man von Hand an. Weil das Repository öffentlich ist, enthält der vorausgefüllte Text nichts aus dem Haushalt. Später denkbar: Feedback ohne GitHub-Konto und mit automatischem Screenshot (z. B. über Sentry).
@@ -420,7 +422,7 @@ Vier Tabs:
 | Einkauf | Einkaufsliste mit Chip-Leiste der Listen; Listen werden von dort aus bearbeitet (siehe 6.2) |
 | Rezepte | Rezeptsammlung mit Suche, Formular, Kochmodus und Übernahme auf die Einkaufsliste (siehe 6.3) |
 | Artikel | Katalog und Label-Verwaltung (siehe 6.5) |
-| Haushalt | Personen, Einladung, Module ein- und ausschalten (siehe 6.1) |
+| Haushalt | Haushalte anlegen, wechseln und verlassen, Personen, Einladung, Module ein- und ausschalten (siehe 6.1) |
 
 ### Absehbare Module (nicht im MVP)
 
@@ -430,7 +432,6 @@ Vier Tabs:
 | Finanzen/Schulden | Jede Ausgabe ein Eintrag (wer zahlte, Aufteilung auf `personId`s); Salden nur berechnet | „Ausgabe erfassen?“ nach abgeschlossenem Einkauf; relevant für Urlaubs-Haushalte mit Freunden |
 | Pflanzen gießen | Wiederkehrende Aufgaben, lokale Benachrichtigungen auf dem Gerät | Baustein „wiederkehrende Aufgabe“ wird erst herausgelöst, wenn ein zweites Modul (z. B. Putzplan) ihn braucht |
 | Packlisten | Zweite Art von Liste für alles, was kein Einkauf ist: eigene Einträge, eigenes Abhaken | Unabhängig vom gemeinsamen Einkaufsbedarf |
-| Haushalts-Switcher | Erstellen, Wechseln, Verlassen; letztes Mitglied → `deletedAt` | Aktiver Haushalt pro Gerät; relevant für Urlaub mit Freunden |
 
 ## 10. Technische Hinweise
 
@@ -458,7 +459,7 @@ Jeder Schritt ist erst fertig, wenn sein Erfolgskriterium im Alltag erfüllt ist
    - Umfang: Foto- und Text-Parsing, automatischer Wochenplan
    - Erfolg: Ein Plan aus „4 Gerichte, ballaststoffreich“ wird angenommen und gekocht.
 5. **Weitere Module**
-   - Umfang: Haushalts-Switcher, Finanzen, Notizen, Pflanzen, Packlisten
+   - Umfang: Finanzen, Notizen, Pflanzen, Packlisten
    - Erfolg: jeweils bei Bedarf festlegen
 
 ## 12. Offene Punkte
