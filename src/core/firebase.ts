@@ -1,6 +1,6 @@
 import { getApp } from '@react-native-firebase/app';
 import { connectAuthEmulator, getAuth } from '@react-native-firebase/auth';
-import { connectFirestoreEmulator, initializeFirestore } from '@react-native-firebase/firestore';
+import { connectFirestoreEmulator, initializeFirestore, writeBatch } from '@react-native-firebase/firestore';
 
 // Offline persistence is enabled by default in react-native-firebase.
 export const auth = getAuth();
@@ -20,4 +20,26 @@ if (process.env.EXPO_PUBLIC_USE_EMULATOR === 'true') {
  */
 export function fireAndForget(write: Promise<unknown>): void {
   write.catch((error) => console.warn('Firestore write failed', error));
+}
+
+const BATCH_SIZE = 400;
+const COMMIT_TIMEOUT_MS = 20_000;
+
+export type Batch = ReturnType<typeof writeBatch>;
+
+/** Offline, a commit never resolves, so give up after a while. The next attempt writes the same again. */
+function commit(batch: Batch): Promise<void> {
+  return Promise.race([
+    batch.commit(),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out')), COMMIT_TIMEOUT_MS)),
+  ]);
+}
+
+/** Commits any number of writes in order, split into batches. Resolves once the server has confirmed all of them. */
+export async function commitInBatches(writes: ((batch: Batch) => void)[]): Promise<void> {
+  for (let i = 0; i < writes.length; i += BATCH_SIZE) {
+    const batch = writeBatch(db);
+    writes.slice(i, i + BATCH_SIZE).forEach((write) => write(batch));
+    await commit(batch);
+  }
 }

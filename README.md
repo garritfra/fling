@@ -6,7 +6,7 @@ Expo (React Native, TypeScript) + Firebase Auth/Firestore via `react-native-fire
 The specification is in [`docs/specification.md`](docs/specification.md).
 **Roadmap steps 1 and 2** are implemented:
 
-1. Shopping list with Google sign-in, household, people, invitation code, item catalog with free-form
+1. Shopping list with Google or email sign-in, household, people, invitation code, item catalog with free-form
    labels, lists as views of the shared shopping need (e.g. one per store), parser and
    offline support.
 2. Recipes: write them by hand (a form that the keyboard leads you through) or import them by URL
@@ -62,7 +62,7 @@ in English.
 One-time setup for the **dev project**:
 
 1. Create a Firebase project, create Firestore in **`europe-west3`** (cannot be changed later).
-2. Authentication → enable Google as a provider.
+2. Authentication → enable Google and Email/Password as providers.
 3. Register the Android app `de.garritfra.fling.dev`, enter the SHA-1 of the debug/EAS keystore
    (`npx eas-cli credentials` shows the EAS fingerprint).
 4. Put `google-services.json` at `firebase/dev/google-services.json`.

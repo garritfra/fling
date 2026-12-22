@@ -60,7 +60,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // (An empty cache snapshot only means "nothing loaded yet".)
   const creating = useRef<string | null>(null);
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      creating.current = null;
+      return;
+    }
     // Users who already had one do not get a new one: the query can be empty briefly while joining.
     if (households.length > 0) creating.current = user.uid;
     if (!memberships.loaded || memberships.fromCache || creating.current === user.uid) return;

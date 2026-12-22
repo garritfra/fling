@@ -260,7 +260,8 @@ export function HouseholdScreen() {
 
         <Section title={t('account.title')}>
           <Text style={styles.muted}>{user.email}</Text>
-          <Button title={t('account.signOut')} variant="danger" onPress={() => signOut()} />
+          <Button title={t('account.signOut')} variant="secondary" onPress={() => signOut()} />
+          <Button title={t('account.delete')} variant="danger" onPress={() => router.push('/delete-account')} />
         </Section>
 
         <Section title={t('feedback.title')}>

@@ -10,6 +10,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Sign in with the email and password from v0.11.x, including password reset. Google sign-in is still available
+- Delete your account and its data in the household tab
 - Multiple households, e.g. one for a trip with friends: create, switch and leave them in the household tab. With more than one, the shopping list shows which one is active (#693)
 - The app is available in English and German. Switch the language in the household tab (#697)
 - Dark mode: the app follows the system theme (#696)

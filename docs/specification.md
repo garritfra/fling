@@ -19,7 +19,7 @@ In a supermarket without reception, the following must work: reading the list, c
 
 Deliberately not part of the project (until further notice):
 
-- SaaS features: billing, signup flows beyond Google sign-in, admin interfaces
+- SaaS features: billing, sign-up with email and password, admin interfaces
 - CRDTs or a custom sync engine
 - Pantry management with stock levels and quantities
 - Purchase predictions, price comparisons
@@ -40,7 +40,7 @@ Deliberately not part of the project (until further notice):
 | UI language | English and German; texts live in `src/i18n/en.ts` and `src/i18n/de.ts` | The device language is the default, the choice is stored per device (see 6.1) |
 | Backend | Firebase: Auth + Firestore | Offline cache, write queue and realtime built in, no additional service |
 | Firebase SDK | `react-native-firebase` | The web SDK has no real offline persistence in React Native |
-| Sign-in | Google Sign-In only | Both use Android, no password needed |
+| Sign-in | Google Sign-In; email and password only for existing accounts | Both use Android, no password needed. Accounts from the Flutter app only have email and password |
 | Firestore region | `europe-west3` (Frankfurt) | **Cannot be changed later** |
 | Plan | Spark (free) | No need for Functions or Storage in the MVP |
 | Environments | Two projects: `dev` and `prod`, Firebase Emulator locally | No testing on the list in productive use |
@@ -195,6 +195,7 @@ Joining by invitation: a non-member may only add their own `uid` to `memberUids`
 - When the last member leaves a household, it is marked as deleted (`deletedAt`). You cannot leave your only household.
 - People without an account (e.g. friends on vacation) can be added. If such a person joins later, `uid` is set on their existing person; all previous entries then automatically belong to them.
 - Modules (e.g. recipes) are turned on and off per household in the Household tab (`activeModules`).
+- **Deleting the account:** The Household tab offers it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
 - **Language:** The UI is available in English and German, switchable in the Household tab. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.
 - **Feedback:** A button in the Household tab opens a new GitHub issue in the app's repository in the browser, prefilled with app version, update status and device, and tagged with the `feedback` label. It is submitted there with the user's own GitHub account; screenshots are attached by hand. Because the repository is public, the prefilled text contains nothing from the household. It is always in English. Conceivable later: feedback without a GitHub account and with an automatic screenshot (e.g. via Sentry).
 
@@ -318,7 +319,7 @@ Joining by invitation: a non-member may only add their own `uid` to `memberUids`
 - The import goes into the active household. With several households, the pop-up names it.
 - If the old household has already been imported into a different new one, it is not preselected. If the user is a member there, the app names that household; otherwise it advises asking for an invitation to it.
 - An interrupted import can be repeated without creating anything twice.
-- The data is only found if the Google sign-in leads to the same Firebase account. For Gmail addresses, Firebase links them on its own.
+- The data is only found if the sign-in leads to the same Firebase account. This is always the case with the email and password from the old app. With Google, Firebase only links Gmail addresses on its own.
 
 ## 7. Recipe format
 
@@ -441,7 +442,7 @@ Four tabs:
 - **Do not `await` Firestore writes in the UI.** The promise only resolves after confirmation by the server and hangs offline. The local cache and listeners show the change immediately.
 - Offline persistence is enabled by default in `react-native-firebase`. The cache is only filled after the first online load.
 - Transactions do not work offline and should not be used in offline paths (shopping list).
-- Google Sign-In via `@react-native-google-signin/google-signin` with Firebase Auth.
+- Google Sign-In via `@react-native-google-signin/google-signin` with Firebase Auth. Email and password (including the reset email) directly via Firebase Auth.
 - If the app is to be released for iOS in the App Store, “Sign in with Apple” is also required.
 - When switching to the Blaze plan, immediately set a budget limit with an alert.
 
