@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "282771899974",
+    "project_id": "fling-list",
+    "storage_bucket": "fling-list.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:282771899974:android:5cf75775107a7d6ca3ec47",
+        "android_client_info": {
+          "package_name": "de.garritfra.fling"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "282771899974-0bh5agldl7c9lhgs4in111deao6fivep.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "de.garritfra.fling",
+            "certificate_hash": "8e0ee96ade052ecb86f84521b8050a02f3de146f"
+          }
+        },
+        {
+          "client_id": "282771899974-79olbrhjnig5vs2airjl69kkivp0flou.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCShr5VY6UiWE49WvG10r0lqfd-V0bR3K4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "282771899974-79olbrhjnig5vs2airjl69kkivp0flou.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

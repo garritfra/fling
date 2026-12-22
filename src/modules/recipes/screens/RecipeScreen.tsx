@@ -1,0 +1,186 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { Recipe, WithId } from '../../../../schema';
+import { ArticleSheet } from '../../../catalog/ArticleSheet';
+import { useIngredients } from '../../../catalog/api';
+import { useReadySession } from '../../../core/session';
+import { useLast } from '../../../core/useLast';
+import { Button, Centered, Section, Stepper } from '../../../ui/components';
+import { colors, spacing } from '../../../ui/theme';
+import { useRecipes } from '../api';
+import { formatDuration, parseDuration } from '../duration';
+import { sourceHost } from '../importRecipe';
+import { resolveIngredient } from '../resolve';
+import { displayIngredient, scaleFactor } from '../scaling';
+
+export function RecipeScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { household } = useReadySession();
+  const recipes = useRecipes(household.id);
+  const recipe = useLast(recipes.data.find((r) => r.id === id));
+
+  if (!recipes.loaded) return null;
+  if (!recipe) {
+    return (
+      <Centered>
+        <Text style={styles.muted}>Dieses Rezept gibt es nicht mehr.</Text>
+        <Button title="Zurück" variant="secondary" onPress={() => router.back()} />
+      </Centered>
+    );
+  }
+  return <RecipeView key={recipe.id} householdId={household.id} recipe={recipe} />;
+}
+
+function RecipeView({ householdId, recipe }: { householdId: string; recipe: WithId<Recipe> }) {
+  const ingredients = useIngredients(householdId);
+  // Skaliert wird nur in der Anzeige – die Basis-Portionen des Rezepts bleiben unverändert.
+  const [servings, setServings] = useState(recipe.ext.servings);
+  const [openedArticle, setOpenedArticle] = useState<string | null>(null);
+  const factor = scaleFactor(servings, recipe.ext.servings);
+  const source = recipe.isBasedOn;
+  // Die Quelle ist die Adresse einer Rezeptseite oder freier Text ("Kochbuch, S. 84").
+  const sourceIsLink = source !== undefined && /^https?:\/\//i.test(source);
+  const minutes = parseDuration(recipe.totalTime);
+
+  // Bearbeiten (und dort auch Löschen) liegt in der Kopfzeile – unabhängig davon, wie lang das Rezept ist.
+  const headerOptions = useMemo(
+    () => ({
+      headerRight: () => (
+        <Pressable
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Rezept bearbeiten"
+          onPress={() => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } })}
+        >
+          <Ionicons name="pencil" size={22} color={colors.primary} />
+        </Pressable>
+      ),
+    }),
+    [recipe.id],
+  );
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <Stack.Screen options={headerOptions} />
+      <ScrollView contentContainerStyle={styles.content}>
+        {recipe.image && <Image source={{ uri: recipe.image }} style={styles.image} />}
+        <View style={styles.body}>
+          <Text style={styles.title}>{recipe.name}</Text>
+          {minutes !== undefined && <Text style={styles.meta}>{formatDuration(minutes)}</Text>}
+          {source &&
+            (sourceIsLink ? (
+              <Text style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL(source)}>
+                {sourceHost(source) ?? source}
+              </Text>
+            ) : (
+              <Text style={styles.meta}>{source}</Text>
+            ))}
+          {recipe.description && <Text style={styles.description}>{recipe.description}</Text>}
+
+          <View style={styles.servings}>
+            <Text style={styles.servingsLabel}>Portionen</Text>
+            <Stepper value={servings} onChange={setServings} />
+          </View>
+
+          <Section title="Zutaten">
+            {recipe.ext.ingredients.map((entry, index) => {
+              const { amount, name, note } = displayIngredient(entry, factor);
+              return (
+                <Pressable
+                  key={index}
+                  style={styles.ingredient}
+                  accessibilityRole="button"
+                  // Gibt es den Artikel nicht mehr, zählt der Name aus der Zeile.
+                  onPress={() => setOpenedArticle(resolveIngredient(entry, ingredients.data)?.id ?? entry.ingredientId)}
+                >
+                  <Text style={styles.amount}>{amount}</Text>
+                  <Text style={styles.ingredientName}>
+                    {name}
+                    {note && <Text style={styles.note}> {note}</Text>}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            {recipe.ext.ingredients.length > 0 && (
+              <Text style={styles.muted}>Tippe eine Zutat an, um Labels und Vorrat ihres Artikels zu ändern.</Text>
+            )}
+          </Section>
+
+          <Section title="Zubereitung">
+            {recipe.recipeInstructions.map((step, index) => (
+              <View key={index} style={styles.step}>
+                <Text style={styles.stepNumber}>{index + 1}</Text>
+                <Text style={styles.stepText}>{step.text}</Text>
+              </View>
+            ))}
+          </Section>
+        </View>
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <Button
+          title="Einkaufen"
+          variant="secondary"
+          style={styles.footerButton}
+          disabled={recipe.ext.ingredients.length === 0}
+          onPress={() => router.push({ pathname: '/recipe-shopping', params: { ids: recipe.id, servings: String(servings) } })}
+        />
+        <Button
+          title="Kochmodus"
+          style={styles.footerButton}
+          disabled={recipe.recipeInstructions.length === 0}
+          onPress={() => router.push({ pathname: '/cook/[id]', params: { id: recipe.id, servings: String(servings) } })}
+        />
+      </View>
+
+      {openedArticle && (
+        <ArticleSheet householdId={householdId} ingredientId={openedArticle} onClose={() => setOpenedArticle(null)} />
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { paddingBottom: spacing.xl },
+  image: { width: '100%', height: 220, backgroundColor: colors.border },
+  body: { padding: spacing.l },
+  title: { fontSize: 26, fontWeight: '700', color: colors.text },
+  meta: { color: colors.muted, marginTop: spacing.xs },
+  link: { color: colors.primary, marginTop: spacing.xs },
+  description: { color: colors.muted, marginTop: spacing.m, lineHeight: 20 },
+  muted: { color: colors.muted },
+  servings: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginVertical: spacing.xl,
+  },
+  servingsLabel: { fontSize: 17, fontWeight: '600', color: colors.text },
+  ingredient: {
+    flexDirection: 'row',
+    gap: spacing.m,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.s + 2,
+  },
+  amount: { width: 76, textAlign: 'right', fontSize: 16, fontWeight: '600', color: colors.text },
+  ingredientName: { flex: 1, fontSize: 16, color: colors.text },
+  note: { color: colors.muted },
+  step: { flexDirection: 'row', gap: spacing.m, marginBottom: spacing.m },
+  stepNumber: { width: 24, fontSize: 17, fontWeight: '700', color: colors.primary },
+  stepText: { flex: 1, fontSize: 17, lineHeight: 25, color: colors.text },
+  footerButton: { flex: 1 },
+  footer: {
+    flexDirection: 'row',
+    gap: spacing.m,
+    padding: spacing.l,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.background,
+  },
+});

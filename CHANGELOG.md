@@ -8,6 +8,27 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## v1.0.0 (2026-12-22)
+
+Fling is a new app: rewritten from Flutter to Expo (React Native) for a shared household.
+
+### Added
+
+- Shared shopping list per household, usable offline. Quantities of the same article are summed up
+- Article catalog with free labels, and lists as views on the shared shopping need (e.g. one per store)
+- Recipes: write them by hand or import them from a URL, scale portions, cooking mode, put ingredients on the shopping list
+- People in the household, including guests without an account; invite others with a code
+- Feedback button that opens a prefilled GitHub issue
+
+### Changed
+
+- Sign-in is Google only. Email and password accounts keep working in v0.11.x, but not in this version
+- Lists and templates from v0.11.x are not carried over. They stay available in v0.11.x and on the web
+
+### Removed
+
+- Cloud Functions and the web app are no longer developed in this repository. What is deployed keeps running for v0.11.x
+
 ## v0.11.1 (2026-05-05)
 
 ### Fixed
