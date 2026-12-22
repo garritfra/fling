@@ -313,7 +313,8 @@ Beitritt per Einladung: Ein Nicht-Mitglied darf nur seine eigene `uid` zu `membe
 - Vorhandene Labels, Listen und Artikel werden am Namen erkannt und weiterverwendet.
 - Tags, die wie eine Vorlage heißen, werden nicht zu Labels: Die alte App hat sie beim Anwenden der Vorlage selbst vergeben.
 - **Die alten Daten werden nicht gelöscht.** Der alte Haushalt merkt sich in `importedInto`, in welche neuen Haushalte er übernommen wurde, und wird dort nicht mehr angeboten. Gelöscht wird alles auf einmal, wenn die alte App abgeschaltet ist.
-- Hat ein anderes Mitglied den alten Haushalt schon in einen anderen neuen übernommen, ist er nicht vorausgewählt. Die App rät, sich dorthin einladen zu lassen.
+- Übernommen wird in den aktiven Haushalt. Bei mehreren Haushalten nennt das Pop-up ihn beim Namen.
+- Wurde der alte Haushalt schon in einen anderen neuen übernommen, ist er nicht vorausgewählt. Ist der Nutzer dort Mitglied, nennt die App den Namen dieses Haushalts; sonst rät sie, sich dorthin einladen zu lassen.
 - Eine abgebrochene Übernahme lässt sich wiederholen, ohne dass etwas doppelt entsteht.
 - Gefunden werden die Daten nur, wenn der Google-Login zum selben Firebase-Account führt. Für Gmail-Adressen verknüpft Firebase das von selbst.
 

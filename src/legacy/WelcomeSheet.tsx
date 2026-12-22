@@ -3,10 +3,11 @@ import { router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Household, WithId } from '../../schema';
 import { Button, Section } from '../ui/components';
 import { colors, spacing } from '../ui/theme';
 import { importLegacyHouseholds } from './api';
-import { describeLegacyHousehold, type LegacyHousehold } from './data';
+import { describeLegacyHousehold, importedElsewhereHint, type LegacyHousehold } from './data';
 
 const features: { icon: ComponentProps<typeof Ionicons>['name']; title: string; text: string; invite?: boolean }[] = [
   {
@@ -33,22 +34,26 @@ const features: { icon: ComponentProps<typeof Ionicons>['name']; title: string; 
  */
 export function WelcomeSheet({
   intro,
-  householdId,
+  household: target,
+  households,
   personId,
   legacy,
   onImported,
   onClose,
 }: {
   intro: boolean;
-  householdId: string;
+  /** Der aktive Haushalt, in den übernommen wird. */
+  household: WithId<Household>;
+  /** Alle Haushalte des Nutzers. */
+  households: WithId<Household>[];
   personId: string;
   legacy: LegacyHousehold[];
   onImported: (legacyIds: string[]) => void;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  // Was ein anderes Mitglied schon übernommen hat, gehört nicht ungefragt ein zweites Mal übernommen.
-  const [selected, setSelected] = useState(() => legacy.filter((h) => !h.importedElsewhere).map((h) => h.id));
+  // Was schon in einem anderen Haushalt liegt, gehört nicht ungefragt ein zweites Mal übernommen.
+  const [selected, setSelected] = useState(() => legacy.filter((h) => h.importedInto.length === 0).map((h) => h.id));
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const hasLegacy = legacy.length > 0;
@@ -61,7 +66,7 @@ export function WelcomeSheet({
     setLoading(true);
     setFailed(false);
     try {
-      await importLegacyHouseholds(householdId, personId, legacy.filter((h) => selected.includes(h.id)));
+      await importLegacyHouseholds(target.id, personId, legacy.filter((h) => selected.includes(h.id)));
       if (Platform.OS === 'android') ToastAndroid.show('Alte Listen übernommen', ToastAndroid.SHORT);
       onImported(selected);
     } catch (error) {
@@ -110,6 +115,11 @@ export function WelcomeSheet({
 
             {hasLegacy && (
               <Section title="Aus der alten App">
+                {households.length > 1 && (
+                  <Text style={styles.muted}>
+                    Wird in „{target.name}“ übernommen. Für einen anderen Haushalt wechsle zuerst im Haushalt-Tab.
+                  </Text>
+                )}
                 {legacy.map((household) => (
                   <Pressable
                     key={household.id}
@@ -127,11 +137,8 @@ export function WelcomeSheet({
                     <View style={styles.featureText}>
                       <Text style={styles.rowTitle}>{household.name}</Text>
                       <Text style={styles.muted}>{describeLegacyHousehold(household)}</Text>
-                      {household.importedElsewhere && (
-                        <Text style={styles.warning}>
-                          Schon in einen anderen Haushalt übernommen. Wenn ihr zusammen einkauft, lass dich dorthin
-                          einladen, statt alles doppelt anzulegen.
-                        </Text>
+                      {household.importedInto.length > 0 && (
+                        <Text style={styles.warning}>{importedElsewhereHint(household, households)}</Text>
                       )}
                     </View>
                   </Pressable>
