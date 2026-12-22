@@ -1,24 +1,33 @@
-# Runs in .github/workflows/release-android.yml. android/ must have been generated first with
+# Runs in .github/workflows/release-android.yml and android-apk.yml. android/ must have been generated first with
 # `APP_VARIANT=production npx expo prebuild --platform android`.
 
 default_platform(:android)
 
 platform :android do
-  desc "Builds the signed app bundle"
-  lane :build do
+  private_lane :signed_build do |options|
     gradle(
       project_dir: "android",
-      task: "bundle",
+      task: options[:task],
       build_type: "Release",
       flags: "-Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=1g'",
       print_command: false,
-      properties: {
+      properties: options.fetch(:properties, {}).merge(
         "android.injected.signing.store.file" => ENV.fetch("KEYSTORE_FILE"),
         "android.injected.signing.store.password" => ENV.fetch("KEYSTORE_STORE_PASSWORD"),
         "android.injected.signing.key.alias" => ENV.fetch("KEYSTORE_KEY_ALIAS"),
         "android.injected.signing.key.password" => ENV.fetch("KEYSTORE_KEY_PASSWORD"),
-      }
+      )
     )
+  end
+
+  desc "Builds the signed app bundle"
+  lane :build do
+    signed_build(task: "bundle")
+  end
+
+  desc "Builds a signed APK to install directly on a phone (64-bit ARM only, to keep the build short)"
+  lane :apk do
+    signed_build(task: "assemble", properties: { "reactNativeArchitectures" => "arm64-v8a" })
   end
 
   desc "Builds the app and uploads it to the Google Play beta track"
