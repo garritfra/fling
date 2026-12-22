@@ -20,4 +20,4 @@ export function useI18n() {
   return { language, t: translators[language] };
 }
 
-export { currentLanguage, languages, t, type Language, type Translate, type TranslationKey } from './core';
+export { compareText, currentLanguage, languages, t, type Language, type Translate, type TranslationKey } from './core';

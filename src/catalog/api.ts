@@ -28,8 +28,9 @@ const listsCollection = (householdId: string) => householdCollection(householdId
 // Items (called "ingredients" in code and Firestore)
 // ---------------------------------------------------------------------------
 
-export function useIngredients(householdId: string) {
-  return useQuery(`ingredients:${householdId}`, () => ingredientsCollection(householdId), Ingredient);
+/** `confirmed`: see `useQuery`. */
+export function useIngredients(householdId: string, confirmed = false) {
+  return useQuery(`ingredients:${householdId}`, () => ingredientsCollection(householdId), Ingredient, confirmed);
 }
 
 /** Creates an item and returns its id immediately. New items start without a label. */

@@ -1,5 +1,5 @@
 import type { Ingredient, Label, ShoppingItem, Unit, WithId } from '../../../schema';
-import { currentLanguage, type Language } from '../../i18n/core';
+import { compareText, currentLanguage, type Language } from '../../i18n/core';
 import { placement } from '../../lib/lists';
 import { formatAmount, toBaseUnit, unitSortIndex } from '../../lib/units';
 
@@ -55,7 +55,7 @@ export function groupByIngredient(items: WithId<ShoppingItem>[], catalog: Map<st
         totals: sumAmounts(groupItems),
       };
     })
-    .sort((a, b) => a.name.localeCompare(b.name, currentLanguage()));
+    .sort((a, b) => compareText(a.name, b.name));
 }
 
 export interface ListSection {

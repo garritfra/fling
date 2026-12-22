@@ -12,8 +12,9 @@ import { useQuery } from '../../core/useQuery';
 const recipesCollection = (householdId: string) => householdCollection(householdId, 'recipes');
 const draftsCollection = (householdId: string) => householdCollection(householdId, 'recipeDrafts');
 
-export function useRecipes(householdId: string) {
-  return useQuery(`recipes:${householdId}`, () => recipesCollection(householdId), Recipe);
+/** `confirmed`: see `useQuery`. */
+export function useRecipes(householdId: string, confirmed = false) {
+  return useQuery(`recipes:${householdId}`, () => recipesCollection(householdId), Recipe, confirmed);
 }
 
 /** Drafts that still need a review. */
