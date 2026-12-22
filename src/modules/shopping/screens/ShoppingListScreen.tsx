@@ -26,7 +26,7 @@ interface Section {
 }
 
 export function ShoppingListScreen() {
-  const { household, me, people } = useReadySession();
+  const { households, household, me, people } = useReadySession();
   const hid = household.id;
   const ingredients = useIngredients(hid);
   const labels = useLabels(hid);
@@ -97,6 +97,11 @@ export function ShoppingListScreen() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Einkaufsliste</Text>
+        {households.length > 1 && (
+          <Text style={styles.household} numberOfLines={1}>
+            {household.name}
+          </Text>
+        )}
       </View>
 
       <ScrollView
@@ -291,6 +296,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   header: { paddingHorizontal: spacing.l, paddingTop: spacing.m },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
+  household: { fontSize: 15, color: colors.muted },
   // Nicht schrumpfen lassen: Sonst drückt eine lange Liste die Chips zusammen.
   listBar: { flexGrow: 0, flexShrink: 0, marginTop: spacing.m },
   listBarContent: { paddingHorizontal: spacing.l, gap: spacing.s, alignItems: 'center' },
