@@ -14,11 +14,11 @@ import { householdCollection } from '../../core/paths';
 import { useQuery } from '../../core/useQuery';
 
 /**
- * Öffentliche Schnittstelle der Einkaufsliste. Andere Module schreiben nie direkt in
- * `shoppingItems`, sondern nutzen ausschließlich die Funktionen dieser Datei.
+ * Public interface of the shopping list. Other modules never write to `shoppingItems` directly, they
+ * only use the functions in this file.
  *
- * Alle Schreibvorgänge sind Batches ohne await – sie funktionieren offline und werden
- * synchronisiert, sobald wieder Netz da ist. Keine Transaktionen (gehen offline nicht).
+ * All writes are batches without await: they work offline and sync once the connection is back.
+ * No transactions (they do not work offline).
  */
 
 const itemsCollection = (householdId: string) => householdCollection(householdId, 'shoppingItems');
@@ -29,12 +29,12 @@ export function useShoppingItems(householdId: string) {
 
 export interface NewShoppingItem {
   ingredientId: string;
-  /** In Basiseinheit (g, ml). */
+  /** In the base unit (g, ml). */
   amount?: number;
   unit?: Unit;
 }
 
-/** Ein Eintrag pro Herkunft. Zusammengefasst wird nur in der Anzeige. */
+/** One entry per source. Entries are only combined for display. */
 export function addShoppingItems(
   householdId: string,
   items: NewShoppingItem[],
@@ -50,9 +50,9 @@ export function addShoppingItems(
   fireAndForget(batch.commit());
 }
 
-/** Entfernt alle Einträge eines Plan-Eintrags. Manuelle Einträge bleiben unberührt. */
+/** Removes all entries of a meal plan entry. Manual entries are not touched. */
 export async function removeShoppingItemsBySource(householdId: string, mealPlanEntryId: string): Promise<void> {
-  // getDocs fällt offline auf den lokalen Cache zurück.
+  // Offline, getDocs falls back to the local cache.
   const snapshot = await getDocs(
     query(itemsCollection(householdId), where('source.mealPlanEntryId', '==', mealPlanEntryId)),
   );
@@ -61,7 +61,7 @@ export async function removeShoppingItemsBySource(householdId: string, mealPlanE
   fireAndForget(batch.commit());
 }
 
-/** Abhaken (oder zurücknehmen) aller übergebenen Einträge, z. B. einer ganzen Gruppe. */
+/** Checks (or unchecks) all given entries, e.g. a whole group. */
 export function setChecked(householdId: string, items: WithId<ShoppingItem>[], checked: boolean, personId: string): void {
   const batch = writeBatch(db);
   const now = Timestamp.now();
@@ -74,7 +74,7 @@ export function setChecked(householdId: string, items: WithId<ShoppingItem>[], c
   fireAndForget(batch.commit());
 }
 
-/** Menge eines Eintrags ändern; ohne `amount` wird sie entfernt ("Brot" ohne Menge ist gültig). */
+/** Changes the amount of an entry; without `amount` it is removed ("bread" without an amount is valid). */
 export function setShoppingItemAmount(householdId: string, itemId: string, amount?: number, unit?: Unit): void {
   fireAndForget(
     updateDoc(
@@ -90,7 +90,7 @@ export function deleteShoppingItems(householdId: string, items: WithId<ShoppingI
   fireAndForget(batch.commit());
 }
 
-/** Beim Zusammenführen von Katalog-Einträgen: Einträge auf die verbleibende Zutat umhängen. */
+/** When merging catalog items: moves entries to the remaining item. */
 export function reassignIngredient(householdId: string, items: WithId<ShoppingItem>[], from: string, to: string): void {
   const batch = writeBatch(db);
   items

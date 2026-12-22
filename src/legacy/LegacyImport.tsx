@@ -6,7 +6,7 @@ import { loadLegacyHouseholds } from './api';
 import type { LegacyHousehold } from './data';
 
 interface LegacyImportValue {
-  /** Alte Haushalte, die sich noch übernehmen lassen. */
+  /** Old households that can still be imported. */
   available: LegacyHousehold[];
   openImport: () => void;
 }
@@ -16,8 +16,8 @@ const LegacyImportContext = createContext<LegacyImportValue>({ available: [], op
 export const useLegacyImport = () => useContext(LegacyImportContext);
 
 /**
- * Sucht einmal pro Start nach Daten der alten App und zeigt beim ersten Mal die Begrüßung, die sie
- * zur Übernahme anbietet. Danach führt der Weg dorthin über den Haushalt-Tab.
+ * Looks for data of the old app once per start. The first time, it shows the welcome sheet that offers
+ * to import it. After that, the import is reached through the Household tab.
  */
 export function LegacyImportProvider({ children }: { children: ReactNode }) {
   const { user, households, household, me } = useReadySession();
@@ -34,8 +34,8 @@ export function LegacyImportProvider({ children }: { children: ReactNode }) {
       .then((households) => {
         if (active) setFound({ key: `${uid}:${householdId}`, households });
       })
-      // Ohne Netz bleibt offen, ob es alte Daten gibt. Die Begrüßung wartet dann auf den nächsten Start.
-      .catch((error) => console.warn('Suche nach alten Listen fehlgeschlagen', error));
+      // Offline, we cannot tell whether there is old data. The welcome sheet then waits for the next start.
+      .catch((error) => console.warn('Searching for old lists failed', error));
     return () => {
       active = false;
     };

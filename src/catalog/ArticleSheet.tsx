@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Ingredient, WithId } from '../../schema';
+import { useI18n } from '../i18n';
 import { normalizeName } from '../lib/catalog';
 import { labelsInDefaultOrder } from '../lib/lists';
 import { reassignRecipeIngredient, useRecipes } from '../modules/recipes/api';
@@ -25,17 +26,17 @@ import {
 } from './api';
 
 /**
- * Das Artikel-Blatt: alles zu einem Artikel an einer Stelle – Name, Labels, Vorrat, Aliase, wo er
- * verwendet wird, Zusammenführen und Löschen. Überall dasselbe: Einkaufsliste, Artikel-Tab und
- * Rezept öffnen es. Änderungen gelten sofort, es gibt kein Speichern.
+ * The item sheet: everything about an item in one place: name, labels, pantry, aliases, where it is
+ * used, merging and deleting. The shopping list, items tab and recipes all open the same sheet.
+ * Changes apply immediately, there is no save button.
  *
- * `children` erscheinen unter den Stammdaten (z. B. die Einträge des Artikels auf der Einkaufsliste).
+ * `children` appear below the main fields (e.g. the item's entries on the shopping list).
  */
 export function ArticleSheet({
   householdId,
   ingredientId,
   onClose,
-  doneTitle = 'Fertig',
+  doneTitle,
   onDone,
   children,
 }: {
@@ -43,10 +44,11 @@ export function ArticleSheet({
   ingredientId: string;
   onClose: () => void;
   doneTitle?: string;
-  /** Standard: schließen. Im Durchlauf „Einsortieren“ geht es hier zum nächsten Artikel. */
+  /** Default: close. In a sorting run this moves on to the next item. */
   onDone?: () => void;
   children?: ReactNode;
 }) {
+  const { t } = useI18n();
   const styles = useStyles();
   const ingredients = useIngredients(householdId);
   const labels = useLabels(householdId);
@@ -54,10 +56,10 @@ export function ArticleSheet({
   const ingredient = ingredients.data.find((i) => i.id === ingredientId);
   const insets = useSafeAreaInsets();
 
-  // Labels in der Reihenfolge der Liste „Alle“.
+  // Labels in the order of the list "All".
   const orderedLabels = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
 
-  /** Das Blatt schließen und zu einer anderen Seite gehen. */
+  /** Closes the sheet and goes to another page. */
   function leaveTo(navigate: () => void) {
     onClose();
     navigate();
@@ -71,7 +73,7 @@ export function ArticleSheet({
             {ingredient ? (
               <>
                 <ArticleFields
-                  // Pro Artikel frischer Zustand, z. B. beim Weiterschalten im Durchlauf.
+                  // Fresh state per item, e.g. when moving on in a sorting run.
                   key={ingredient.id}
                   householdId={householdId}
                   ingredient={ingredient}
@@ -89,12 +91,12 @@ export function ArticleSheet({
                 />
               </>
             ) : (
-              ingredients.loaded && <Text style={styles.hint}>Diesen Artikel gibt es nicht mehr.</Text>
+              ingredients.loaded && <Text style={styles.hint}>{t('item.gone')}</Text>
             )}
           </ScrollView>
-          {/* Der Knopf bleibt stehen, egal wie lang das Blatt ist – und liegt nicht unter der Systemleiste. */}
+          {/* The button stays in place however long the sheet is, and is not covered by the system bar. */}
           <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>
-            <Button title={doneTitle} onPress={onDone ?? onClose} />
+            <Button title={doneTitle ?? t('common.done')} onPress={onDone ?? onClose} />
           </View>
         </View>
       </KeyboardAvoid>
@@ -113,6 +115,7 @@ function ArticleFields({
   labels: { id: string; name: string }[];
   onManageLabels: () => void;
 }) {
+  const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { id, name, labelIds, pantryStaple, aliases } = ingredient;
@@ -122,7 +125,7 @@ function ArticleFields({
   function addLabel() {
     const wanted = newLabel.trim();
     if (!wanted) return;
-    // Gibt es das Label schon, wird es gewählt statt doppelt angelegt.
+    // An existing label is selected instead of created twice.
     const existing = labels.find((label) => normalizeName(label.name) === normalizeName(wanted));
     setIngredientLabel(householdId, id, existing?.id ?? createLabel(householdId, wanted), true);
     setNewLabel('');
@@ -135,15 +138,15 @@ function ArticleFields({
 
   return (
     <>
-      <Section title="Artikel">
+      <Section title={t('item.title')}>
         <CommitInput
           value={name}
           onCommit={(text) => updateIngredient(householdId, id, { name: text })}
-          placeholder="Name"
+          placeholder={t('common.name')}
         />
       </Section>
 
-      <Section title="Labels">
+      <Section title={t('nav.labels')}>
         <View style={styles.chips}>
           {labels.map((label) => {
             const selected = labelIds.includes(label.id);
@@ -160,36 +163,36 @@ function ArticleFields({
         <Input
           value={newLabel}
           onChangeText={setNewLabel}
-          placeholder="Neues Label"
+          placeholder={t('labels.new')}
           returnKeyType="done"
           submitBehavior="submit"
           onSubmitEditing={addLabel}
         />
         <Text style={styles.link} onPress={onManageLabels}>
-          Labels umbenennen oder löschen
+          {t('item.editLabels')}
         </Text>
       </Section>
 
-      <Section title="Vorrat">
+      <Section title={t('items.pantry')}>
         <View style={styles.chips}>
           <Chip
-            label="Haben wir immer da"
+            label={t('item.alwaysHave')}
             selected={pantryStaple}
             onPress={() => updateIngredient(householdId, id, { pantryStaple: !pantryStaple })}
           />
         </View>
-        <Text style={styles.hint}>Vorrat ist abgewählt, wenn ein Rezept auf die Einkaufsliste kommt.</Text>
+        <Text style={styles.hint}>{t('item.pantryHint')}</Text>
       </Section>
 
-      <Section title="Auch bekannt als">
-        <Text style={styles.hint}>Unter diesen Namen wird der Artikel in Rezepten und auf der Liste erkannt.</Text>
+      <Section title={t('item.aliases')}>
+        <Text style={styles.hint}>{t('item.aliasesHint')}</Text>
         {aliases.length > 0 && (
           <View style={styles.chips}>
             {aliases.map((alias) => (
               <Pressable
                 key={alias}
                 style={styles.alias}
-                accessibilityLabel={`Alias ${alias} entfernen`}
+                accessibilityLabel={t('item.removeAlias', { name: alias })}
                 onPress={() => removeAlias(householdId, id, alias)}
               >
                 <Text style={styles.aliasText}>{alias}</Text>
@@ -201,7 +204,7 @@ function ArticleFields({
         <Input
           value={newAlias}
           onChangeText={setNewAlias}
-          placeholder="Weiterer Name"
+          placeholder={t('item.newAlias')}
           returnKeyType="done"
           submitBehavior="submit"
           onSubmitEditing={addAliasFromInput}
@@ -211,7 +214,7 @@ function ArticleFields({
   );
 }
 
-/** Wo der Artikel verwendet wird, Zusammenführen mit einem anderen, Löschen. */
+/** Where the item is used, merging it with another one, deleting it. */
 function ArticleManagement({
   householdId,
   ingredient,
@@ -222,21 +225,22 @@ function ArticleManagement({
   householdId: string;
   ingredient: WithId<Ingredient>;
   catalog: WithId<Ingredient>[];
-  /** Der Artikel wurde zusammengeführt oder gelöscht. */
+  /** The item was merged or deleted. */
   onGone: () => void;
   onOpenRecipe: (recipeId: string) => void;
 }) {
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const items = useShoppingItems(householdId);
   const recipes = useRecipes(householdId);
   const [filter, setFilter] = useState('');
 
-  // Ohne vollständige Einkaufsliste und Rezepte blieben beim Umhängen und Löschen Verweise zurück.
+  // Without the complete shopping list and recipes, moving or deleting would leave references behind.
   const ready = items.loaded && recipes.loaded;
   const usedIn = useMemo(
-    () => recipesUsing(recipes.data, ingredient.id).sort((a, b) => a.name.localeCompare(b.name, 'de')),
-    [recipes.data, ingredient.id],
+    () => recipesUsing(recipes.data, ingredient.id).sort((a, b) => a.name.localeCompare(b.name, language)),
+    [recipes.data, ingredient.id, language],
   );
   const ownItems = items.data.filter((item) => item.ingredientId === ingredient.id);
 
@@ -245,12 +249,12 @@ function ArticleManagement({
     if (!query || !ready) return [];
     return catalog
       .filter((other) => other.id !== ingredient.id && [other.nameNormalized, ...other.aliases].some((n) => n.includes(query)))
-      .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+      .sort((a, b) => a.name.localeCompare(b.name, language))
       .slice(0, 6);
-  }, [catalog, filter, ready, ingredient.id]);
+  }, [catalog, filter, ready, ingredient.id, language]);
 
   function mergeInto(target: WithId<Ingredient>) {
-    // Erst die Verweise der Module umhängen (über deren Schnittstellen), dann zusammenführen.
+    // First move the modules' references (through their interfaces), then merge.
     reassignIngredient(householdId, items.data, ingredient.id, target.id);
     reassignRecipeIngredient(householdId, recipes.data, ingredient.id, target.id);
     mergeIngredientInto(householdId, target, ingredient);
@@ -259,19 +263,13 @@ function ArticleManagement({
 
   function confirmDelete() {
     const consequences = [
-      ownItems.length === 1
-        ? '1 Eintrag auf der Einkaufsliste wird entfernt.'
-        : ownItems.length > 1
-          ? `${ownItems.length} Einträge auf der Einkaufsliste werden entfernt.`
-          : '',
-      usedIn.length > 0
-        ? `${usedIn.length === 1 ? '1 Rezept verwendet' : `${usedIn.length} Rezepte verwenden`} den Artikel. Die Zutatenzeilen dort bleiben stehen; kommt so ein Rezept auf die Einkaufsliste, entsteht der Artikel neu.`
-        : '',
+      ownItems.length > 0 ? t('item.entriesRemoved', { count: ownItems.length }) : '',
+      usedIn.length > 0 ? t('item.usedInRecipes', { count: usedIn.length }) : '',
     ].filter(Boolean);
-    Alert.alert(`„${ingredient.name}“ löschen?`, consequences.join('\n\n') || 'Der Artikel wird nirgends verwendet.', [
-      { text: 'Abbrechen', style: 'cancel' },
+    Alert.alert(t('common.deleteTitle', { name: ingredient.name }), consequences.join('\n\n') || t('item.unused'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Löschen',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
           deleteShoppingItems(householdId, ownItems);
@@ -285,7 +283,7 @@ function ArticleManagement({
   return (
     <>
       {usedIn.length > 0 && (
-        <Section title="In Rezepten">
+        <Section title={t('item.inRecipes')}>
           {usedIn.map((recipe) => (
             <Pressable key={recipe.id} style={styles.row} onPress={() => onOpenRecipe(recipe.id)}>
               <Text style={styles.rowText}>{recipe.name}</Text>
@@ -295,17 +293,16 @@ function ArticleManagement({
         </Section>
       )}
 
-      <Section title="Zusammenführen mit …">
+      <Section title={t('item.merge')}>
         <Text style={styles.hint}>
-          Für doppelte Artikel: „{ingredient.name}“ wird zum Alias des gewählten Artikels. Einträge auf der
-          Einkaufsliste und in Rezepten wandern mit. Ein Tipp führt sofort zusammen.
+          {t('item.mergeHint', { name: ingredient.name })}
         </Text>
-        <Input value={filter} onChangeText={setFilter} placeholder="Artikel suchen" />
+        <Input value={filter} onChangeText={setFilter} placeholder={t('item.search')} />
         {candidates.map((candidate) => (
           <Pressable
             key={candidate.id}
             style={styles.row}
-            accessibilityLabel={`Mit ${candidate.name} zusammenführen`}
+            accessibilityLabel={t('item.mergeWith', { name: candidate.name })}
             onPress={() => mergeInto(candidate)}
           >
             <Text style={styles.rowText}>{candidate.name}</Text>
@@ -313,14 +310,14 @@ function ArticleManagement({
         ))}
       </Section>
 
-      <Button title="Artikel löschen" variant="danger" disabled={!ready} onPress={confirmDelete} />
+      <Button title={t('item.delete')} variant="danger" disabled={!ready} onPress={confirmDelete} />
     </>
   );
 }
 
 /**
- * Durchlauf „Einsortieren“: zeigt die übergebenen Artikel nacheinander im Artikel-Blatt.
- * Die Reihenfolge steht beim Start fest – einsortierte Artikel fallen sonst mitten im Durchlauf weg.
+ * Sorting run: shows the given items one after another in the item sheet.
+ * The order is fixed at the start, otherwise sorted items would drop out in the middle of the run.
  */
 export function ArticleSortingRun({
   householdId,
@@ -331,6 +328,7 @@ export function ArticleSortingRun({
   ingredientIds: string[];
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const [queue] = useState(ingredientIds);
   const [index, setIndex] = useState(0);
   const remaining = queue.length - index - 1;
@@ -341,7 +339,7 @@ export function ArticleSortingRun({
       householdId={householdId}
       ingredientId={queue[index]}
       onClose={onClose}
-      doneTitle={remaining > 0 ? `Weiter (noch ${remaining})` : 'Fertig'}
+      doneTitle={remaining > 0 ? t('item.next', { count: remaining }) : t('common.done')}
       onDone={() => (remaining > 0 ? setIndex(index + 1) : onClose())}
     />
   );

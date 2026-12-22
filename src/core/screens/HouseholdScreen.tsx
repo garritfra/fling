@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
+import { changeLanguage, languages, useI18n, type Language } from '../../i18n';
 import { useLegacyImport } from '../../legacy/LegacyImport';
 import { modules } from '../../modules';
 import { Button, Chip, CommitInput, Input, Section } from '../../ui/components';
@@ -23,7 +24,11 @@ import {
 } from '../household';
 import { useReadySession } from '../session';
 
+/** Each language is listed under its own name, so it can be found in any setting. */
+const languageNames: Record<Language, string> = { en: 'English', de: 'Deutsch' };
+
 export function HouseholdScreen() {
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { user, households, household, setActiveHousehold, me, people } = useReadySession();
@@ -32,17 +37,17 @@ export function HouseholdScreen() {
   const [invite, setInvite] = useState<WithId<Invite> | null>(null);
   const [inviting, setInviting] = useState(false);
   const [newName, setNewName] = useState('');
-  /** Ein Wechsel wird gerade vorbereitet. */
+  /** A switch is being prepared. */
   const [switching, setSwitching] = useState(false);
 
-  /** Wechselt den aktiven Haushalt; `false`, wenn er sich gerade nicht öffnen lässt. */
+  /** Switches the active household; `false` if it cannot be opened right now. */
   async function switchTo(target: WithId<Household>): Promise<boolean> {
     setSwitching(true);
     try {
       if (!(await canOpenHousehold(target.id, user.uid))) {
         Alert.alert(
-          'Wechsel nicht möglich',
-          `„${target.name}“ war auf diesem Gerät noch nie geöffnet. Beim ersten Mal wird Internet benötigt.`,
+          t('household.switchFailed'),
+          t('household.switchFailedText', { name: target.name }),
         );
         return false;
       }
@@ -64,14 +69,14 @@ export function HouseholdScreen() {
 
   function confirmLeave(next: WithId<Household>) {
     Alert.alert(
-      `„${household.name}“ verlassen?`,
+      t('household.leaveTitle', { name: household.name }),
       household.memberUids.length === 1
-        ? 'Du bist das letzte Mitglied. Der Haushalt wird mit allen Listen und Rezepten gelöscht.'
-        : 'Du brauchst eine neue Einladung, um wieder beizutreten.',
+        ? t('household.leaveLast')
+        : t('household.leaveText'),
       [
-        { text: 'Abbrechen', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Verlassen',
+          text: t('household.leave'),
           style: 'destructive',
           onPress: async () => {
             if (await switchTo(next)) leaveHousehold(household, user.uid);
@@ -82,9 +87,9 @@ export function HouseholdScreen() {
   }
 
   function role(person: (typeof people)[number]): string {
-    if (person.id === me.id) return 'du';
-    if (!person.uid) return 'Gast';
-    return household.memberUids.includes(person.uid) ? 'Mitglied' : 'Ehemalig';
+    if (person.id === me.id) return t('household.roleYou');
+    if (!person.uid) return t('household.roleGuest');
+    return household.memberUids.includes(person.uid) ? t('household.roleMember') : t('household.roleFormer');
   }
 
   async function invitePerson() {
@@ -92,22 +97,22 @@ export function HouseholdScreen() {
     try {
       setInvite(await createInvite(household.id, user.uid));
     } catch {
-      Alert.alert('Einladung fehlgeschlagen', 'Zum Einladen wird eine Internetverbindung benötigt.');
+      Alert.alert(t('invite.failed'), t('invite.failedText'));
     } finally {
       setInviting(false);
     }
   }
 
   const expiresAt = invite
-    ? new Date(invite.expiresAt.toMillis()).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+    ? new Date(invite.expiresAt.toMillis()).toLocaleTimeString(language === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
     : '';
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Haushalt</Text>
+        <Text style={styles.title}>{t('nav.household')}</Text>
 
-        <Section title="Meine Haushalte">
+        <Section title={t('household.mine')}>
           {households.map((h) => {
             const active = h.id === household.id;
             return (
@@ -135,20 +140,20 @@ export function HouseholdScreen() {
               style={styles.personName}
               value={newName}
               onChangeText={setNewName}
-              placeholder="Neuer Haushalt, z. B. Urlaub"
+              placeholder={t('household.newPlaceholder')}
               returnKeyType="done"
               onSubmitEditing={create}
             />
-            <Button title="Anlegen" variant="secondary" disabled={!newName.trim() || switching} onPress={create} />
+            <Button title={t('common.create')} variant="secondary" disabled={!newName.trim() || switching} onPress={create} />
           </View>
-          <Button title="Mit Code beitreten" variant="secondary" onPress={() => router.push('/join')} />
+          <Button title={t('household.joinWithCode')} variant="secondary" onPress={() => router.push('/join')} />
         </Section>
 
-        <Section title="Name">
+        <Section title={t('common.name')}>
           <CommitInput value={household.name} onCommit={(name) => renameHousehold(household.id, name)} />
         </Section>
 
-        <Section title="Personen">
+        <Section title={t('household.people')}>
           {people.map((person) => (
             <View key={person.id} style={styles.personRow}>
               <CommitInput
@@ -164,10 +169,10 @@ export function HouseholdScreen() {
               style={styles.personName}
               value={guestName}
               onChangeText={setGuestName}
-              placeholder="Gast ohne App hinzufügen"
+              placeholder={t('household.guestPlaceholder')}
             />
             <Button
-              title="Hinzufügen"
+              title={t('common.add')}
               variant="secondary"
               disabled={!guestName.trim()}
               onPress={() => {
@@ -178,9 +183,9 @@ export function HouseholdScreen() {
           </View>
         </Section>
 
-        <Section title="Module">
+        <Section title={t('household.modules')}>
           <View style={styles.modules}>
-            {/* Die Einkaufsliste ist der Start-Tab und immer aktiv. */}
+            {/* The shopping list is the start tab and always active. */}
             {modules
               .filter((m) => m.route !== 'index')
               .map((m) => {
@@ -188,7 +193,7 @@ export function HouseholdScreen() {
                 return (
                   <Chip
                     key={m.id}
-                    label={m.title}
+                    label={t(m.titleKey)}
                     selected={active}
                     onPress={() => setModuleActive(household.id, m.id, !active)}
                   />
@@ -197,67 +202,79 @@ export function HouseholdScreen() {
           </View>
         </Section>
 
-        <Section title="Einladen">
+        <Section title={t('invite.title')}>
           {invite ? (
             <View style={styles.invite}>
               <Text style={styles.code} selectable>
                 {invite.id}
               </Text>
-              <Text style={styles.muted}>Gültig bis {expiresAt} Uhr, einmal verwendbar.</Text>
+              <Text style={styles.muted}>{t('invite.validUntil', { time: expiresAt })}</Text>
               <Button
-                title="Code teilen"
+                title={t('invite.share')}
                 onPress={() =>
                   Share.share({
-                    message: `Tritt unserem Haushalt in Fling bei: Code ${invite.id} (gültig bis ${expiresAt} Uhr)`,
+                    message: t('invite.message', { code: invite.id, time: expiresAt }),
                   })
                 }
               />
             </View>
           ) : (
-            <Button title="Einladungscode erstellen" loading={inviting} onPress={invitePerson} />
+            <Button title={t('invite.create')} loading={inviting} onPress={invitePerson} />
           )}
         </Section>
 
-        <Section title="Haushalt verlassen">
+        <Section title={t('household.leaveSection')}>
           {nextHousehold ? (
             <Button
-              title={`„${household.name}“ verlassen`}
+              title={t('household.leaveNamed', { name: household.name })}
               variant="danger"
               disabled={switching}
               onPress={() => confirmLeave(nextHousehold)}
             />
           ) : (
             <Text style={styles.muted}>
-              Das ist dein einziger Haushalt. Um ihn zu verlassen, lege zuerst einen anderen an oder tritt einem bei.
+              {t('household.onlyOne')}
             </Text>
           )}
         </Section>
 
         {legacy.available.length > 0 && (
-          <Section title="Alte App">
-            <Button title="Alte Listen übernehmen" variant="secondary" onPress={legacy.openImport} />
-            <Text style={styles.muted}>Holt Listen und Vorlagen aus der bisherigen Fling-App in diesen Haushalt.</Text>
+          <Section title={t('legacy.section')}>
+            <Button title={t('legacy.import')} variant="secondary" onPress={legacy.openImport} />
+            <Text style={styles.muted}>{t('legacy.importText')}</Text>
           </Section>
         )}
 
-        <Section title="Konto">
-          <Text style={styles.muted}>{user.email}</Text>
-          <Button title="Abmelden" variant="danger" onPress={() => signOut()} />
+        <Section title={t('language.title')}>
+          <View style={styles.modules}>
+            {languages.map((code) => (
+              <Chip
+                key={code}
+                label={languageNames[code]}
+                selected={code === language}
+                onPress={() => changeLanguage(code)}
+              />
+            ))}
+          </View>
         </Section>
 
-        <Section title="Feedback">
+        <Section title={t('account.title')}>
+          <Text style={styles.muted}>{user.email}</Text>
+          <Button title={t('account.signOut')} variant="danger" onPress={() => signOut()} />
+        </Section>
+
+        <Section title={t('feedback.title')}>
           <Button
-            title="Feedback geben"
+            title={t('feedback.give')}
             variant="secondary"
             onPress={() =>
               openFeedback().catch(() =>
-                Alert.alert('Feedback', 'Die Seite konnte nicht geöffnet werden. Ist ein Browser installiert?'),
+                Alert.alert(t('feedback.title'), t('feedback.failed')),
               )
             }
           />
           <Text style={styles.muted}>
-            Öffnet auf GitHub ein neues Issue, vorausgefüllt mit App-Version und Gerät. Das Repository ist
-            öffentlich: Achte bei Screenshots darauf, was darauf zu sehen ist.
+            {t('feedback.text')}
           </Text>
         </Section>
 

@@ -2,9 +2,9 @@ import type { Ingredient, RecipeDraft } from '../../../schema';
 import { normalizeName } from '../../lib/catalog';
 
 /**
- * Suche in der Rezeptliste: Der Suchtext muss als Teilstring im Namen, in einer Zutatenzeile oder
- * im Namen eines verknüpften Artikels stecken – "linsen" findet auch die Suppe, in der Linsen sind.
- * Ein leerer Suchtext trifft alles. Ohne `catalog` (Entwürfe) zählen nur Name und Zeilen.
+ * Search in the recipe list: the search text must be a substring of the name, an ingredient line or
+ * the name of a linked item, so "lentils" also finds the soup that contains lentils.
+ * An empty search text matches everything. Without `catalog` (drafts) only name and lines count.
  */
 export function matchesSearch(
   recipe: Pick<RecipeDraft['recipe'], 'name' | 'ext'>,

@@ -1,23 +1,23 @@
 /**
- * Datenmodell der Haushalts-App – einzige Quelle der Wahrheit.
+ * Data model of the household app, the single source of truth.
  *
- * Alle Dokumente liegen unter `households/{householdId}/` (Ausnahme: `invites/{code}`).
- * Firestore-Timestamps werden strukturell geprüft, damit das Schema
- * unabhängig vom Firebase-SDK bleibt (App, Tests, später n8n).
+ * All documents live under `households/{householdId}/` (exception: `invites/{code}`).
+ * Firestore timestamps are checked structurally so that the schema stays independent of the
+ * Firebase SDK (app, tests, later n8n).
  */
 import { z } from 'zod';
 
-/** Alles, was wie ein Firestore-Timestamp aussieht. */
+/** Anything that looks like a Firestore timestamp. */
 export interface TimestampLike {
   toMillis(): number;
 }
 export const timestamp = z.custom<TimestampLike>(
   (v) => typeof v === 'object' && v !== null && typeof (v as TimestampLike).toMillis === 'function',
-  { message: 'Timestamp erwartet' },
+  { message: 'Expected a timestamp' },
 );
 
 // ---------------------------------------------------------------------------
-// Einheiten
+// Units. The identifiers are stored in Firestore, their labels are translated in `src/i18n`.
 // ---------------------------------------------------------------------------
 
 export const units = ['g', 'kg', 'ml', 'l', 'stk', 'bund', 'dose', 'packung', 'el', 'tl', 'prise'] as const;
@@ -25,20 +25,20 @@ export const Unit = z.enum(units);
 export type Unit = z.infer<typeof Unit>;
 
 // ---------------------------------------------------------------------------
-// Kern: Haushalt, Personen, Einladungen
+// Core: household, people, invitations
 // ---------------------------------------------------------------------------
 
 export const Household = z.object({
   name: z.string(),
-  /** Zugriff, Grundlage der Security Rules. */
+  /** Access, the basis of the security rules. */
   memberUids: z.array(z.string()),
-  /** z. B. ['shopping'] */
+  /** e.g. ['shopping'] */
   activeModules: z.array(z.string()),
-  /** Start-Labels und -Liste sind angelegt, bestehende Artikel auf Labels umgestellt. */
+  /** Starter labels and list are created, existing items are migrated to labels. */
   labelsSeeded: z.boolean().optional(),
-  /** Einladungscode, mit dem zuletzt jemand beigetreten ist (von den Rules beim Beitritt verlangt). */
+  /** Invitation code last used to join (required by the rules when joining). */
   inviteCode: z.string().optional(),
-  /** Soft Delete, wenn das letzte Mitglied verlässt. */
+  /** Soft delete when the last member leaves. */
   deletedAt: timestamp.optional(),
   createdAt: timestamp,
 });
@@ -46,7 +46,7 @@ export type Household = z.infer<typeof Household>;
 
 export const Person = z.object({
   displayName: z.string(),
-  /** Verknüpfter Account; fehlt bei Gästen ohne App. */
+  /** Linked account; missing for guests without the app. */
   uid: z.string().optional(),
 });
 export type Person = z.infer<typeof Person>;
@@ -61,13 +61,13 @@ export const Invite = z.object({
 export type Invite = z.infer<typeof Invite>;
 
 // ---------------------------------------------------------------------------
-// Katalog (geteilt von allen Modulen): Artikel, Labels, Listen
+// Catalog (shared by all modules): items, labels, lists
 //
-// In der Oberfläche heißen die Einträge "Artikel" – im Katalog steht alles Kaufbare, nicht nur
-// Lebensmittel. Im Code und in Firestore bleibt es bei `Ingredient` / `ingredients`.
+// The UI calls the entries "items": the catalog contains everything you can buy, not only food.
+// In the code and in Firestore they are `Ingredient` / `ingredients`.
 // ---------------------------------------------------------------------------
 
-/** Frei anlegbar, umbenennbar, löschbar. Labels haben kein verstecktes Verhalten. */
+/** Can be created, renamed and deleted freely. Labels have no hidden behavior. */
 export const Label = z.object({
   name: z.string(),
   createdAt: timestamp,
@@ -75,12 +75,12 @@ export const Label = z.object({
 export type Label = z.infer<typeof Label>;
 
 /**
- * Eine Liste ist eine Sicht auf den gemeinsamen Einkaufsbedarf: eine geordnete Auswahl von Labels.
- * `lists/all` ist eingebaut und enthält immer alle Labels; `labelIds` bestimmt dort nur die Reihenfolge.
+ * A list is a view of everything the household needs: an ordered selection of labels.
+ * `lists/all` is built in and always contains all labels; there, `labelIds` only sets the order.
  */
 export const List = z.object({
   name: z.string(),
-  /** Labels dieser Liste in Laufreihenfolge. */
+  /** Labels of this list in walking order. */
   labelIds: z.array(z.string()),
   createdAt: timestamp,
 });
@@ -88,25 +88,25 @@ export type List = z.infer<typeof List>;
 
 export const Ingredient = z.object({
   name: z.string(),
-  /** klein, getrimmt, für Abgleich */
+  /** lowercase, trimmed, for matching */
   nameNormalized: z.string(),
-  /** normalisiert */
+  /** normalized */
   aliases: z.array(z.string()),
-  /** Beliebig viele; leer heißt "Ohne Label". */
+  /** Any number; empty means "No label". */
   labelIds: z.array(z.string()).default([]),
   defaultUnit: Unit.optional(),
-  /** Vorrat: Haben wir immer da. Im Prüfschritt vor der Einkaufsliste abgewählt. */
+  /** Pantry: always at home. Deselected in the review step before the shopping list. */
   pantryStaple: z.boolean(),
 });
 export type Ingredient = z.infer<typeof Ingredient>;
 
 // ---------------------------------------------------------------------------
-// Modul: Einkaufsliste
+// Module: shopping list
 // ---------------------------------------------------------------------------
 
 export const ShoppingSource = z.discriminatedUnion('type', [
   z.object({ type: z.literal('manual') }),
-  /** Direkt aus einem Rezept übernommen, ohne Wochenplan. */
+  /** Added directly from a recipe, without a meal plan. */
   z.object({ type: z.literal('recipe'), recipeId: z.string() }),
   z.object({ type: z.literal('mealPlan'), mealPlanEntryId: z.string(), recipeId: z.string() }),
 ]);
@@ -114,7 +114,7 @@ export type ShoppingSource = z.infer<typeof ShoppingSource>;
 
 export const ShoppingItem = z.object({
   ingredientId: z.string(),
-  /** In Basiseinheit (g, ml); optional ("Brot" ohne Menge ist gültig). */
+  /** In the base unit (g, ml); optional ("bread" without an amount is valid). */
   amount: z.number().positive().optional(),
   unit: Unit.optional(),
   source: ShoppingSource,
@@ -127,14 +127,14 @@ export const ShoppingItem = z.object({
 });
 export type ShoppingItem = z.infer<typeof ShoppingItem>;
 
-/** Dokument plus seine Firestore-ID. */
+/** A document plus its Firestore ID. */
 export type WithId<T> = T & { id: string };
 
 // ---------------------------------------------------------------------------
-// Modul: Rezepte
+// Module: recipes
 //
-// Vertrag: Jede Quelle (URL-Import, später n8n) liefert ein schema.org/Recipe als JSON-LD.
-// Alles, was die App zusätzlich braucht, liegt unter dem eigenen Schlüssel `ext`.
+// Contract: every source (URL import, later n8n) delivers a schema.org/Recipe as JSON-LD.
+// Everything else the app needs lives under its own key `ext`.
 // ---------------------------------------------------------------------------
 
 export const HowToStep = z.object({
@@ -151,39 +151,39 @@ export const SchemaOrgRecipe = z.object({
   /** URL */
   image: z.string().optional(),
   recipeYield: z.string().optional(),
-  /** Gesamtzeit als ISO-8601-Dauer ("PT45M") */
+  /** Total time as an ISO 8601 duration ("PT45M") */
   totalTime: z.string().optional(),
-  /** Zutatenzeilen im Wortlaut ("2 Zehen Knoblauch"). Immer dieselben wie `ext.ingredients[].raw`. */
+  /** Ingredient lines verbatim ("2 cloves of garlic"). Always the same as `ext.ingredients[].raw`. */
   recipeIngredient: z.array(z.string()),
   recipeInstructions: z.array(HowToStep),
-  /** Quelle: die Adresse der Rezeptseite oder freier Text ("Kochbuch S. 84") */
+  /** Source: the address of the recipe page or free text ("Cookbook p. 84") */
   isBasedOn: z.string().optional(),
 });
 export type SchemaOrgRecipe = z.infer<typeof SchemaOrgRecipe>;
 
 export const RecipeIngredientEntry = z.object({
-  /** Zeile aus recipeIngredient */
+  /** Line from recipeIngredient */
   raw: z.string(),
-  /** null nur im Entwurf, wenn noch nicht zugeordnet */
+  /** null only in a draft, while not assigned yet */
   ingredientId: z.string().nullable(),
-  /** Vorschlag für neuen Katalog-Eintrag */
+  /** Suggestion for a new catalog entry */
   suggestedName: z.string().optional(),
-  /** Pro Basis-Portionen, in Basiseinheit (g, ml). */
+  /** For the base servings, in the base unit (g, ml). */
   amount: z.number().positive().optional(),
   unit: Unit.optional(),
-  /** Optional: in welchen Schritten gebraucht (Index in recipeInstructions). */
+  /** Optional: the steps it is needed in (index in recipeInstructions). */
   stepIndices: z.array(z.number().int().nonnegative()).optional(),
 });
 export type RecipeIngredientEntry = z.infer<typeof RecipeIngredientEntry>;
 
 export const RecipeExtension = z.object({
-  /** Basis-Portionen, normalisiert aus recipeYield */
+  /** Base servings, normalized from recipeYield */
   servings: z.number().positive(),
   ingredients: z.array(RecipeIngredientEntry),
 });
 export type RecipeExtension = z.infer<typeof RecipeExtension>;
 
-/** Gespeichertes Rezept: Alle Zutaten sind dem Katalog zugeordnet. */
+/** Saved recipe: all ingredients are assigned to the catalog. */
 export const Recipe = SchemaOrgRecipe.extend({
   ext: RecipeExtension.extend({
     ingredients: z.array(RecipeIngredientEntry.extend({ ingredientId: z.string() })),
@@ -198,7 +198,7 @@ export const RecipeDraftSource = z.discriminatedUnion('type', [
 ]);
 export type RecipeDraftSource = z.infer<typeof RecipeDraftSource>;
 
-/** Alles, was von außen kommt, ist zuerst ein Entwurf und wird vor dem Speichern geprüft. */
+/** Everything that comes from outside starts as a draft and is reviewed before it is saved. */
 export const RecipeDraft = z.object({
   recipe: SchemaOrgRecipe.extend({ ext: RecipeExtension }),
   source: RecipeDraftSource,

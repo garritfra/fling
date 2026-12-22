@@ -5,8 +5,8 @@ import { householdCollection } from '../../core/paths';
 import { useQuery } from '../../core/useQuery';
 
 /**
- * Öffentliche Schnittstelle des Rezept-Moduls. Wie überall: Schreibvorgänge ohne await,
- * sie landen sofort im lokalen Cache und werden synchronisiert, sobald Netz da ist.
+ * Public interface of the recipe module. As everywhere: writes without await, they reach the local
+ * cache immediately and sync once the connection is back.
  */
 
 const recipesCollection = (householdId: string) => householdCollection(householdId, 'recipes');
@@ -16,7 +16,7 @@ export function useRecipes(householdId: string) {
   return useQuery(`recipes:${householdId}`, () => recipesCollection(householdId), Recipe);
 }
 
-/** Entwürfe, die noch geprüft werden müssen. */
+/** Drafts that still need a review. */
 export function usePendingDrafts(householdId: string) {
   return useQuery(
     `recipeDrafts:${householdId}`,
@@ -25,7 +25,7 @@ export function usePendingDrafts(householdId: string) {
   );
 }
 
-/** Alles, was von außen kommt, ist zuerst ein Entwurf. Liefert sofort die ID. */
+/** Everything that comes from outside starts as a draft. Returns the ID immediately. */
 export function createDraft(householdId: string, recipe: RecipeDraft['recipe'], source: RecipeDraftSource): string {
   const ref = doc(draftsCollection(householdId));
   const draft: RecipeDraft = { recipe, source, status: 'pending', createdAt: Timestamp.now() };
@@ -38,9 +38,9 @@ export function discardDraft(householdId: string, draftId: string): void {
 }
 
 /**
- * Speichert das geprüfte Rezept und markiert den Entwurf als angenommen. Das Rezept bekommt
- * die ID des Entwurfs: Verweise auf den Entwurf (später `recipeDraftId` im Wochenplan) führen
- * damit direkt zum Rezept, und zweimal Annehmen erzeugt kein Duplikat.
+ * Saves the reviewed recipe and marks the draft as accepted. The recipe gets the ID of the draft:
+ * references to the draft (later `recipeDraftId` in the meal plan) then lead directly to the recipe,
+ * and accepting twice does not create a duplicate.
  */
 export function acceptDraft(householdId: string, draftId: string, recipe: Omit<Recipe, 'createdAt'>): string {
   const batch = writeBatch(db);
@@ -51,7 +51,7 @@ export function acceptDraft(householdId: string, draftId: string, recipe: Omit<R
   return draftId;
 }
 
-/** Von Hand angelegte Rezepte kommen nicht von außen und brauchen keinen Entwurf. */
+/** Recipes created by hand do not come from outside and need no draft. */
 export function createRecipe(householdId: string, recipe: Omit<Recipe, 'createdAt'>): string {
   const ref = doc(recipesCollection(householdId));
   const entry: Recipe = { ...recipe, createdAt: Timestamp.now() };
@@ -59,7 +59,7 @@ export function createRecipe(householdId: string, recipe: Omit<Recipe, 'createdA
   return ref.id;
 }
 
-/** Ersetzt das Rezept als Ganzes. setDoc statt updateDoc: Dort würden Schlüssel wie `@type` als Feldpfade gelesen. */
+/** Replaces the whole recipe. setDoc instead of updateDoc, which would read keys like `@type` as field paths. */
 export function updateRecipe(householdId: string, existing: WithId<Recipe>, recipe: Omit<Recipe, 'createdAt'>): void {
   const entry: Recipe = { ...recipe, createdAt: existing.createdAt };
   fireAndForget(setDoc(doc(recipesCollection(householdId), existing.id), entry));
@@ -69,7 +69,7 @@ export function deleteRecipe(householdId: string, recipeId: string): void {
   fireAndForget(deleteDoc(doc(recipesCollection(householdId), recipeId)));
 }
 
-/** Beim Zusammenführen von Katalog-Einträgen: Rezepte auf die verbleibende Zutat umhängen. */
+/** When merging catalog items: moves recipes to the remaining item. */
 export function reassignRecipeIngredient(householdId: string, recipes: WithId<Recipe>[], from: string, to: string): void {
   const affected = recipes.filter((recipe) => recipe.ext.ingredients.some((i) => i.ingredientId === from));
   if (affected.length === 0) return;

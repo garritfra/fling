@@ -1,20 +1,21 @@
 import type { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
+import type { TranslationKey } from '../i18n/core';
 
 /**
- * Modul-Konvention: Ein Modul hat einen Ordner unter src/modules/, eigene Collections unter
- * households/{id}/ und einen Eintrag in household.activeModules. Hier steht, welcher Tab zu
- * welchem Modul gehört. Der Kern (Login, Haushalt, Personen, Navigation) ist immer aktiv.
+ * Module convention: a module has a folder under src/modules/, its own collections under
+ * households/{id}/ and an entry in household.activeModules. This file maps tabs to modules.
+ * The core (sign-in, household, people, navigation) is always active.
  */
 export interface ModuleDefinition {
   id: string;
-  /** Route unter src/app/(tabs)/ */
+  /** Route under src/app/(tabs)/ */
   route: string;
-  title: string;
+  titleKey: TranslationKey;
   icon: ComponentProps<typeof Ionicons>['name'];
 }
 
 export const modules: ModuleDefinition[] = [
-  { id: 'shopping', route: 'index', title: 'Einkauf', icon: 'cart-outline' },
-  { id: 'recipes', route: 'recipes', title: 'Rezepte', icon: 'restaurant-outline' },
+  { id: 'shopping', route: 'index', titleKey: 'module.shopping', icon: 'cart-outline' },
+  { id: 'recipes', route: 'recipes', titleKey: 'module.recipes', icon: 'restaurant-outline' },
 ];

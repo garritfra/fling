@@ -17,8 +17,20 @@ const recipe = (lines: string[], steps: string[], stepIndices?: (number[] | unde
   },
 });
 
-describe('Zutaten pro Schritt', () => {
-  it('ermittelt die Verknüpfung per Namensabgleich im Schritttext', () => {
+describe('Ingredients per step', () => {
+  it('determines the links by matching names in the step text', () => {
+    const r = recipe(
+      ['700 g butternut squash', '2 garlic clove(s)', '1 medium-sized onion(s)', '3 egg(s)', '400 ml vegetable broth', 'Salt and pepper'],
+      [
+        'Dice the squash, chop the onions and garlic.',
+        'Deglaze with the broth and pour into a glass.',
+        'Stir in the eggs, season with pepper.',
+      ],
+    );
+    expect(ingredientsByStep(r, [])).toEqual([[0, 1, 2], [4], [3, 5]]);
+  });
+
+  it('matches German names, including plurals with an umlaut', () => {
     const r = recipe(
       ['700 g Hokkaidokürbis', '2 Knoblauchzehe(n)', '1 m.-große Zwiebel(n)', '3 Ei(er)', '400 ml Gemüsebrühe', 'Salz und Pfeffer'],
       [
@@ -28,17 +40,18 @@ describe('Zutaten pro Schritt', () => {
       ],
     );
     expect(ingredientsByStep(r, [])).toEqual([[0, 1, 2], [4], [3, 5]]);
+    expect(ingredientsByStep(recipe(['1 Apfel'], ['Äpfel schälen.', 'Backen.']), [])).toEqual([[0], []]);
   });
 
-  it('nutzt Namen und Aliase aus dem Katalog', () => {
-    const catalog: WithId<Ingredient>[] = [{ id: 'i0', ...newIngredient('Paprika'), aliases: ['peperoni'] }];
-    const r = recipe(['2 Spitzpaprika'], ['Peperoni in Streifen schneiden.', 'Servieren.']);
+  it('uses names and aliases from the catalog', () => {
+    const catalog: WithId<Ingredient>[] = [{ id: 'i0', ...newIngredient('Bell pepper'), aliases: ['capsicum'] }];
+    const r = recipe(['2 pointed peppers'], ['Cut the capsicum into strips.', 'Serve.']);
     expect(ingredientsByStep(r, catalog)).toEqual([[0], []]);
     expect(ingredientsByStep(r, [])).toEqual([[], []]);
   });
 
-  it('übernimmt die Verknüpfung aus dem Rezept, wenn sie vorhanden ist', () => {
-    const r = recipe(['300 g Mehl', '2 Eier'], ['Mehl und Eier verrühren.', 'Backen.'], [[1], undefined]);
+  it('uses the links from the recipe if there are any', () => {
+    const r = recipe(['300 g flour', '2 eggs'], ['Mix the flour and eggs.', 'Bake.'], [[1], undefined]);
     expect(ingredientsByStep(r, [])).toEqual([[], [0]]);
   });
 });

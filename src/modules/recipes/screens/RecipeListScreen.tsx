@@ -5,6 +5,7 @@ import { Image, Pressable, SectionList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
+import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { formatNumber } from '../../../lib/units';
 import { Button, Input } from '../../../ui/components';
@@ -33,6 +34,7 @@ function duration(totalTime: string | undefined): string | undefined {
 }
 
 export function RecipeListScreen() {
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { household } = useReadySession();
@@ -40,7 +42,7 @@ export function RecipeListScreen() {
   const recipes = useRecipes(hid);
   const drafts = usePendingDrafts(hid);
   const ingredients = useIngredients(hid);
-  /** Auswahl für die Einkaufsliste; `null` heißt: keine Auswahl aktiv. */
+  /** Selection for the shopping list; `null` means that no selection is active. */
   const [selection, setSelection] = useState<string[] | null>(null);
   const [search, setSearch] = useState('');
 
@@ -49,12 +51,12 @@ export function RecipeListScreen() {
   const sections = useMemo(() => {
     const result: Section[] = [];
     const catalog = new Map(ingredients.data.map((i) => [i.id, i]));
-    // Entwürfe: nur Name und Zeilen. Rezepte: auch die Namen ihrer Artikel.
+    // Drafts: only name and lines. Recipes: also the names of their items.
     const foundDrafts = drafts.data.filter((d) => matchesSearch(d.recipe, search));
     const foundRecipes = recipes.data.filter((r) => matchesSearch(r, search, catalog));
     if (foundDrafts.length > 0) {
       result.push({
-        title: 'Zu prüfen',
+        title: t('draft.toReview'),
         draft: true,
         data: [...foundDrafts]
           .sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis())
@@ -62,28 +64,34 @@ export function RecipeListScreen() {
             id: d.id,
             name: d.recipe.name,
             image: d.recipe.image,
-            detail: ['Entwurf', sourceHost(d.recipe.isBasedOn)].filter(Boolean).join(' · '),
+            detail: [t('draft.label'), sourceHost(d.recipe.isBasedOn)].filter(Boolean).join(' · '),
           })),
       });
     }
     if (foundRecipes.length > 0) {
       result.push({
-        title: 'Rezepte',
+        title: t('module.recipes'),
         draft: false,
         data: [...foundRecipes]
-          .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+          .sort((a, b) => a.name.localeCompare(b.name, language))
           .map((r) => ({
             id: r.id,
             name: r.name,
             image: r.image,
-            detail: [`${formatNumber(r.ext.servings)} Portionen`, duration(r.totalTime), sourceHost(r.isBasedOn)]
+            detail: [
+              r.ext.servings === 1
+                ? t('recipe.oneServing')
+                : t('recipe.servingsCount', { amount: formatNumber(r.ext.servings, language) }),
+              duration(r.totalTime),
+              sourceHost(r.isBasedOn),
+            ]
               .filter(Boolean)
               .join(' · '),
           })),
       });
     }
     return result;
-  }, [recipes.data, drafts.data, ingredients.data, search]);
+  }, [recipes.data, drafts.data, ingredients.data, search, t, language]);
 
   function toggleSelected(id: string) {
     const current = selection ?? [];
@@ -99,15 +107,15 @@ export function RecipeListScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>{selection ? 'Rezepte wählen' : 'Rezepte'}</Text>
+        <Text style={styles.title}>{selection ? t('recipes.choose') : t('module.recipes')}</Text>
         {!selection && (
           <View style={styles.actions}>
             {recipes.data.length > 0 && (
-              <Pressable hitSlop={12} accessibilityLabel="Rezepte einkaufen" onPress={() => setSelection([])}>
+              <Pressable hitSlop={12} accessibilityLabel={t('recipes.shop')} onPress={() => setSelection([])}>
                 <Ionicons name="cart-outline" size={26} color={colors.primary} />
               </Pressable>
             )}
-            <Pressable hitSlop={12} accessibilityLabel="Neues Rezept" onPress={() => router.push('/recipe-new')}>
+            <Pressable hitSlop={12} accessibilityLabel={t('nav.newRecipe')} onPress={() => router.push('/recipe-new')}>
               <Ionicons name="add-circle-outline" size={28} color={colors.primary} />
             </Pressable>
           </View>
@@ -119,19 +127,19 @@ export function RecipeListScreen() {
             style={styles.searchInput}
             value={search}
             onChangeText={setSearch}
-            placeholder="Rezept oder Zutat suchen"
+            placeholder={t('recipes.search')}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
           />
           {search !== '' && (
-            <Pressable hitSlop={12} accessibilityLabel="Suche leeren" onPress={() => setSearch('')}>
+            <Pressable hitSlop={12} accessibilityLabel={t('common.clearSearch')} onPress={() => setSearch('')}>
               <Ionicons name="close-circle" size={22} color={colors.muted} />
             </Pressable>
           )}
         </View>
       )}
-      {selection && <Text style={styles.hint}>Tippe die Rezepte an, deren Zutaten auf die Einkaufsliste sollen.</Text>}
+      {selection && <Text style={styles.hint}>{t('recipes.chooseHint')}</Text>}
 
       <SectionList
         sections={selection ? sections.filter((section) => !section.draft) : sections}
@@ -143,8 +151,8 @@ export function RecipeListScreen() {
           recipes.loaded && drafts.loaded ? (
             <Text style={styles.empty}>
               {hasAny && normalizeName(search)
-                ? 'Keine Treffer.'
-                : 'Noch keine Rezepte. Über das Plus legst du das erste an.'}
+                ? t('common.noMatches')
+                : t('recipes.empty')}
             </Text>
           ) : undefined
         }
@@ -192,13 +200,13 @@ export function RecipeListScreen() {
       {selection && (
         <View style={styles.footer}>
           <Button
-            title="Abbrechen"
+            title={t('common.cancel')}
             variant="secondary"
             style={styles.footerButton}
             onPress={() => setSelection(null)}
           />
           <Button
-            title={selection.length > 0 ? `Einkaufen (${selection.length})` : 'Einkaufen'}
+            title={selection.length > 0 ? t('recipe.shopCount', { count: selection.length }) : t('recipe.shop')}
             style={styles.footerButton}
             disabled={selection.length === 0}
             onPress={shopSelection}

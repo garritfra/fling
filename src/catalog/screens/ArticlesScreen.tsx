@@ -5,6 +5,7 @@ import { FlatList, Keyboard, Pressable, ScrollView, Text, View } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Label, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
+import { useI18n, type Translate } from '../../i18n';
 import { findIngredient, normalizeName } from '../../lib/catalog';
 import { labelsInDefaultOrder } from '../../lib/lists';
 import { Button, Chip, Input } from '../../ui/components';
@@ -16,21 +17,22 @@ type Filter = { type: 'all' } | { type: 'unlabeled' } | { type: 'label'; labelId
 
 interface Article {
   ingredient: WithId<Ingredient>;
-  /** Nur Labels, die es noch gibt, in der Reihenfolge der Liste „Alle“. */
+  /** Only labels that still exist, in the order of the list "All". */
   labels: WithId<Label>[];
 }
 
-function labelText(article: Article): string {
-  return article.labels.length > 0 ? article.labels.map((label) => label.name).join(' · ') : 'Ohne Label';
+function labelText(t: Translate, article: Article): string {
+  return article.labels.length > 0 ? article.labels.map((label) => label.name).join(' · ') : t('labels.none');
 }
 
-/** Treffer über Name und Aliase; `query` ist bereits normalisiert. */
+/** Matches by name and aliases; `query` is already normalized. */
 function matchesQuery(ingredient: Ingredient, query: string): boolean {
   return [ingredient.nameNormalized, ...ingredient.aliases].some((name) => name.includes(query));
 }
 
-/** Der Katalog: alle Artikel des Haushalts, nach Labels gefiltert. Bearbeitet wird im Artikel-Blatt. */
+/** The catalog: all items of the household, filtered by label. Editing happens in the item sheet. */
 export function ArticlesScreen() {
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { household } = useReadySession();
@@ -41,7 +43,7 @@ export function ArticlesScreen() {
 
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<Filter>({ type: 'all' });
-  // Von außen vorgewählter Filter (z. B. aus der Label-Verwaltung). `at` unterscheidet zwei Aufrufe mit demselben Label.
+  // Filter preselected from elsewhere (e.g. label management). `at` tells apart two visits with the same label.
   const params = useLocalSearchParams<{ label?: string; at?: string }>();
   const request = params.label ? `${params.label}:${params.at ?? ''}` : null;
   const [applied, setApplied] = useState<string | null>(null);
@@ -50,29 +52,29 @@ export function ArticlesScreen() {
     setFilter({ type: 'label', labelId: params.label as string });
   }
   const [openId, setOpenId] = useState<string | null>(null);
-  /** Artikel des laufenden Durchlaufs „Einsortieren“; `null` heißt: kein Durchlauf. */
+  /** Items of the current sorting run; `null` means no run. */
   const [sortingIds, setSortingIds] = useState<string[] | null>(null);
 
-  // Ohne Labels und Listen sähe kurz alles nach „Ohne Label“ aus.
+  // Without labels and lists, everything would briefly look unlabeled.
   const loaded = ingredients.loaded && labels.loaded && lists.loaded;
 
-  // Labels in der Reihenfolge der Liste „Alle“.
+  // Labels in the order of the list "All".
   const orderedLabels = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
 
   const articles = useMemo(
     () =>
       [...ingredients.data]
-        .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+        .sort((a, b) => a.name.localeCompare(b.name, language))
         .map((ingredient): Article => ({
           ingredient,
           labels: orderedLabels.filter((label) => ingredient.labelIds.includes(label.id)),
         })),
-    [ingredients.data, orderedLabels],
+    [ingredients.data, orderedLabels, language],
   );
 
   const unlabeledCount = articles.filter((article) => article.labels.length === 0).length;
 
-  // Den gewählten Filter gibt es nicht mehr (Label gelöscht, alles einsortiert): zurück zu „Alle“.
+  // The selected filter is gone (label deleted, everything sorted): back to "All".
   const filterGone =
     (filter.type === 'label' && !orderedLabels.some((label) => label.id === filter.labelId)) ||
     (filter.type === 'unlabeled' && unlabeledCount === 0);
@@ -80,7 +82,7 @@ export function ArticlesScreen() {
   const active: Filter = filterGone ? { type: 'all' } : filter;
 
   const query = normalizeName(text);
-  // Derselbe Abgleich wie beim Hinzufügen zur Einkaufsliste: Was er findet, wird nicht doppelt angelegt.
+  // The same matching as when adding to the shopping list: whatever it finds is not created twice.
   const match = findIngredient(text, ingredients.data);
   const canCreate = ingredients.loaded && query !== '' && !match;
 
@@ -89,7 +91,7 @@ export function ArticlesScreen() {
     (active.type === 'unlabeled'
       ? article.labels.length === 0
       : article.labels.some((label) => label.id === active.labelId));
-  // Ein Treffer über Singular/Plural („Tomaten“ → „Tomate“) enthält die Eingabe nicht wörtlich, gehört aber dazu.
+  // A singular/plural match ("onions" → "onion") does not contain the input literally but belongs here.
   const inSearch = (article: Article) =>
     !query || article.ingredient.id === match?.id || matchesQuery(article.ingredient, query);
 
@@ -109,23 +111,23 @@ export function ArticlesScreen() {
   }
 
   function emptyText(): string {
-    if (articles.length === 0) return 'Noch keine Artikel. Tippe oben einen Namen ein, um den ersten anzulegen.';
+    if (articles.length === 0) return t('items.empty');
     const filterName =
       active.type === 'label'
         ? orderedLabels.find((label) => label.id === active.labelId)?.name
         : active.type === 'unlabeled'
-          ? 'Ohne Label'
+          ? t('labels.none')
           : undefined;
-    if (!query) return `Noch kein Artikel trägt das Label „${filterName}“.`;
-    if (filterName && found.length > 0) return `Keine Treffer unter „${filterName}“ – unter „Alle“ gibt es welche.`;
-    return canCreate ? 'Keine Treffer. Du kannst den Artikel oben anlegen.' : 'Keine Treffer.';
+    if (!query) return t('items.emptyLabel', { name: filterName ?? '' });
+    if (filterName && found.length > 0) return t('items.matchesInAll', { name: filterName });
+    return canCreate ? t('items.canCreate') : t('common.noMatches');
   }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>Artikel</Text>
-        <Pressable hitSlop={12} accessibilityLabel="Labels verwalten" onPress={() => router.push('/labels')}>
+        <Text style={styles.title}>{t('nav.articles')}</Text>
+        <Pressable hitSlop={12} accessibilityLabel={t('labels.manage')} onPress={() => router.push('/labels')}>
           <Ionicons name="pricetags-outline" size={26} color={colors.primary} />
         </Pressable>
       </View>
@@ -134,14 +136,14 @@ export function ArticlesScreen() {
         <Input
           value={text}
           onChangeText={setText}
-          placeholder="Artikel suchen oder anlegen"
+          placeholder={t('items.searchOrCreate')}
           returnKeyType="search"
           clearButtonMode="while-editing"
         />
         {canCreate && (
           <Pressable style={styles.create} accessibilityRole="button" onPress={create}>
             <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
-            <Text style={styles.createText}>„{text.trim()}“ anlegen</Text>
+            <Text style={styles.createText}>{t('items.create', { name: text.trim() })}</Text>
           </Pressable>
         )}
       </View>
@@ -155,10 +157,10 @@ export function ArticlesScreen() {
             contentContainerStyle={styles.filterBarContent}
             keyboardShouldPersistTaps="handled"
           >
-            <Chip label="Alle" selected={active.type === 'all'} onPress={() => setFilter({ type: 'all' })} />
+            <Chip label={t('list.all')} selected={active.type === 'all'} onPress={() => setFilter({ type: 'all' })} />
             {unlabeledCount > 0 && (
               <Chip
-                label={`Ohne Label (${unlabeledCount})`}
+                label={t('items.unlabeledCount', { count: unlabeledCount })}
                 selected={active.type === 'unlabeled'}
                 onPress={() => setFilter({ type: 'unlabeled' })}
               />
@@ -175,7 +177,7 @@ export function ArticlesScreen() {
 
           {active.type === 'unlabeled' && visible.length > 0 && (
             <View style={styles.sorting}>
-              <Button title="Einsortieren" onPress={() => setSortingIds(visible.map((article) => article.ingredient.id))} />
+              <Button title={t('items.sort')} onPress={() => setSortingIds(visible.map((article) => article.ingredient.id))} />
             </View>
           )}
 
@@ -190,16 +192,16 @@ export function ArticlesScreen() {
               <Pressable style={styles.row} onPress={() => openArticle(item.ingredient.id)}>
                 <View style={styles.rowText}>
                   <Text style={styles.name}>{item.ingredient.name}</Text>
-                  <Text style={styles.detail}>{labelText(item)}</Text>
+                  <Text style={styles.detail}>{labelText(t, item)}</Text>
                 </View>
-                {item.ingredient.pantryStaple && <Text style={styles.detail}>Vorrat</Text>}
+                {item.ingredient.pantryStaple && <Text style={styles.detail}>{t('items.pantry')}</Text>}
               </Pressable>
             )}
           />
         </>
       )}
 
-      {/* Erst öffnen, wenn der Artikel da ist: Ein eben angelegter kommt mit dem nächsten Snapshot. */}
+      {/* Only open once the item is there: one that was just created arrives with the next snapshot. */}
       {open && <ArticleSheet householdId={hid} ingredientId={open.ingredient.id} onClose={() => setOpenId(null)} />}
 
       {sortingIds && <ArticleSortingRun householdId={hid} ingredientIds={sortingIds} onClose={() => setSortingIds(null)} />}
@@ -227,7 +229,7 @@ const useStyles = createStyles((colors) => ({
     padding: spacing.m,
   },
   createText: { flex: 1, fontSize: 17, color: colors.primary },
-  // Nicht schrumpfen lassen: Sonst drückt eine lange Liste die Chips zusammen.
+  // Do not shrink: otherwise a long list squeezes the chips.
   filterBar: { flexGrow: 0, flexShrink: 0, marginTop: spacing.m },
   filterBarContent: { paddingHorizontal: spacing.l, gap: spacing.s, alignItems: 'center' },
   sorting: { paddingHorizontal: spacing.l, paddingTop: spacing.m },

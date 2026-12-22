@@ -4,33 +4,35 @@ import { useState, type ComponentProps } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Household, WithId } from '../../schema';
+import { useI18n } from '../i18n';
+import type { TranslationKey } from '../i18n/core';
 import { Button, Section } from '../ui/components';
 import { createStyles, spacing, useColors } from '../ui/theme';
 import { importLegacyHouseholds } from './api';
 import { describeLegacyHousehold, importedElsewhereHint, type LegacyHousehold } from './data';
 
-const features: { icon: ComponentProps<typeof Ionicons>['name']; title: string; text: string; invite?: boolean }[] = [
+const features: { icon: ComponentProps<typeof Ionicons>['name']; title: TranslationKey; text: TranslationKey; invite?: boolean }[] = [
   {
     icon: 'cart-outline',
-    title: 'Eine Einkaufsliste für alles',
-    text: 'Listen wie „Supermarkt“ zeigen, was ihr im jeweiligen Laden braucht. Auch ohne Empfang.',
+    title: 'welcome.listTitle',
+    text: 'welcome.listText',
   },
   {
     icon: 'restaurant-outline',
-    title: 'Rezepte',
-    text: 'Selbst schreiben oder per Link importieren. Die Zutaten kommen auf die Einkaufsliste.',
+    title: 'module.recipes',
+    text: 'welcome.recipesText',
   },
   {
     icon: 'people-outline',
-    title: 'Gemeinsamer Haushalt',
-    text: 'Im Haushalt-Tab lädst du andere mit einem Code ein.',
+    title: 'welcome.householdTitle',
+    text: 'welcome.householdText',
     invite: true,
   },
 ];
 
 /**
- * Einmalige Begrüßung, die die neue App vorstellt und dabei anbietet, Listen und Vorlagen aus der
- * alten zu übernehmen. Ohne `intro` nur die Übernahme (aus dem Haushalt-Tab).
+ * One-time welcome that introduces the new app and offers to import lists and templates from the old
+ * one. Without `intro`, only the import (from the Household tab).
  */
 export function WelcomeSheet({
   intro,
@@ -42,19 +44,20 @@ export function WelcomeSheet({
   onClose,
 }: {
   intro: boolean;
-  /** Der aktive Haushalt, in den übernommen wird. */
+  /** The active household, which the import goes into. */
   household: WithId<Household>;
-  /** Alle Haushalte des Nutzers. */
+  /** All households of the user. */
   households: WithId<Household>[];
   personId: string;
   legacy: LegacyHousehold[];
   onImported: (legacyIds: string[]) => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  // Was schon in einem anderen Haushalt liegt, gehört nicht ungefragt ein zweites Mal übernommen.
+  // What is already in another household should not be imported a second time without asking.
   const [selected, setSelected] = useState(() => legacy.filter((h) => h.importedInto.length === 0).map((h) => h.id));
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -69,10 +72,10 @@ export function WelcomeSheet({
     setFailed(false);
     try {
       await importLegacyHouseholds(target.id, personId, legacy.filter((h) => selected.includes(h.id)));
-      if (Platform.OS === 'android') ToastAndroid.show('Alte Listen übernommen', ToastAndroid.SHORT);
+      if (Platform.OS === 'android') ToastAndroid.show(t('legacy.imported'), ToastAndroid.SHORT);
       onImported(selected);
     } catch (error) {
-      console.warn('Übernahme fehlgeschlagen', error);
+      console.warn('Import failed', error);
       setFailed(true);
       setLoading(false);
     }
@@ -94,7 +97,7 @@ export function WelcomeSheet({
         <View style={styles.sheet}>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
             <Text style={styles.title}>
-              {!intro ? 'Alte Listen übernehmen' : hasLegacy ? 'Fling ist neu' : 'Willkommen bei Fling'}
+              {!intro ? t('legacy.import') : hasLegacy ? t('welcome.newVersion') : t('welcome.title')}
             </Text>
             {intro && (
               <View style={styles.features}>
@@ -102,11 +105,11 @@ export function WelcomeSheet({
                   <View key={feature.title} style={styles.feature}>
                     <Ionicons name={feature.icon} size={24} color={colors.primary} />
                     <View style={styles.featureText}>
-                      <Text style={styles.featureTitle}>{feature.title}</Text>
-                      <Text style={styles.muted}>{feature.text}</Text>
+                      <Text style={styles.featureTitle}>{t(feature.title)}</Text>
+                      <Text style={styles.muted}>{t(feature.text)}</Text>
                       {feature.invite && (
                         <Text style={styles.link} accessibilityRole="link" onPress={join}>
-                          Ich habe einen Einladungscode
+                          {t('welcome.haveCode')}
                         </Text>
                       )}
                     </View>
@@ -116,11 +119,9 @@ export function WelcomeSheet({
             )}
 
             {hasLegacy && (
-              <Section title="Aus der alten App">
+              <Section title={t('legacy.from')}>
                 {households.length > 1 && (
-                  <Text style={styles.muted}>
-                    Wird in „{target.name}“ übernommen. Für einen anderen Haushalt wechsle zuerst im Haushalt-Tab.
-                  </Text>
+                  <Text style={styles.muted}>{t('legacy.target', { name: target.name })}</Text>
                 )}
                 {legacy.map((household) => (
                   <Pressable
@@ -146,7 +147,7 @@ export function WelcomeSheet({
                   </Pressable>
                 ))}
                 <Text style={styles.muted}>
-                  Listen bleiben Listen, Vorlagen werden zu Rezepten. In der alten App ändert sich nichts.
+                  {t('legacy.explain')}
                 </Text>
               </Section>
             )}
@@ -155,19 +156,19 @@ export function WelcomeSheet({
           <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>
             {failed && (
               <Text style={styles.error}>
-                Die Übernahme hat nicht geklappt. Prüfe deine Internetverbindung und versuche es noch einmal.
+                {t('legacy.failed')}
               </Text>
             )}
             {hasLegacy && (
-              <Button title="Alte Listen übernehmen" loading={loading} disabled={selected.length === 0} onPress={submit} />
+              <Button title={t('legacy.import')} loading={loading} disabled={selected.length === 0} onPress={submit} />
             )}
             <Button
-              title={!intro ? 'Abbrechen' : hasLegacy ? 'Ohne alte Listen starten' : 'Los geht’s'}
+              title={!intro ? t('common.cancel') : hasLegacy ? t('welcome.startWithout') : t('welcome.start')}
               variant={hasLegacy ? 'secondary' : 'primary'}
               disabled={loading}
               onPress={close}
             />
-            {intro && hasLegacy && <Text style={styles.hint}>Das geht auch später im Haushalt-Tab.</Text>}
+            {intro && hasLegacy && <Text style={styles.hint}>{t('welcome.later')}</Text>}
           </View>
         </View>
       </View>

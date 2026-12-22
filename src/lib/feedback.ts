@@ -1,45 +1,46 @@
 /**
- * Feedback wird ein Issue im Repository der App. Die App füllt es nur vor; abgeschickt wird im
- * Browser, mit dem eigenen GitHub-Konto.
+ * Feedback becomes an issue in the app's repository. The app only prefills it; the user submits it
+ * in the browser with their own GitHub account.
  *
- * Das Repository ist öffentlich. In den Text kommen deshalb nur technische Angaben zu App und
- * Gerät – nichts aus dem Haushalt (keine Namen, keine E-Mail, keine IDs).
+ * The repository is public. The text therefore only contains technical details about the app and
+ * device, nothing from the household (no names, no email, no ids). It is always in English, like
+ * the rest of the repository.
  */
 export const FEEDBACK_REPOSITORY = 'garritfra/fling';
-/** Muss es im Repository geben – unbekannte Labels lässt GitHub stillschweigend weg. */
+/** Must exist in the repository: GitHub silently drops unknown labels. */
 export const FEEDBACK_LABEL = 'feedback';
 
 export interface FeedbackInfo {
   version: string;
-  /** "development" oder "production" */
+  /** "development" or "production" */
   variant: string;
-  /** Kennung des nachgeladenen Updates; fehlt beim eingebauten Stand. */
+  /** Id of the downloaded update; missing for the embedded build. */
   updateId?: string;
   updateCreatedAt?: Date;
-  /** z. B. "Google Pixel 7" */
+  /** e.g. "Google Pixel 7" */
   device: string;
-  /** z. B. "Android 16" */
+  /** e.g. "Android 16" */
   system: string;
 }
 
 export function feedbackBody(info: FeedbackInfo): string {
   const update = info.updateId
-    ? `Update ${info.updateId.slice(0, 8)}${info.updateCreatedAt ? ` vom ${info.updateCreatedAt.toISOString().slice(0, 10)}` : ''}`
-    : 'eingebauter Stand';
+    ? `Update ${info.updateId.slice(0, 8)}${info.updateCreatedAt ? ` from ${info.updateCreatedAt.toISOString().slice(0, 10)}` : ''}`
+    : 'embedded build';
   return [
-    '**Was ist passiert?**',
+    '**What happened?**',
     '',
     '',
-    '**Was hätte passieren sollen?**',
+    '**What should have happened?**',
     '',
     '',
     '---',
     `App: Fling ${info.version} (${info.variant}), ${update}`,
-    `Gerät: ${info.device}, ${info.system}`,
+    `Device: ${info.device}, ${info.system}`,
   ].join('\n');
 }
 
-/** Adresse, die auf GitHub ein neues, vorausgefülltes Issue öffnet. */
+/** Address that opens a new, prefilled issue on GitHub. */
 export function feedbackUrl(info: FeedbackInfo): string {
   const query = `labels=${encodeURIComponent(FEEDBACK_LABEL)}&body=${encodeURIComponent(feedbackBody(info))}`;
   return `https://github.com/${FEEDBACK_REPOSITORY}/issues/new?${query}`;

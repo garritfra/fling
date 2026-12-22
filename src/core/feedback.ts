@@ -14,7 +14,7 @@ function deviceInfo(): Pick<FeedbackInfo, 'device' | 'system'> {
   return { device: Platform.OS, system: String(Platform.Version ?? '') };
 }
 
-/** Öffnet im Browser ein neues GitHub-Issue, vorausgefüllt mit den Angaben zu App und Gerät. */
+/** Opens a new GitHub issue in the browser, prefilled with details about the app and device. */
 export function openFeedback(): Promise<void> {
   return Linking.openURL(
     feedbackUrl({

@@ -8,8 +8,9 @@ import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
 import { createIngredient, useIngredients, useLabels, useLists } from '../../../catalog/api';
 import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
+import { useI18n } from '../../../i18n';
 import { findIngredient } from '../../../lib/catalog';
-import { ALL_LIST_ID, ALL_LIST_NAME, customLists, listLabelIds, placement } from '../../../lib/lists';
+import { ALL_LIST_ID, customLists, listLabelIds, placement } from '../../../lib/lists';
 import { parseAmount, parseIngredientLine } from '../../../lib/parseIngredientLine';
 import { formatAmount } from '../../../lib/units';
 import { Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
@@ -26,6 +27,7 @@ interface Section {
 }
 
 export function ShoppingListScreen() {
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { households, household, me, people } = useReadySession();
@@ -36,13 +38,13 @@ export function ShoppingListScreen() {
   const items = useShoppingItems(hid);
   const recipes = useRecipes(hid);
 
-  // Welche Liste gewählt ist, merkt sich das Gerät – die Listen selbst gehören dem Haushalt.
+  // The device remembers which list is selected, the lists themselves belong to the household.
   const [storedListId, setListId] = useDeviceValue(`fling:list:${hid}`);
   const ownLists = useMemo(() => customLists(lists.data), [lists.data]);
   const listId = ownLists.some((list) => list.id === storedListId) ? (storedListId as string) : ALL_LIST_ID;
 
   const [text, setText] = useState('');
-  /** Geöffnetes Artikel-Blatt: der Artikel und ob es um seine offenen oder erledigten Einträge geht. */
+  /** Opened item sheet: the item, and whether it is about its open or its done entries. */
   const [opened, setOpened] = useState<{ ingredientId: string; done: boolean } | null>(null);
   const [sorting, setSorting] = useState<string[] | null>(null);
 
@@ -57,11 +59,11 @@ export function ShoppingListScreen() {
 
   const sections = useMemo(() => {
     const result: Section[] = view.sections.map((s) => ({ key: s.labelId, kind: 'label', title: s.title, data: s.groups }));
-    if (view.unlabeled.length > 0) result.push({ key: 'unlabeled', kind: 'unlabeled', title: 'Ohne Label', data: view.unlabeled });
+    if (view.unlabeled.length > 0) result.push({ key: 'unlabeled', kind: 'unlabeled', title: t('labels.none'), data: view.unlabeled });
     if (view.hiddenCount > 0) result.push({ key: 'hidden', kind: 'hidden', title: '', data: [] });
-    if (view.done.length > 0) result.push({ key: 'done', kind: 'done', title: 'Erledigt', data: view.done });
+    if (view.done.length > 0) result.push({ key: 'done', kind: 'done', title: t('shopping.done'), data: view.done });
     return result;
-  }, [view]);
+  }, [view, t]);
 
   const openedGroup = opened
     ? [...view.sections.flatMap((s) => s.groups), ...view.unlabeled, ...view.done].find(
@@ -69,12 +71,12 @@ export function ShoppingListScreen() {
       )
     : undefined;
 
-  const personName = (personId: string) => people.find((p) => p.id === personId)?.displayName ?? 'Unbekannt';
+  const personName = (personId: string) => people.find((p) => p.id === personId)?.displayName ?? t('shopping.unknownPerson');
 
   function sourceLabel(source: ShoppingSource): string {
-    if (source.type === 'manual') return 'Manuell';
-    if (source.type === 'mealPlan') return 'Wochenplan';
-    return recipes.data.find((r) => r.id === source.recipeId)?.name ?? 'Rezept';
+    if (source.type === 'manual') return t('shopping.manual');
+    if (source.type === 'mealPlan') return t('shopping.mealPlan');
+    return recipes.data.find((r) => r.id === source.recipeId)?.name ?? t('nav.recipe');
   }
 
   const editList = (id: string) => router.push({ pathname: '/list/[id]', params: { id } });
@@ -83,22 +85,22 @@ export function ShoppingListScreen() {
     const parsed = parseIngredientLine(text);
     if (!parsed.name) return;
     const match = findIngredient(parsed.name, ingredients.data);
-    // Neue Artikel entstehen ohne Rückfrage und ohne Label – sie stehen dann unter „Ohne Label“.
+    // New items are created without asking and without a label, so they appear under "No label".
     const ingredientId = match?.id ?? createIngredient(hid, parsed.name);
     addShoppingItems(hid, [{ ingredientId, amount: parsed.amount, unit: parsed.unit }], { type: 'manual' }, me.id);
     setText('');
 
-    // Trägt der Artikel nur Labels anderer Listen, erscheint er hier nicht. Das soll niemand suchen müssen.
+    // If the item only has labels of other lists, it does not appear here. Nobody should have to search for it.
     const existing = new Set(labels.data.map((label) => label.id));
     if (match && placement(match.labelIds, orderedLabelIds, existing).type === 'hidden' && Platform.OS === 'android') {
-      ToastAndroid.show(`„${match.name}“ hinzugefügt – steht in einer anderen Liste`, ToastAndroid.SHORT);
+      ToastAndroid.show(t('shopping.addedElsewhere', { name: match.name }), ToastAndroid.SHORT);
     }
   }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>Einkaufsliste</Text>
+        <Text style={styles.title}>{t('shopping.title')}</Text>
         {households.length > 1 && (
           <Text style={styles.household} numberOfLines={1}>
             {household.name}
@@ -113,9 +115,9 @@ export function ShoppingListScreen() {
         contentContainerStyle={styles.listBarContent}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Lang drücken öffnet die Liste zum Bearbeiten. */}
+        {/* A long press opens the list for editing. */}
         <Chip
-          label={ALL_LIST_NAME}
+          label={t('list.all')}
           selected={listId === ALL_LIST_ID}
           onPress={() => setListId(ALL_LIST_ID)}
           onLongPress={() => editList(ALL_LIST_ID)}
@@ -132,11 +134,11 @@ export function ShoppingListScreen() {
         <Pressable
           style={styles.editLists}
           hitSlop={8}
-          accessibilityLabel="Listen bearbeiten"
+          accessibilityLabel={t('shopping.editLists')}
           onPress={() => router.push('/lists')}
         >
           <Ionicons name="options-outline" size={18} color={colors.primary} />
-          <Text style={styles.editListsText}>Listen</Text>
+          <Text style={styles.editListsText}>{t('nav.lists')}</Text>
         </Pressable>
       </ScrollView>
 
@@ -145,14 +147,14 @@ export function ShoppingListScreen() {
           style={styles.input}
           value={text}
           onChangeText={setText}
-          placeholder="Was fehlt? z. B. 2 l Milch"
+          placeholder={t('shopping.placeholder')}
           returnKeyType="done"
           submitBehavior="submit"
           onSubmitEditing={submit}
         />
       </View>
 
-      {/* Erst zeigen, wenn die gemerkte Liste bekannt ist – sonst springt die Ansicht beim Start. */}
+      {/* Only show once the remembered list is known, otherwise the view jumps on start. */}
       {storedListId !== undefined && (
         <SectionList
           sections={sections}
@@ -160,15 +162,13 @@ export function ShoppingListScreen() {
           contentContainerStyle={styles.list}
           stickySectionHeadersEnabled={false}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={items.loaded ? <Text style={styles.empty}>Die Liste ist leer.</Text> : undefined}
+          ListEmptyComponent={items.loaded ? <Text style={styles.empty}>{t('shopping.empty')}</Text> : undefined}
           renderSectionHeader={({ section }) => {
             if (section.kind === 'hidden') {
               return (
                 <Pressable style={styles.hidden} onPress={() => setListId(ALL_LIST_ID)}>
                   <Text style={styles.hiddenText}>
-                    {view.hiddenCount === 1
-                      ? '1 weiterer Eintrag in anderen Listen'
-                      : `${view.hiddenCount} weitere Einträge in anderen Listen`}
+                    {t('shopping.hidden', { count: view.hiddenCount })}
                   </Text>
                   <Ionicons name="chevron-forward" size={16} color={colors.muted} />
                 </Pressable>
@@ -179,12 +179,12 @@ export function ShoppingListScreen() {
                 <Text style={styles.sectionTitle}>{section.title}</Text>
                 {section.kind === 'unlabeled' && (
                   <Pressable hitSlop={8} onPress={() => setSorting(section.data.flatMap((g) => g.ingredient?.id ?? []))}>
-                    <Text style={styles.action}>Einsortieren</Text>
+                    <Text style={styles.action}>{t('items.sort')}</Text>
                   </Pressable>
                 )}
                 {section.kind === 'done' && (
                   <Pressable hitSlop={8} onPress={() => deleteShoppingItems(hid, section.data.flatMap((g) => g.items))}>
-                    <Text style={styles.action}>Erledigte leeren</Text>
+                    <Text style={styles.action}>{t('shopping.clearDone')}</Text>
                   </Pressable>
                 )}
               </View>
@@ -208,7 +208,7 @@ export function ShoppingListScreen() {
                 </Pressable>
                 <Pressable style={styles.rowText} onPress={() => setOpened({ ingredientId: group.ingredientId, done })}>
                   <Text style={[styles.name, done && styles.doneText]}>{group.name}</Text>
-                  <Text style={styles.amount}>{formatTotals(group.totals)}</Text>
+                  <Text style={styles.amount}>{formatTotals(group.totals, language)}</Text>
                 </Pressable>
               </View>
             );
@@ -219,7 +219,7 @@ export function ShoppingListScreen() {
       {opened && (
         <ArticleSheet householdId={hid} ingredientId={opened.ingredientId} onClose={() => setOpened(null)}>
           {openedGroup && (
-            <FormSection title={opened.done ? 'Erledigt' : 'Auf der Liste'}>
+            <FormSection title={opened.done ? t('shopping.done') : t('shopping.onList')}>
               {openedGroup.items.map((item) => {
                 const recipeId = item.source.type === 'manual' ? undefined : item.source.recipeId;
                 const recipeExists = recipes.data.some((r) => r.id === recipeId);
@@ -251,7 +251,7 @@ export function ShoppingListScreen() {
   );
 }
 
-/** Ein Eintrag des Artikels: Menge änderbar, Herkunft (bei Rezepten als Link), Löschen. */
+/** An entry of the item: editable amount, source (a link for recipes), delete. */
 function EntryRow({
   item,
   detail,
@@ -265,13 +265,14 @@ function EntryRow({
   onOpenRecipe?: () => void;
   onDelete: () => void;
 }) {
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const stored = item.amount !== undefined ? formatAmount(item.amount, item.unit ?? 'stk') : '';
+  const stored = item.amount !== undefined ? formatAmount(item.amount, item.unit ?? 'stk', language) : '';
 
   function commit(text: string) {
     const parsed = parseAmount(text);
-    // Nicht lesbar: Das Feld zeigt wieder den gespeicherten Wert.
+    // Not readable: the field shows the stored value again.
     if (!parsed) return false;
     if (parsed.amount !== item.amount || parsed.unit !== item.unit) onChangeAmount(parsed.amount, parsed.unit);
   }
@@ -283,13 +284,13 @@ function EntryRow({
         value={stored}
         onCommit={commit}
         allowEmpty
-        placeholder="Menge"
-        accessibilityLabel="Menge des Eintrags"
+        placeholder={t('shopping.amount')}
+        accessibilityLabel={t('shopping.amountOf')}
       />
       <Text style={[styles.sourceText, onOpenRecipe && styles.sourceLink]} onPress={onOpenRecipe}>
         {detail}
       </Text>
-      <Pressable hitSlop={8} onPress={onDelete} accessibilityLabel="Eintrag löschen">
+      <Pressable hitSlop={8} onPress={onDelete} accessibilityLabel={t('shopping.deleteEntry')}>
         <Ionicons name="trash-outline" size={18} color={colors.danger} />
       </Pressable>
     </View>
@@ -301,7 +302,7 @@ const useStyles = createStyles((colors) => ({
   header: { paddingHorizontal: spacing.l, paddingTop: spacing.m },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
   household: { fontSize: 15, color: colors.muted },
-  // Nicht schrumpfen lassen: Sonst drückt eine lange Liste die Chips zusammen.
+  // Do not shrink: otherwise a long list squeezes the chips.
   listBar: { flexGrow: 0, flexShrink: 0, marginTop: spacing.m },
   listBarContent: { paddingHorizontal: spacing.l, gap: spacing.s, alignItems: 'center' },
   editLists: {

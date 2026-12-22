@@ -9,6 +9,7 @@ import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem }
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/ArticleSheet';
 import { addAlias, createIngredient } from '../../../catalog/api';
+import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
 import { Button, Input, KeyboardAvoid, Section, Stepper, type InputRef } from '../../../ui/components';
@@ -33,8 +34,8 @@ import {
 } from '../editor';
 
 /**
- * Eine Zutatenzeile im Formular. `line` ist der Stand beim letzten Verlassen des Felds, `text` das,
- * was gerade im Feld steht – was daraus wird, sagt `editedLine`.
+ * An ingredient line in the form. `line` is the state when the field was last left, `text` is what
+ * the field contains right now. `editedLine` decides what becomes of it.
  */
 interface Row {
   key: string;
@@ -42,11 +43,11 @@ interface Row {
   line: EditorLine;
 }
 
-/** Platz unter einem Feld, das in den sichtbaren Bereich geholt wird – für die Angabe, was erkannt wurde. */
+/** Space below a field that is scrolled into view, for the text that says what was recognized. */
 const REVEAL_MARGIN = 40;
 
 
-/** Rückfrage vor einer Aktion, die das Formular verlässt, ohne zu speichern (verwerfen, löschen). */
+/** Confirmation before an action that leaves the form without saving (discard, delete). */
 export interface DangerAction {
   title: string;
   question: string;
@@ -56,11 +57,11 @@ export interface DangerAction {
 }
 
 /**
- * Das Rezept-Formular: legt Rezepte von Hand an, prüft importierte Entwürfe und bearbeitet
- * gespeicherte. Änderungen bleiben lokal, bis gespeichert wird.
+ * The recipe form: creates recipes by hand, reviews imported drafts and edits saved recipes.
+ * Changes stay local until they are saved.
  *
- * Die Tastatur führt hindurch: Enter im Namen springt zu den Zutaten, Enter in einer Zutat legt die
- * nächste an, Enter in einer leeren Zutat springt in die Zubereitung.
+ * The keyboard leads through it: Enter in the name jumps to the ingredients, Enter in an ingredient
+ * creates the next one, Enter in an empty ingredient jumps to the preparation.
  */
 export function RecipeForm({
   householdId,
@@ -78,10 +79,11 @@ export function RecipeForm({
   saveTitle: string;
   onSave: (recipe: Omit<Recipe, 'createdAt'>) => void;
   danger?: DangerAction;
-  /** Nur beim Anlegen: Solange nichts getippt ist, bietet das Formular den Import per Link an. */
+  /** Only when creating: as long as nothing is typed, the form offers the import from a link. */
   onImport?: () => void;
   autoFocusName?: boolean;
 }) {
+  const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const [initial] = useState(() => initialFields(base));
@@ -97,9 +99,9 @@ export function RecipeForm({
   const addedRows = useRef(0);
   const newRow = (line: EditorLine): Row => ({ key: `added${addedRows.current++}`, text: line.raw, line });
   const [newLine, setNewLine] = useState('');
-  /** Zeile, deren Zuordnung zum Artikel gerade bearbeitet wird. */
+  /** Line whose assignment to an item is being edited. */
   const [assigning, setAssigning] = useState<string | null>(null);
-  /** Artikel, dessen Blatt offen ist. Nie gleichzeitig mit der Zuordnung. */
+  /** Item whose sheet is open. Never at the same time as the assignment. */
   const [openedArticle, setOpenedArticle] = useState<string | null>(null);
 
   const headerHeight = useHeaderHeight();
@@ -115,7 +117,7 @@ export function RecipeForm({
   const stepCount = stepsFromText(stepsText).length;
   const canSave = name.trim() !== '';
 
-  // Ungespeicherte Änderungen: Der Stand beim Öffnen ist der Vergleich.
+  // Unsaved changes: compared with the state when the form was opened.
   const snapshot = JSON.stringify([
     name,
     servings,
@@ -131,23 +133,23 @@ export function RecipeForm({
   const [released, setReleased] = useState(false);
 
   const disablePrevention = usePreventRemove(dirty && !released, ({ repeat }) => {
-    Alert.alert('Änderungen speichern?', 'Du hast das Rezept geändert, aber noch nicht gespeichert.', [
-      { text: 'Weiter schreiben', style: 'cancel' },
+    Alert.alert(t('form.unsavedTitle'), t('form.unsavedText'), [
+      { text: t('form.keepEditing'), style: 'cancel' },
       {
-        text: 'Verwerfen',
+        text: t('common.discard'),
         style: 'destructive',
         onPress: () => {
           setReleased(true);
           repeat();
         },
       },
-      ...(canSave ? [{ text: 'Speichern', onPress: save }] : []),
+      ...(canSave ? [{ text: t('common.save'), onPress: save }] : []),
     ]);
   });
 
-  /** Das Formular gewollt verlassen – ohne Rückfrage nach ungespeicherten Änderungen. */
+  /** Leaves the form on purpose, without asking about unsaved changes. */
   function leave(navigate: () => void) {
-    // Sonst bliebe die Tastatur auf dem nächsten Bildschirm stehen.
+    // Otherwise the keyboard would stay open on the next screen.
     Keyboard.dismiss();
     setReleased(true);
     disablePrevention();
@@ -155,8 +157,8 @@ export function RecipeForm({
   }
 
   /**
-   * Holt ein Feld über die Tastatur. Von selbst scrollt die Liste nur, wenn ein sichtbares Feld den
-   * Cursor bekommt – nicht, wenn eine neue Zeile unterhalb entsteht oder das Feld nach unten rutscht.
+   * Brings a field above the keyboard. On its own, the list only scrolls when a visible field gets
+   * focus, not when a new line appears below or the field moves down.
    */
   const reveal = useCallback(
     (input: InputRef | null | undefined) => {
@@ -170,7 +172,7 @@ export function RecipeForm({
           });
         });
       };
-      // Einmal gleich nach dem Layout, einmal, wenn die Zeilen ihren Platz eingenommen haben.
+      // Once right after the layout, once when the lines have moved into place.
       setTimeout(check, 60);
       setTimeout(check, 400);
     },
@@ -178,9 +180,9 @@ export function RecipeForm({
   );
 
   /**
-   * Setzt den Cursor in eine frisch eingefügte Zeile. Die sortierbare Liste hängt neue Zeilen erst
-   * außerhalb des Bildschirms ein und rückt sie dann an ihren Platz; bekäme das Feld den Cursor
-   * vorher, spränge die Ansicht an den Anfang der Zutaten.
+   * Focuses a newly inserted line. The sortable list first mounts new lines off screen and then moves
+   * them into place; if the field got focus before that, the view would jump to the start of the
+   * ingredients.
    */
   const focusRow = useCallback(
     (key: string) => {
@@ -209,7 +211,7 @@ export function RecipeForm({
     setRows((current) => current.map((row) => (row.key === key ? { ...row, text } : row)));
   }, []);
 
-  /** Übernimmt den Text der Zeile, auf Wunsch mit einer Zuordnung von Hand. Eine geleerte Zeile verschwindet. */
+  /** Commits the text of the line, optionally with a manual assignment. An emptied line disappears. */
   const commit = useCallback(
     (key: string, target?: EditorTarget) => {
       setRows((current) =>
@@ -225,10 +227,10 @@ export function RecipeForm({
   );
 
   const submitRow = useCallback((key: string, empty: boolean) => {
-    // Manche Tastaturen melden ein Enter doppelt; daraus sollen nicht zwei Zeilen werden.
+    // Some keyboards report Enter twice; that should not create two lines.
     if (Date.now() - lastSubmit.current < 300) return;
     lastSubmit.current = Date.now();
-    // Eine leere Zeile heißt „fertig mit den Zutaten“; sie verschwindet, sobald das Feld den Cursor abgibt.
+    // An empty line means "done with the ingredients"; it disappears as soon as the field loses focus.
     if (empty) {
       stepsInput.current?.focus();
       return;
@@ -261,7 +263,7 @@ export function RecipeForm({
     }
     setRows([...rows, newRow(lineFromText(newLine, catalog))]);
     setNewLine('');
-    // Das Feld rutscht um die neue Zeile nach unten und soll über der Tastatur bleiben.
+    // The field moves down by the new line and should stay above the keyboard.
     reveal(addInput.current);
   }
 
@@ -271,13 +273,13 @@ export function RecipeForm({
   }
 
   function save() {
-    // Eine noch nicht bestätigte Eingabe im Zutatenfeld gehört dazu.
+    // Input in the ingredient field that is not confirmed yet is included.
     const allLines = [...lines.filter((line) => line.raw), ...(newLine.trim() ? [lineFromText(newLine, catalog)] : [])];
     const createdIds = new Map<string, string>();
     for (const ingredientName of newIngredients(allLines)) {
       createdIds.set(normalizeName(ingredientName), createIngredient(householdId, ingredientName));
     }
-    // Von Hand getroffene Zuordnungen merken, damit das nächste Rezept von selbst trifft.
+    // Remember manual assignments so that the next recipe matches on its own.
     for (const { ingredientId, alias } of aliasesToLearn(allLines, catalog)) addAlias(householdId, ingredientId, alias);
     const totalMinutes = minutesFromText(timeText);
     const recipe = buildRecipe(
@@ -298,7 +300,7 @@ export function RecipeForm({
 
   function confirmDanger(action: DangerAction) {
     Alert.alert(action.question, action.detail, [
-      { text: 'Abbrechen', style: 'cancel' },
+      { text: t('common.cancel'), style: 'cancel' },
       { text: action.confirm, style: 'destructive', onPress: () => leave(action.onConfirm) },
     ]);
   }
@@ -339,15 +341,15 @@ export function RecipeForm({
               {onImport && !dirty && (
                 <Pressable style={styles.importLink} hitSlop={8} accessibilityRole="link" onPress={onImport}>
                   <Ionicons name="link-outline" size={18} color={colors.primary} />
-                  <Text style={styles.importText}>Aus Link importieren</Text>
+                  <Text style={styles.importText}>{t('import.title')}</Text>
                 </Pressable>
               )}
 
-              <Section title="Name">
+              <Section title={t('common.name')}>
                 <Input
                   value={name}
                   onChangeText={setName}
-                  placeholder="z. B. Linsensuppe"
+                  placeholder={t('form.namePlaceholder')}
                   autoFocus={autoFocusName}
                   multiline
                   returnKeyType="next"
@@ -359,15 +361,15 @@ export function RecipeForm({
               <View style={styles.facts}>
                 <View style={styles.fact}>
                   <View style={styles.factText}>
-                    <Text style={styles.factLabel}>Portionen</Text>
-                    {base.recipeYield && <Text style={styles.muted}>Angabe im Rezept: {base.recipeYield}</Text>}
+                    <Text style={styles.factLabel}>{t('recipe.servings')}</Text>
+                    {base.recipeYield && <Text style={styles.muted}>{t('form.yield', { value: base.recipeYield })}</Text>}
                   </View>
                   <Stepper value={servings} onChange={setServings} />
                 </View>
                 <View style={styles.fact}>
                   <View style={styles.factText}>
-                    <Text style={styles.factLabel}>Zeit</Text>
-                    <Text style={styles.muted}>Insgesamt, in Minuten</Text>
+                    <Text style={styles.factLabel}>{t('form.time')}</Text>
+                    <Text style={styles.muted}>{t('form.timeHint')}</Text>
                   </View>
                   <Input
                     style={styles.time}
@@ -376,13 +378,13 @@ export function RecipeForm({
                     placeholder="–"
                     keyboardType="number-pad"
                     maxLength={4}
-                    accessibilityLabel="Zeit in Minuten"
+                    accessibilityLabel={t('form.timeLabel')}
                   />
                   <Text style={styles.timeUnit}>min</Text>
                 </View>
               </View>
 
-              <Section title="Zutaten">
+              <Section title={t('recipe.ingredients')}>
                 {rows.length > 0 && (
                   <Sortable.Grid
                     columns={1}
@@ -403,52 +405,49 @@ export function RecipeForm({
                   style={styles.addLine}
                   value={newLine}
                   onChangeText={setNewLine}
-                  placeholder={rows.length > 0 ? 'Weitere Zutat' : 'Zutat, z. B. 200 g Mehl'}
+                  placeholder={rows.length > 0 ? t('form.anotherIngredient') : t('form.ingredientPlaceholder')}
                   returnKeyType="next"
                   submitBehavior="submit"
                   onSubmitEditing={addIngredient}
                 />
                 {lines.some((line) => line.target.type === 'new' && line.raw) && (
-                  <Text style={styles.muted}>
-                    „neu“: Diesen Artikel gibt es noch nicht. Er wird beim Speichern angelegt. Tippe die Angabe unter
-                    einer Zeile an, um sie einem anderen Artikel zuzuordnen.
-                  </Text>
+                  <Text style={styles.muted}>{t('form.newHint')}</Text>
                 )}
               </Section>
 
-              <Section title="Zubereitung">
+              <Section title={t('recipe.steps')}>
                 <Input
                   ref={stepsInput}
                   style={styles.steps}
                   value={stepsText}
                   onChangeText={setStepsText}
-                  placeholder="Ein Schritt pro Absatz"
+                  placeholder={t('form.stepsPlaceholder')}
                   multiline
                   textAlignVertical="top"
                 />
                 <Text style={styles.muted}>
                   {stepCount > 1
-                    ? `${stepCount} Schritte im Kochmodus`
-                    : 'Jeder Absatz wird im Kochmodus ein eigener Schritt.'}
+                    ? t('form.stepCount', { count: stepCount })
+                    : t('form.stepsHint')}
                 </Text>
               </Section>
 
-              <Section title="Quelle">
+              <Section title={t('form.source')}>
                 <Input
                   value={source}
                   onChangeText={setSource}
-                  placeholder="Link oder z. B. Kochbuch, S. 84"
+                  placeholder={t('form.sourcePlaceholder')}
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
               </Section>
 
-              <Section title="Notiz">
+              <Section title={t('form.note')}>
                 <Input
                   style={styles.note}
                   value={note}
                   onChangeText={setNote}
-                  placeholder="Tipps, Abwandlungen …"
+                  placeholder={t('form.notePlaceholder')}
                   multiline
                   textAlignVertical="top"
                 />
@@ -475,7 +474,7 @@ export function RecipeForm({
             setAssigning(null);
           }}
           onOpenArticle={(target, ingredientId) => {
-            // Die Zuordnung schließt, bevor das Artikel-Blatt aufgeht – nie zwei Modals übereinander.
+            // The assignment closes before the item sheet opens, never two modals on top of each other.
             commit(assigning, target);
             setAssigning(null);
             setOpenedArticle(ingredientId);
@@ -498,7 +497,7 @@ function rowKey(row: Row): string {
   return row.key;
 }
 
-/** Eine Zutatenzeile: das Textfeld und darunter klein, was erkannt wurde. */
+/** An ingredient line: the text field and, in small text below, what was recognized. */
 const IngredientRow = memo(function IngredientRow({
   row,
   catalog,
@@ -518,6 +517,7 @@ const IngredientRow = memo(function IngredientRow({
   onAssign: (key: string) => void;
   onPick: (key: string, ingredientId: string) => void;
 }) {
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { key, text } = row;
@@ -527,13 +527,13 @@ const IngredientRow = memo(function IngredientRow({
 
   const articleName =
     target.type === 'new' ? target.name : (catalog.find((i) => i.id === target.ingredientId)?.name ?? '');
-  // Nur ein Vorschlag: Zugeordnet wird erst, wenn er angetippt wird.
+  // Only a suggestion: it is not assigned until the user taps it.
   const suggestion = useMemo(
     () => (target.type === 'new' && target.name ? similarIngredients(target.name, catalog)[0] : undefined),
     [target, catalog],
   );
   const recognized = [
-    line.amount !== undefined ? formatAmount(line.amount, line.unit ?? 'stk') : undefined,
+    line.amount !== undefined ? formatAmount(line.amount, line.unit ?? 'stk', language) : undefined,
     articleName,
   ]
     .filter(Boolean)
@@ -541,7 +541,7 @@ const IngredientRow = memo(function IngredientRow({
 
   return (
     <View style={styles.row}>
-      {/* Gezogen wird nur am Griff – das Textfeld bleibt zum Tippen frei. */}
+      {/* Dragging only works on the handle, the text field stays free for typing. */}
       <Sortable.Handle style={styles.handle}>
         <Ionicons name="reorder-three" size={24} color={colors.muted} />
       </Sortable.Handle>
@@ -551,7 +551,7 @@ const IngredientRow = memo(function IngredientRow({
           value={text}
           onChangeText={(value) => onChangeText(key, value)}
           onBlur={() => onBlur(key)}
-          placeholder="Zutat, z. B. 200 g Mehl"
+          placeholder={t('form.ingredientPlaceholder')}
           multiline
           returnKeyType="next"
           submitBehavior="submit"
@@ -562,22 +562,22 @@ const IngredientRow = memo(function IngredientRow({
             <Pressable
               hitSlop={6}
               accessibilityRole="button"
-              accessibilityLabel={`Artikel zu „${line.raw}“ ändern`}
+              accessibilityLabel={t('form.changeItem', { line: line.raw })}
               onPress={() => onAssign(key)}
             >
               <Text style={styles.recognized}>
                 {recognized}
-                {target.type === 'new' && <Text style={styles.newMark}>{recognized ? ' · ' : ''}neu</Text>}
+                {target.type === 'new' && <Text style={styles.newMark}>{recognized ? ' · ' : ''}{t('form.new')}</Text>}
               </Text>
             </Pressable>
             {suggestion && (
               <Pressable
                 hitSlop={6}
                 accessibilityRole="button"
-                accessibilityLabel={`„${line.raw}“ dem Artikel ${suggestion.name} zuordnen`}
+                accessibilityLabel={t('form.assignItem', { line: line.raw, name: suggestion.name })}
                 onPress={() => onPick(key, suggestion.id)}
               >
-                <Text style={styles.suggestion}>oder {suggestion.name}?</Text>
+                <Text style={styles.suggestion}>{t('form.suggestion', { name: suggestion.name })}</Text>
               </Pressable>
             )}
           </View>
@@ -587,7 +587,7 @@ const IngredientRow = memo(function IngredientRow({
   );
 });
 
-/** Zu welchem Artikel eine Zeile gehört. Der Text der Zeile wird direkt im Formular geändert. */
+/** The item a line belongs to. The text of the line is changed directly in the form. */
 function AssignmentSheet({
   line,
   catalog,
@@ -600,15 +600,16 @@ function AssignmentSheet({
   catalog: WithId<Ingredient>[];
   onClose: () => void;
   onSave: (target: EditorTarget) => void;
-  /** Übernimmt die Zuordnung wie „Fertig“ und öffnet danach das Artikel-Blatt. */
+  /** Commits the assignment like "Done" and then opens the item sheet. */
   onOpenArticle: (target: EditorTarget, ingredientId: string) => void;
   onRemove: () => void;
 }) {
+  const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const lineTarget = line.target;
   const insets = useSafeAreaInsets();
-  /** Vom Nutzer geänderter Artikelname; `null` heißt: wie in der Zeile. */
+  /** Item name changed by the user; `null` means: as in the line. */
   const [nameOverride, setNameOverride] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
 
@@ -626,7 +627,7 @@ function AssignmentSheet({
     const filter = normalizeName(name);
     if (!filter) return [];
     const current = catalog.find((i) => i.id === currentId);
-    // Erst das Ähnliche, dann alles, in dem der Text irgendwo vorkommt.
+    // Similar items first, then everything that contains the text anywhere.
     const found = [
       ...similarIngredients(name, catalog),
       ...catalog.filter((i) => [i.nameNormalized, ...i.aliases].some((n) => n.includes(filter))),
@@ -641,20 +642,20 @@ function AssignmentSheet({
       <KeyboardAvoid style={styles.backdrop}>
         <ScrollView
           style={styles.sheet}
-          // Der letzte Knopf liegt nicht unter der Systemleiste.
+          // Keeps the last button from being covered by the system bar.
           contentContainerStyle={[styles.sheetContent, { paddingBottom: spacing.xl + insets.bottom }]}
           keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.sheetTitle}>{line.raw}</Text>
 
-          <Section title="Artikel">
+          <Section title={t('item.title')}>
             <Input
               value={name}
               onChangeText={(value) => {
                 setNameOverride(value);
                 setPickedId(null);
               }}
-              placeholder="Name des Artikels"
+              placeholder={t('form.itemName')}
             />
             {candidates.map((candidate) => (
               <Pressable
@@ -671,21 +672,21 @@ function AssignmentSheet({
             ))}
             {target.type === 'new' && target.name !== '' && (
               <Text style={styles.muted}>
-                „{target.name}“ gibt es noch nicht. Der Artikel wird beim Speichern angelegt.
+                {t('form.itemMissing', { name: target.name })}
               </Text>
             )}
             {target.type === 'existing' && (
               <Button
-                title="Artikel öffnen"
+                title={t('form.openItem')}
                 variant="secondary"
                 onPress={() => onOpenArticle(target, target.ingredientId)}
               />
             )}
           </Section>
 
-          <Button title="Fertig" disabled={!valid} onPress={() => onSave(target)} />
-          <Button title="Zeile entfernen" variant="danger" onPress={onRemove} />
-          <Button title="Abbrechen" variant="secondary" onPress={onClose} />
+          <Button title={t('common.done')} disabled={!valid} onPress={() => onSave(target)} />
+          <Button title={t('form.removeLine')} variant="danger" onPress={onRemove} />
+          <Button title={t('common.cancel')} variant="secondary" onPress={onClose} />
         </ScrollView>
       </KeyboardAvoid>
     </Modal>
@@ -726,7 +727,7 @@ const useStyles = createStyles((colors) => ({
   recognized: { fontSize: 13, color: colors.muted },
   newMark: { color: colors.primary, fontWeight: '600' },
   suggestion: { fontSize: 13, color: colors.primary, fontWeight: '600' },
-  // Bündig mit den Textfeldern der Zeilen, die links den Griff haben.
+  // Aligned with the text fields of the lines, which have the handle on the left.
   addLine: { marginLeft: 24 + spacing.s },
   steps: { minHeight: 180 },
   note: { minHeight: 80 },
@@ -738,7 +739,7 @@ const useStyles = createStyles((colors) => ({
   },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
   sheet: {
-    // Nur so hoch wie der Inhalt – ohne das füllt die ScrollView den ganzen Platz bis zur Obergrenze.
+    // Only as tall as the content, otherwise the ScrollView fills all the space up to the limit.
     flexGrow: 0,
     maxHeight: '90%',
     backgroundColor: colors.sheet,

@@ -3,12 +3,12 @@ import { GoogleAuthProvider, signInWithCredential, signOut as firebaseSignOut } 
 import Constants from 'expo-constants';
 import { auth } from './firebase';
 
-// Nur Google Sign-In. Die Web-Client-ID stammt aus google-services.json (siehe app.config.ts).
+// Google sign-in only. The web client id comes from google-services.json (see app.config.ts).
 GoogleSignin.configure({
   webClientId: Constants.expoConfig?.extra?.googleWebClientId,
 });
 
-/** Liefert false, wenn der Nutzer den Dialog abbricht. */
+/** Returns false if the user cancels the dialog. */
 export async function signInWithGoogle(): Promise<boolean> {
   await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
   const response = await GoogleSignin.signIn();

@@ -1,14 +1,18 @@
 import type { Ingredient, WithId } from '../../schema';
 
-/** Klein, getrimmt, Leerzeichen zusammengefasst – Grundlage für den Katalog-Abgleich. */
+/** Lower case, trimmed, whitespace collapsed. Basis for matching against the catalog. */
 export function normalizeName(name: string): string {
   return name.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
-/** Grobe Singular/Plural-Angleichung ("Tomaten"/"Tomate", "Zwiebeln"/"Zwiebel"). */
+/** Rough singular/plural matching for German ("Tomaten"/"Tomate") and English ("onions"/"onion"). */
 function stem(normalized: string): string {
-  const stripped = normalized.replace(/(en|n|e|s)$/, '');
-  return stripped.length >= 3 ? stripped : normalized;
+  const strip = (word: string, ending: RegExp) => {
+    const stripped = word.replace(ending, '');
+    return stripped.length >= 3 ? stripped : word;
+  };
+  // The plural "s" goes first, so that "onions" and "onion" end up the same. "berry" matches "berries".
+  return strip(strip(normalized, /s$/), /(en|n|e)$/).replace(/y$/, 'i');
 }
 
 function namesOf(ingredient: Ingredient): string[] {
@@ -16,8 +20,8 @@ function namesOf(ingredient: Ingredient): string[] {
 }
 
 /**
- * Sucht eine Zutat über `nameNormalized` und `aliases`.
- * Ohne exakten Treffer wird ein eindeutiger Treffer über Singular/Plural akzeptiert.
+ * Finds an item by `nameNormalized` and `aliases`.
+ * Without an exact match, a unique singular/plural match is accepted.
  */
 export function findIngredient<T extends Ingredient>(name: string, catalog: WithId<T>[]): WithId<T> | undefined {
   const normalized = normalizeName(name);
@@ -31,7 +35,7 @@ export function findIngredient<T extends Ingredient>(name: string, catalog: With
   return fuzzy.length === 1 ? fuzzy[0] : undefined;
 }
 
-/** Legt fest, wie ein neuer Artikel aus einem Namen aussieht. */
+/** Defines what a new item created from a name looks like. */
 export function newIngredient(name: string, labelIds: string[] = [], pantryStaple = false): Ingredient {
   const trimmed = name.trim().replace(/\s+/g, ' ');
   return {
@@ -43,14 +47,14 @@ export function newIngredient(name: string, labelIds: string[] = [], pantryStapl
   };
 }
 
-/** Zusammenführen: `source` wird zum Alias von `target`. Liefert die neuen Aliase von `target`. */
+/** Merging: `source` becomes an alias of `target`. Returns the new aliases of `target`. */
 export function mergedAliases(target: Ingredient, source: Ingredient): string[] {
   const all = new Set([...target.aliases, source.nameNormalized, ...source.aliases]);
   all.delete(target.nameNormalized);
   return [...all];
 }
 
-/** Zusammenführen: `target` bekommt zusätzlich die Labels von `source`. */
+/** Merging: `target` also receives the labels of `source`. */
 export function mergedLabelIds(target: Ingredient, source: Ingredient): string[] {
   return [...new Set([...target.labelIds, ...source.labelIds])];
 }

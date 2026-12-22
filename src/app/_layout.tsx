@@ -1,16 +1,18 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SessionProvider, useSession } from '../core/session';
+import { loadLanguage, useI18n } from '../i18n';
 import { useColors, useIsDark } from '../ui/theme';
 
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
   const { status } = useSession();
+  const { t } = useI18n();
   const isDark = useIsDark();
   const colors = useColors();
 
@@ -38,17 +40,17 @@ function RootNavigator() {
         </Stack.Protected>
         <Stack.Protected guard={status === 'ready'}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="labels" options={{ title: 'Labels' }} />
-          <Stack.Screen name="lists" options={{ title: 'Listen' }} />
-          <Stack.Screen name="list/[id]" options={{ title: 'Liste bearbeiten' }} />
-          <Stack.Screen name="recipe/[id]" options={{ title: 'Rezept' }} />
-          <Stack.Screen name="recipe-draft/[id]" options={{ title: 'Rezept prüfen' }} />
-          <Stack.Screen name="recipe-new" options={{ title: 'Neues Rezept' }} />
-          <Stack.Screen name="recipe-edit/[id]" options={{ title: 'Rezept bearbeiten' }} />
-          <Stack.Screen name="recipe-shopping" options={{ title: 'Auf die Einkaufsliste' }} />
-          {/* Wischen gehört im Kochmodus den Schritten, nicht der Zurück-Geste. */}
+          <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
+          <Stack.Screen name="lists" options={{ title: t('nav.lists') }} />
+          <Stack.Screen name="list/[id]" options={{ title: t('nav.editList') }} />
+          <Stack.Screen name="recipe/[id]" options={{ title: t('nav.recipe') }} />
+          <Stack.Screen name="recipe-draft/[id]" options={{ title: t('nav.reviewRecipe') }} />
+          <Stack.Screen name="recipe-new" options={{ title: t('nav.newRecipe') }} />
+          <Stack.Screen name="recipe-edit/[id]" options={{ title: t('nav.editRecipe') }} />
+          <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
+          {/* In cook mode, swiping moves between steps instead of going back. */}
           <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false }} />
-          <Stack.Screen name="join" options={{ title: 'Haushalt beitreten', presentation: 'modal' }} />
+          <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>
@@ -56,8 +58,17 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  const [languageLoaded, setLanguageLoaded] = useState(false);
+
+  // The session may create a household with starter labels, so the language must be known first.
+  useEffect(() => {
+    loadLanguage().finally(() => setLanguageLoaded(true));
+  }, []);
+
+  if (!languageLoaded) return null;
+
   return (
-    // Gesten (Ziehen beim Sortieren der Labels) funktionieren nur innerhalb dieser View.
+    // Gestures (dragging to sort labels) only work inside this view.
     <GestureHandlerRootView style={styles.root}>
       <SessionProvider>
         <StatusBar style="auto" />

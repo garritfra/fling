@@ -1,11 +1,11 @@
 rules_version = '2';
 
-// Grundregel: Alles liegt unter households/{householdId}/. Zugriff hat, wer in memberUids steht.
-// Einzige haushaltsübergreifende Daten: invites/{code}.
+// Ground rule: everything lives under households/{householdId}/. Whoever is in memberUids has access.
+// The only data across households: invites/{code}.
 //
-// Übergangsweise gelten daneben die Regeln der bisherigen Flutter-App (0.11.x), damit deren Nutzer
-// weiter an ihre Listen kommen. Alles dazu heißt „legacy“ und betrifft nur Haushalte ohne
-// memberUids. Es kann weg, sobald niemand die alte App mehr benutzt.
+// For a transition period, the rules of the previous Flutter app (0.11.x) also apply, so that its
+// users can still get to their lists. Everything related is called "legacy" and only affects
+// households without memberUids. It can be removed once nobody uses the old app anymore.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -27,8 +27,8 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
-    // Beitritt: Ein Nicht-Mitglied darf nur seine eigene uid hinzufügen und muss dabei einen
-    // gültigen, noch unbenutzten Einladungscode für genau diesen Haushalt mitschreiben.
+    // Joining: a non-member may only add their own uid and must also write a valid, still unused
+    // invitation code for exactly this household.
     function isJoining(hid) {
       let code = request.resource.data.inviteCode;
       let invitePath = /databases/$(database)/documents/invites/$(code);
@@ -45,8 +45,8 @@ service cloud.firestore {
         && !('usedAt' in invite);
     }
 
-    // Mitglieder dürfen den Haushalt bearbeiten. memberUids darf sich dabei nur ändern,
-    // indem man sich selbst entfernt (Verlassen). Fremde hinzufügen geht nur per Einladung.
+    // Members may edit the household. memberUids may only change by removing yourself (leaving).
+    // Adding others is only possible by invitation.
     function isMemberUpdate() {
       let before = resource.data.memberUids;
       let after = request.resource.data.memberUids;
@@ -57,7 +57,7 @@ service cloud.firestore {
                 && after.size() == before.size() - 1));
     }
 
-    // Haushalt der alten App: Mitglied ist, wer ein Dokument unter members/{uid} hat.
+    // Household of the old app: a member is anyone who has a document under members/{uid}.
     function isLegacyHousehold(hid) {
       return !('memberUids' in get(householdPath(hid)).data);
     }
@@ -68,13 +68,13 @@ service cloud.firestore {
         && isLegacyHousehold(hid);
     }
 
-    // Legacy: Nutzerprofil der alten App.
+    // Legacy: user profile of the old app.
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
     match /households/{hid} {
-      // Lesen über resource.data, damit die Abfrage "memberUids array-contains uid" erlaubt ist.
+      // Read via resource.data so that the query "memberUids array-contains uid" is allowed.
       allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
       allow create: if signedIn()
         && request.resource.data.memberUids == [request.auth.uid]
@@ -83,13 +83,13 @@ service cloud.firestore {
       allow update: if isMemberUpdate() || isJoining(hid);
       allow delete: if false;
 
-      // Legacy: memberUids darf dabei nicht dazukommen, sonst würde aus dem Haushalt ein neuer.
+      // Legacy: memberUids must not be added here, otherwise the household would become a new one.
       allow get, delete: if isLegacyMember(hid);
       allow create: if signedIn() && !('memberUids' in request.resource.data);
       allow update: if isLegacyMember(hid) && !('memberUids' in request.resource.data);
 
-      // Legacy: Die alte App trägt beim Anlegen das erste Mitglied selbst ein. Dadurch kann sich wie
-      // bisher jeder in einen alten Haushalt eintragen, dessen ID er kennt – in einen neuen nicht.
+      // Legacy: the old app adds the first member itself when creating a household. As before, this
+      // lets anyone add themselves to an old household whose ID they know, but not to a new one.
       match /members/{uid} {
         allow read, write: if isLegacyMember(hid);
         allow create: if signedIn() && request.auth.uid == uid && isLegacyHousehold(hid);
@@ -101,14 +101,14 @@ service cloud.firestore {
         allow read, write: if isLegacyMember(hid);
       }
 
-      // Nur Unterkollektionen: {document=**} allein würde in Rules v2 auch den Haushalt selbst treffen.
+      // Subcollections only: in rules v2, {document=**} alone would also match the household itself.
       match /{collection}/{document=**} {
         allow read, write: if isMember(hid);
       }
     }
 
     match /invites/{code} {
-      // Einzelabruf per Code ist erlaubt (zum Beitreten), Auflisten nicht.
+      // Fetching a single invite by code is allowed (for joining), listing is not.
       allow get: if signedIn();
       allow list: if false;
       allow create: if signedIn()
@@ -118,7 +118,7 @@ service cloud.firestore {
         && request.resource.data.expiresAt > request.time
         && request.resource.data.expiresAt < request.time + duration.value(24, 'h')
         && !('usedAt' in request.resource.data);
-      // Beim Beitritt wird der Code im selben Batch als benutzt markiert.
+      // When joining, the code is marked as used in the same batch.
       allow update: if signedIn()
         && onlyChanges(['usedAt'])
         && !('usedAt' in resource.data)

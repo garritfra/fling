@@ -1,36 +1,39 @@
+import { de } from '../i18n/de';
+
 /**
- * Startinhalt eines Haushalts: ein Satz Labels und die Liste "Supermarkt" in üblicher
- * Laufreihenfolge. Alles davon ist danach frei änderbar. Die IDs sind fest, damit zwei Geräte,
- * die gleichzeitig starten, dieselben Dokumente schreiben statt Dubletten anzulegen.
+ * Starter content of a household: a set of labels and a supermarket list in the usual walking
+ * order. Everything can be changed afterwards. Names are written in the language active at creation.
+ * The ids are fixed, so two devices starting at the same time write the same documents instead of
+ * duplicates. They are part of the stored data and must not be renamed.
  */
 export const seedLabels = [
-  { id: 'obst-gemuese', name: 'Obst & Gemüse' },
-  { id: 'brot-backwaren', name: 'Brot & Backwaren' },
-  { id: 'kuehlregal', name: 'Kühlregal' },
-  { id: 'fleisch-fisch', name: 'Fleisch & Fisch' },
-  { id: 'tiefkuehl', name: 'Tiefkühl' },
-  // Nicht "Vorrat": So heißt der Schalter für das, was man immer da hat.
-  { id: 'trockenwaren', name: 'Nudeln, Reis & Konserven' },
-  { id: 'gewuerze-backen', name: 'Gewürze & Backen' },
-  { id: 'suesses-snacks', name: 'Süßes & Snacks' },
-  { id: 'getraenke', name: 'Getränke' },
-  { id: 'drogerie', name: 'Drogerie' },
-  { id: 'haushalt', name: 'Haushalt' },
+  { id: 'obst-gemuese', nameKey: 'seed.obst-gemuese' },
+  { id: 'brot-backwaren', nameKey: 'seed.brot-backwaren' },
+  { id: 'kuehlregal', nameKey: 'seed.kuehlregal' },
+  { id: 'fleisch-fisch', nameKey: 'seed.fleisch-fisch' },
+  { id: 'tiefkuehl', nameKey: 'seed.tiefkuehl' },
+  // Not "pantry": that is the name of the switch for things you always have at home.
+  { id: 'trockenwaren', nameKey: 'seed.trockenwaren' },
+  { id: 'gewuerze-backen', nameKey: 'seed.gewuerze-backen' },
+  { id: 'suesses-snacks', nameKey: 'seed.suesses-snacks' },
+  { id: 'getraenke', nameKey: 'seed.getraenke' },
+  { id: 'drogerie', nameKey: 'seed.drogerie' },
+  { id: 'haushalt', nameKey: 'seed.haushalt' },
 ] as const;
 
 export const seedList = {
   id: 'supermarkt',
-  name: 'Supermarkt',
+  nameKey: 'seed.supermarkt',
   labelIds: seedLabels.map((label) => label.id) as string[],
-};
+} as const;
 
-/** Bis zur Umstellung auf Labels hatte jeder Artikel genau eine dieser Kategorien als Text. */
+/** Before labels existed, every item had exactly one of these categories, stored as German text. */
 const legacyCategories: Record<string, string> = {
-  ...Object.fromEntries(seedLabels.map((label) => [label.name, label.id])),
+  ...Object.fromEntries(seedLabels.map((label) => [de[label.nameKey], label.id])),
   Vorrat: 'trockenwaren',
 };
 
-/** Label für eine frühere Kategorie. "Sonstiges" und Unbekanntes werden zu "kein Label". */
+/** Label for a former category. The category for miscellaneous things and unknown ones become "no label". */
 export function legacyCategoryLabelIds(category: unknown): string[] {
   const labelId = typeof category === 'string' ? legacyCategories[category] : undefined;
   return labelId ? [labelId] : [];

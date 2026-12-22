@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
 /**
- * Ein Wert, den sich nur dieses Gerät merkt (nicht der Haushalt), z. B. die gewählte Liste.
- * Liefert `undefined`, solange noch geladen wird, und `null`, wenn nichts gespeichert ist.
+ * A value remembered only by this device (not by the household), e.g. the selected list.
+ * Returns `undefined` while loading and `null` if nothing is stored.
  */
 export function useDeviceValue(key: string): [string | null | undefined, (value: string) => void] {
   const [state, setState] = useState<{ key: string; value: string | null } | undefined>(undefined);
@@ -23,11 +23,11 @@ export function useDeviceValue(key: string): [string | null | undefined, (value:
   const set = useCallback(
     (value: string) => {
       setState({ key, value });
-      AsyncStorage.setItem(key, value).catch((error) => console.warn('Gerätespeicher nicht schreibbar', error));
+      AsyncStorage.setItem(key, value).catch((error) => console.warn('Could not write to device storage', error));
     },
     [key],
   );
 
-  // Werte eines früheren Schlüssels nie anzeigen.
+  // Never show values of an earlier key.
   return [state?.key === key ? state.value : undefined, set];
 }

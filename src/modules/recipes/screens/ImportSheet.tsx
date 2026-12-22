@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Modal, Text, View } from 'react-native';
 import type { SchemaOrgRecipe } from '../../../../schema';
+import { useI18n } from '../../../i18n';
 import { Button, Input, KeyboardAvoid } from '../../../ui/components';
 import { createStyles, spacing } from '../../../ui/theme';
 import { ImportError, fetchRecipe, normalizeUrl } from '../importRecipe';
 
-/** Rezept von einer Rezeptseite holen. Der Nebenweg zum Anlegen – erreichbar aus dem leeren Formular. */
+/** Fetches a recipe from a recipe page. The secondary way to create one, reached from the empty form. */
 export function ImportSheet({
   onClose,
   onImported,
@@ -13,6 +14,7 @@ export function ImportSheet({
   onClose: () => void;
   onImported: (recipe: SchemaOrgRecipe, url: string) => void;
 }) {
+  const { t } = useI18n();
   const styles = useStyles();
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,7 +23,7 @@ export function ImportSheet({
   async function submit() {
     const normalized = normalizeUrl(url);
     if (!normalized) {
-      setError('Das ist keine gültige Adresse.');
+      setError(t('import.invalidUrl'));
       return;
     }
     setLoading(true);
@@ -29,7 +31,7 @@ export function ImportSheet({
     try {
       onImported(await fetchRecipe(normalized), normalized);
     } catch (e) {
-      setError(e instanceof ImportError ? e.message : 'Der Import ist fehlgeschlagen.');
+      setError(e instanceof ImportError ? e.message : t('import.failed'));
       setLoading(false);
     }
   }
@@ -38,10 +40,8 @@ export function ImportSheet({
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoid style={styles.backdrop}>
         <View style={styles.sheet}>
-          <Text style={styles.title}>Aus Link importieren</Text>
-          <Text style={styles.text}>
-            Füge den Link zu einer Rezeptseite ein, z. B. von Chefkoch. Du prüfst das Rezept, bevor es gespeichert wird.
-          </Text>
+          <Text style={styles.title}>{t('import.title')}</Text>
+          <Text style={styles.text}>{t('import.text')}</Text>
           <Input
             value={url}
             onChangeText={setUrl}
@@ -55,8 +55,8 @@ export function ImportSheet({
             onSubmitEditing={submit}
           />
           {error && <Text style={styles.error}>{error}</Text>}
-          <Button title="Importieren" loading={loading} disabled={!url.trim()} onPress={submit} />
-          <Button title="Abbrechen" variant="secondary" onPress={onClose} />
+          <Button title={t('import.submit')} loading={loading} disabled={!url.trim()} onPress={submit} />
+          <Button title={t('common.cancel')} variant="secondary" onPress={onClose} />
         </View>
       </KeyboardAvoid>
     </Modal>

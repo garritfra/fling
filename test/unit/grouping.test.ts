@@ -15,15 +15,15 @@ const item = (id: string, ingredientId: string, extra: Partial<ShoppingItem> = {
 });
 
 const label = (id: string, name: string): WithId<Label> => ({ id, name, createdAt: ts(0) });
-const labels = [label('veg', 'Obst & Gemüse'), label('cool', 'Kühlregal'), label('drug', 'Drogerie'), label('home', 'Haushalt'), label('diy', 'Baumarkt')];
+const labels = [label('veg', 'Fruit & vegetables'), label('cool', 'Chilled'), label('drug', 'Toiletries'), label('home', 'Household'), label('diy', 'DIY store')];
 
 const catalog: WithId<Ingredient>[] = [
-  { id: 'parsley', ...newIngredient('Petersilie', ['veg']) },
-  { id: 'apple', ...newIngredient('Apfel', ['veg']) },
-  { id: 'milk', ...newIngredient('Milch', ['cool']) },
-  { id: 'detergent', ...newIngredient('Waschmittel', ['home', 'drug']) },
-  { id: 'screws', ...newIngredient('Schrauben', ['diy']) },
-  { id: 'thing', ...newIngredient('Dingsbums') },
+  { id: 'parsley', ...newIngredient('Parsley', ['veg']) },
+  { id: 'apple', ...newIngredient('Apple', ['veg']) },
+  { id: 'milk', ...newIngredient('Milk', ['cool']) },
+  { id: 'detergent', ...newIngredient('Detergent', ['home', 'drug']) },
+  { id: 'screws', ...newIngredient('Screws', ['diy']) },
+  { id: 'thing', ...newIngredient('Contraption') },
 ];
 
 const everything = [item('i1', 'screws'), item('i2', 'detergent'), item('i3', 'milk'), item('i4', 'parsley'), item('i5', 'apple'), item('i6', 'thing')];
@@ -33,7 +33,7 @@ describe('buildListView', () => {
   const supermarket = ['veg', 'cool', 'drug'];
   const drugstore = ['drug', 'home'];
 
-  it('fasst pro Artikel und Dimension zusammen', () => {
+  it('combines per item and dimension', () => {
     const view = buildListView(
       [
         item('i1', 'parsley', { amount: 200, unit: 'g' }),
@@ -46,43 +46,44 @@ describe('buildListView', () => {
       supermarket,
     );
     expect(view.sections.map((s) => [s.title, s.groups.map((g) => [g.name, formatTotals(g.totals)])])).toEqual([
-      ['Obst & Gemüse', [['Petersilie', '200 g + 1 Bund']]],
-      ['Kühlregal', [['Milch', '1,5 l']]],
+      ['Fruit & vegetables', [['Parsley', '200 g + 1 bunch']]],
+      ['Chilled', [['Milk', '1.5 l']]],
     ]);
+    expect(view.sections.map((s) => s.groups.map((g) => formatTotals(g.totals, 'de')))).toEqual([['200 g + 1 Bund'], ['1,5 l']]);
   });
 
-  it('zeigt die Labels in der Laufreihenfolge der Liste, darin alphabetisch', () => {
+  it('shows the labels in the walking order of the list, alphabetically within each', () => {
     const view = buildListView(everything, catalog, labels, supermarket);
     expect(view.sections.map((s) => [s.title, names(s.groups)])).toEqual([
-      ['Obst & Gemüse', ['Apfel', 'Petersilie']],
-      ['Kühlregal', ['Milch']],
-      ['Drogerie', ['Waschmittel']],
+      ['Fruit & vegetables', ['Apple', 'Parsley']],
+      ['Chilled', ['Milk']],
+      ['Toiletries', ['Detergent']],
     ]);
   });
 
-  it('stellt Artikel ohne Label ans Ende jeder Liste und zählt, was nur in anderen Listen steht', () => {
+  it('puts items without a label at the end of every list and counts what only appears in other lists', () => {
     const view = buildListView(everything, catalog, labels, supermarket);
-    expect(names(view.unlabeled)).toEqual(['Dingsbums']);
-    expect(view.hiddenCount).toBe(1); // Schrauben
+    expect(names(view.unlabeled)).toEqual(['Contraption']);
+    expect(view.hiddenCount).toBe(1); // Screws
   });
 
-  it('zeigt denselben Artikel in jeder Liste, die eines seiner Labels führt – einmal, unter dem ersten', () => {
+  it('shows the same item in every list that has one of its labels, once, under the first one', () => {
     const view = buildListView(everything, catalog, labels, drugstore);
-    expect(view.sections.map((s) => [s.title, names(s.groups)])).toEqual([['Drogerie', ['Waschmittel']]]);
+    expect(view.sections.map((s) => [s.title, names(s.groups)])).toEqual([['Toiletries', ['Detergent']]]);
     expect(view.hiddenCount).toBe(4);
 
     const reversed = buildListView(everything, catalog, labels, ['home', 'drug']);
-    expect(reversed.sections.map((s) => s.title)).toEqual(['Haushalt']);
+    expect(reversed.sections.map((s) => s.title)).toEqual(['Household']);
   });
 
-  it('ignoriert gelöschte Labels: Ein Artikel nur mit solchen gilt als ohne Label', () => {
+  it('ignores deleted labels: an item with only those counts as having no label', () => {
     const withoutDiy = labels.filter((l) => l.id !== 'diy');
     const view = buildListView(everything, catalog, withoutDiy, supermarket);
-    expect(names(view.unlabeled)).toEqual(['Dingsbums', 'Schrauben']);
+    expect(names(view.unlabeled)).toEqual(['Contraption', 'Screws']);
     expect(view.hiddenCount).toBe(0);
   });
 
-  it('trennt abgehakte von offenen Einträgen desselben Artikels', () => {
+  it('separates checked and open entries of the same item', () => {
     const view = buildListView(
       [item('i1', 'milk', { amount: 1000, unit: 'ml', checkedAt: ts(5) }), item('i2', 'milk', { amount: 500, unit: 'ml' })],
       catalog,
@@ -93,20 +94,21 @@ describe('buildListView', () => {
     expect(view.done[0].items.map((i) => i.id)).toEqual(['i1']);
   });
 
-  it('zeigt unter „Erledigt“ nur, was zur Liste gehört', () => {
+  it('shows only what belongs to the list under “Done”', () => {
     const checked = everything.map((i) => ({ ...i, checkedAt: ts(9) }));
     const view = buildListView(checked, catalog, labels, drugstore);
-    expect(names(view.done)).toEqual(['Dingsbums', 'Waschmittel']);
+    expect(names(view.done)).toEqual(['Contraption', 'Detergent']);
     expect(view.hiddenCount).toBe(0);
   });
 
-  it('behält Einträge, deren Artikel fehlt, als ohne Label', () => {
+  it('keeps entries whose item is missing as having no label', () => {
     const view = buildListView([item('i1', 'gone')], catalog, labels, supermarket);
     expect(names(view.unlabeled)).toEqual(['…']);
   });
 
-  it('zeigt keine Summe für Einträge ohne Menge', () => {
+  it('shows no total for entries without an amount', () => {
     const view = buildListView([item('i1', 'milk')], catalog, labels, supermarket);
     expect(formatTotals(view.sections[0].groups[0].totals)).toBe('');
+    expect(formatTotals(view.sections[0].groups[0].totals, 'de')).toBe('');
   });
 });

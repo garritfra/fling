@@ -1,8 +1,9 @@
 import { units, type Unit } from '../../schema';
+import { currentLanguage, translators, type Language } from '../i18n/core';
 
 /**
- * Umrechnung nur innerhalb einer Dimension: Masse (g <-> kg), Volumen (ml <-> l).
- * Gespeichert wird immer in Basiseinheit (g, ml); alle anderen Einheiten werden nie umgerechnet.
+ * Converts only within a dimension: mass (g <-> kg), volume (ml <-> l).
+ * Amounts are always stored in the base unit (g, ml). All other units are never converted.
  */
 export function toBaseUnit(amount: number, unit: Unit): { amount: number; unit: Unit } {
   switch (unit) {
@@ -15,33 +16,32 @@ export function toBaseUnit(amount: number, unit: Unit): { amount: number; unit: 
   }
 }
 
-/** Reihenfolge, in der Teilsummen angezeigt werden. */
+/** Order in which partial sums are shown. */
 export function unitSortIndex(unit: Unit): number {
   return units.indexOf(unit);
 }
 
-/** 1.5 -> "1,5", 0.333 -> "0,33" */
-export function formatNumber(n: number): string {
-  const rounded = Math.round(n * 100) / 100;
-  return String(rounded).replace('.', ',');
+/** 1.5 -> "1.5" in English, "1,5" in German */
+export function formatNumber(n: number, language: Language = currentLanguage()): string {
+  const rounded = String(Math.round(n * 100) / 100);
+  return language === 'de' ? rounded.replace('.', ',') : rounded;
 }
 
-const labels: Record<Unit, [singular: string, plural: string]> = {
-  g: ['g', 'g'],
-  kg: ['kg', 'kg'],
-  ml: ['ml', 'ml'],
-  l: ['l', 'l'],
-  stk: ['Stk.', 'Stk.'],
-  bund: ['Bund', 'Bund'],
-  dose: ['Dose', 'Dosen'],
-  packung: ['Pkg.', 'Pkg.'],
-  el: ['EL', 'EL'],
-  tl: ['TL', 'TL'],
-  prise: ['Prise', 'Prisen'],
-};
+/** The unit as shown to the user. The unit ids themselves are part of the stored data. */
+export function unitLabel(unit: Unit, count: number, language: Language = currentLanguage()): string {
+  switch (unit) {
+    case 'g':
+    case 'kg':
+    case 'ml':
+    case 'l':
+      return unit;
+    default:
+      return translators[language](`unit.${unit}`, { count });
+  }
+}
 
-/** Sinnvoll gerundete Anzeige: 1500 g -> "1,5 kg", 250 ml -> "250 ml", 2 dose -> "2 Dosen". */
-export function formatAmount(amount: number, unit: Unit): string {
+/** Sensibly rounded: 1500 g -> "1.5 kg", 250 ml -> "250 ml", 2 dose -> "2 cans". */
+export function formatAmount(amount: number, unit: Unit, language: Language = currentLanguage()): string {
   let value = amount;
   let displayUnit: Unit = unit;
   if (unit === 'g' && amount >= 1000) {
@@ -53,6 +53,5 @@ export function formatAmount(amount: number, unit: Unit): string {
   } else if (unit === 'g' || unit === 'ml') {
     value = amount >= 10 ? Math.round(amount) : amount;
   }
-  const [singular, plural] = labels[displayUnit];
-  return `${formatNumber(value)} ${value === 1 ? singular : plural}`;
+  return `${formatNumber(value, language)} ${unitLabel(displayUnit, value, language)}`;
 }
