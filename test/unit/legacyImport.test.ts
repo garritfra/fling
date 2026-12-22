@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Recipe, ShoppingItem, type Ingredient, type Label, type List, type WithId } from '../../schema';
 import { setCurrentLanguage } from '../../src/i18n/core';
 import { newIngredient } from '../../src/lib/catalog';
-import { describeLegacyHousehold, legacyHouseholdIds, type LegacyHousehold } from '../../src/legacy/data';
+import { describeLegacyHousehold, importedElsewhereHint, legacyHouseholdIds, type LegacyHousehold } from '../../src/legacy/data';
 import { planImport, type ImportTarget } from '../../src/legacy/plan';
 
 const ts = (ms: number) => ({ toMillis: () => ms });
@@ -22,7 +22,7 @@ const item = (text: string, { checked = false, tags = [] as string[] } = {}) => 
 const old = (parts: Partial<LegacyHousehold>): LegacyHousehold => ({
   id: 'old',
   name: 'Home',
-  importedElsewhere: false,
+  importedInto: [],
   lists: [],
   templates: [],
   ...parts,
@@ -173,6 +173,21 @@ describe('Finding old households', () => {
   });
 
   afterEach(() => setCurrentLanguage('en'));
+
+  it('names own households and only advises an invitation for others', () => {
+    const own = [
+      { id: 'home', name: 'Home' },
+      { id: 'trip', name: 'Holiday' },
+    ];
+    expect(importedElsewhereHint(old({}), own)).toBeUndefined();
+    expect(importedElsewhereHint(old({ importedInto: ['home', 'foreign'] }), own)).toMatch(/^Already imported into “Home”\./);
+    expect(importedElsewhereHint(old({ importedInto: ['home', 'trip'] }), own)).toMatch(/“Home” and “Holiday”/);
+    expect(importedElsewhereHint(old({ importedInto: ['foreign'] }), own)).toMatch(/invitation/);
+    setCurrentLanguage('de');
+    expect(importedElsewhereHint(old({ importedInto: ['home', 'foreign'] }), own)).toMatch(/^Schon in „Home“ übernommen/);
+    expect(importedElsewhereHint(old({ importedInto: ['home', 'trip'] }), own)).toMatch(/„Home“ und „Holiday“/);
+    expect(importedElsewhereHint(old({ importedInto: ['foreign'] }), own)).toMatch(/einladen/);
+  });
 
   it('describes what can be imported', () => {
     const collection = { id: 'x', name: 'x', items: [] };

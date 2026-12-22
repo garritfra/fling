@@ -16,6 +16,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Joining a household with a code no longer makes you leave your current one
+- With several households, the import from v0.11.x names the household it imports into, and the one of yours that already has the data
 
 ## v1.1.0 (2026-12-22)
 

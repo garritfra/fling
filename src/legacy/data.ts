@@ -55,10 +55,21 @@ export interface LegacyCollection {
 export interface LegacyHousehold {
   id: string;
   name: string;
-  /** Already imported into another new household, e.g. by another member. */
-  importedElsewhere: boolean;
+  /** Other new households it has already been imported into, including by other members. */
+  importedInto: string[];
   lists: LegacyCollection[];
   templates: LegacyCollection[];
+}
+
+/**
+ * Hint if the old household has already been imported elsewhere. `own` are the user's new households:
+ * only for one they are not in can they still ask for an invitation.
+ */
+export function importedElsewhereHint(household: LegacyHousehold, own: { id: string; name: string }[]): string | undefined {
+  if (household.importedInto.length === 0) return undefined;
+  const names = own.filter((h) => household.importedInto.includes(h.id)).map((h) => t('legacy.quoted', { name: h.name }));
+  if (names.length > 0) return t('legacy.inOwn', { names: names.join(t('common.and')) });
+  return t('legacy.elsewhere');
 }
 
 /** "3 lists, 1 template" */

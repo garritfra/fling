@@ -80,7 +80,7 @@ async function loadHousehold(legacyId: string, householdId: string): Promise<Leg
     loadCollections(legacyId, 'templates', t('legacy.templateName')),
   ]);
   if (lists.length === 0 && templates.length === 0) return undefined;
-  return { id: legacyId, name: name.trim() || t('nav.household'), importedElsewhere: importedInto.length > 0, lists, templates };
+  return { id: legacyId, name: name.trim() || t('nav.household'), importedInto, lists, templates };
 }
 
 /** Old households of the user that have not been imported into the current household yet. */

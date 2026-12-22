@@ -3,12 +3,13 @@ import { router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Household, WithId } from '../../schema';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/core';
 import { Button, Section } from '../ui/components';
 import { colors, spacing } from '../ui/theme';
 import { importLegacyHouseholds } from './api';
-import { describeLegacyHousehold, type LegacyHousehold } from './data';
+import { describeLegacyHousehold, importedElsewhereHint, type LegacyHousehold } from './data';
 
 const features: { icon: ComponentProps<typeof Ionicons>['name']; title: TranslationKey; text: TranslationKey; invite?: boolean }[] = [
   {
@@ -35,14 +36,18 @@ const features: { icon: ComponentProps<typeof Ionicons>['name']; title: Translat
  */
 export function WelcomeSheet({
   intro,
-  householdId,
+  household: target,
+  households,
   personId,
   legacy,
   onImported,
   onClose,
 }: {
   intro: boolean;
-  householdId: string;
+  /** The active household, which the import goes into. */
+  household: WithId<Household>;
+  /** All households of the user. */
+  households: WithId<Household>[];
   personId: string;
   legacy: LegacyHousehold[];
   onImported: (legacyIds: string[]) => void;
@@ -50,8 +55,8 @@ export function WelcomeSheet({
 }) {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
-  // What another member has already imported should not be imported again without asking.
-  const [selected, setSelected] = useState(() => legacy.filter((h) => !h.importedElsewhere).map((h) => h.id));
+  // What is already in another household should not be imported a second time without asking.
+  const [selected, setSelected] = useState(() => legacy.filter((h) => h.importedInto.length === 0).map((h) => h.id));
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const hasLegacy = legacy.length > 0;
@@ -64,7 +69,7 @@ export function WelcomeSheet({
     setLoading(true);
     setFailed(false);
     try {
-      await importLegacyHouseholds(householdId, personId, legacy.filter((h) => selected.includes(h.id)));
+      await importLegacyHouseholds(target.id, personId, legacy.filter((h) => selected.includes(h.id)));
       if (Platform.OS === 'android') ToastAndroid.show(t('legacy.imported'), ToastAndroid.SHORT);
       onImported(selected);
     } catch (error) {
@@ -113,6 +118,9 @@ export function WelcomeSheet({
 
             {hasLegacy && (
               <Section title={t('legacy.from')}>
+                {households.length > 1 && (
+                  <Text style={styles.muted}>{t('legacy.target', { name: target.name })}</Text>
+                )}
                 {legacy.map((household) => (
                   <Pressable
                     key={household.id}
@@ -130,10 +138,8 @@ export function WelcomeSheet({
                     <View style={styles.featureText}>
                       <Text style={styles.rowTitle}>{household.name}</Text>
                       <Text style={styles.muted}>{describeLegacyHousehold(household)}</Text>
-                      {household.importedElsewhere && (
-                        <Text style={styles.warning}>
-                          {t('legacy.elsewhere')}
-                        </Text>
+                      {household.importedInto.length > 0 && (
+                        <Text style={styles.warning}>{importedElsewhereHint(household, households)}</Text>
                       )}
                     </View>
                   </Pressable>

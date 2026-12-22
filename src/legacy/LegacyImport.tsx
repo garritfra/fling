@@ -20,7 +20,7 @@ export const useLegacyImport = () => useContext(LegacyImportContext);
  * to import it. After that, the import is reached through the Household tab.
  */
 export function LegacyImportProvider({ children }: { children: ReactNode }) {
-  const { user, household, me } = useReadySession();
+  const { user, households, household, me } = useReadySession();
   const uid = user.uid;
   const householdId = household.id;
   const key = `${uid}:${householdId}`;
@@ -57,7 +57,8 @@ export function LegacyImportProvider({ children }: { children: ReactNode }) {
       {(welcome || (importing && available.length > 0)) && (
         <WelcomeSheet
           intro={welcome}
-          householdId={householdId}
+          household={household}
+          households={households}
           personId={me.id}
           legacy={available}
           onImported={(ids) => {

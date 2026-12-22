@@ -315,7 +315,8 @@ Joining by invitation: a non-member may only add their own `uid` to `memberUids`
 - Existing labels, lists and items are recognized by name and reused.
 - Tags named like a template do not become labels: the old app assigned them itself when applying the template.
 - **The old data is not deleted.** The old household records in `importedInto` which new households it was imported into, and is no longer offered there. Everything will be deleted at once when the old app is shut down.
-- If another member has already imported the old household into a different new one, it is not preselected. The app advises asking for an invitation to that one.
+- The import goes into the active household. With several households, the pop-up names it.
+- If the old household has already been imported into a different new one, it is not preselected. If the user is a member there, the app names that household; otherwise it advises asking for an invitation to it.
 - An interrupted import can be repeated without creating anything twice.
 - The data is only found if the Google sign-in leads to the same Firebase account. For Gmail addresses, Firebase links them on its own.
 
