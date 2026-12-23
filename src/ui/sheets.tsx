@@ -39,11 +39,16 @@ export function SheetFrame({
 /** A sheet with a title. Tapping outside or Android's back button closes it. */
 export function Sheet({
   title,
+  subtitle,
+  onBack,
   onClose,
   footer,
   children,
 }: {
   title: string;
+  subtitle?: string;
+  /** The sheet shows a further step: a back button, also Android's, returns to the one before. */
+  onBack?: () => void;
   onClose: () => void;
   /** Stays in place below the scrolling content. */
   footer?: ReactNode;
@@ -54,11 +59,19 @@ export function Sheet({
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
-    <SheetFrame onClose={onClose} onPressOutside={onClose}>
-      <View style={styles.header}>
-        <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
-          {title}
-        </Text>
+    <SheetFrame onClose={onBack ?? onClose} onPressOutside={onClose}>
+      <View style={[styles.header, onBack && styles.withBack]}>
+        {onBack && (
+          <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={onBack}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </Pressable>
+        )}
+        <View style={styles.titles}>
+          <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
+            {title}
+          </Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        </View>
         <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose}>
           <Ionicons name="close" size={24} color={colors.muted} />
         </Pressable>
@@ -89,6 +102,8 @@ export interface MenuAction {
   icon: ComponentProps<typeof Ionicons>['name'];
   /** Last and set apart from the others. */
   danger?: boolean;
+  /** The action leads to a further step. */
+  chevron?: boolean;
   disabled?: boolean;
   /** The action replaces the menu with its own next step, so the menu must not report that it closed. */
   staysOpen?: boolean;
@@ -97,11 +112,33 @@ export interface MenuAction {
 
 /** The actions for one thing. Opened by a visible button (`MoreButton`); a long press may be a shortcut to it. */
 export function MenuSheet({ title, actions, onClose }: { title: string; actions: MenuAction[]; onClose: () => void }) {
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <ActionRows
+        actions={actions}
+        onPress={(action) => {
+          if (action.staysOpen) {
+            action.onPress();
+            return;
+          }
+          onClose();
+          afterClosing(action.onPress);
+        }}
+      />
+    </Sheet>
+  );
+}
+
+/**
+ * Actions as rows, the dangerous ones last and set apart. For a sheet that shows them below other content.
+ * `onPress` replaces what a tap does, e.g. to close the sheet first.
+ */
+export function ActionRows({ actions, onPress }: { actions: MenuAction[]; onPress?: (action: MenuAction) => void }) {
   const colors = useColors();
   const styles = useStyles();
   const ordered = [...actions.filter((a) => !a.danger), ...actions.filter((a) => a.danger)];
   return (
-    <Sheet title={title} onClose={onClose}>
+    <>
       {ordered.map((action, index) => {
         const color = action.danger ? colors.danger : colors.text;
         const apart = action.danger && index > 0 && !ordered[index - 1].danger;
@@ -112,24 +149,18 @@ export function MenuSheet({ title, actions, onClose }: { title: string; actions:
             accessibilityState={{ disabled: action.disabled }}
             disabled={action.disabled}
             style={({ pressed }) => [styles.action, apart && styles.apart, (pressed || action.disabled) && styles.faded]}
-            onPress={() => {
-              if (action.staysOpen) {
-                action.onPress();
-                return;
-              }
-              onClose();
-              afterClosing(action.onPress);
-            }}
+            onPress={() => (onPress ? onPress(action) : action.onPress())}
           >
             <Ionicons name={action.icon} size={22} color={color} />
             <View style={styles.actionText}>
               <Text style={[styles.actionTitle, { color }]}>{action.title}</Text>
               {action.detail && <Text style={styles.detail}>{action.detail}</Text>}
             </View>
+            {action.chevron && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
           </Pressable>
         );
       })}
-    </Sheet>
+    </>
   );
 }
 
@@ -189,7 +220,10 @@ const useStyles = createStyles((colors) => ({
   dialog: { width: '100%', maxWidth: 520, maxHeight: '85%', borderRadius: 16, overflow: 'hidden', backgroundColor: colors.sheet },
   sheet: { flexShrink: 1, backgroundColor: colors.sheet, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.xl, paddingRight: spacing.s, paddingTop: spacing.s },
-  title: { flex: 1, fontSize: 20, fontWeight: '700', color: colors.text },
+  withBack: { paddingLeft: spacing.s },
+  titles: { flex: 1, paddingVertical: spacing.xs },
+  title: { fontSize: 20, fontWeight: '700', color: colors.text },
+  subtitle: { fontSize: 14, color: colors.muted, marginTop: 2 },
   close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingHorizontal: spacing.xl, paddingTop: spacing.s, paddingBottom: spacing.l },
