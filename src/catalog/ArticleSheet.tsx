@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import type { Ingredient, WithId } from '../../schema';
 import { useInstant } from '../core/useInstant';
 import { compareText, useI18n } from '../i18n';
@@ -180,6 +180,15 @@ function ArticleLabels({
   /** The text of the new label, `null` while none is being created. */
   const [newLabel, setNewLabel] = useState<string | null>(null);
 
+  // Left without typing anything: the chip comes back. Android hides the keyboard without the field
+  // losing focus, so leaving the field is not enough to notice.
+  const untouched = newLabel !== null && !newLabel.trim();
+  useEffect(() => {
+    if (!untouched) return;
+    const subscription = Keyboard.addListener('keyboardDidHide', () => setNewLabel(null));
+    return () => subscription.remove();
+  }, [untouched]);
+
   function addLabel() {
     const wanted = newLabel?.trim();
     setNewLabel(null);
@@ -213,8 +222,7 @@ function ArticleLabels({
           accessibilityLabel={t('labels.new')}
           returnKeyType="done"
           onSubmitEditing={addLabel}
-          // Left without typing anything: the chip comes back.
-          onBlur={() => !newLabel.trim() && setNewLabel(null)}
+          onBlur={() => untouched && setNewLabel(null)}
         />
       )}
       {onManage && (
