@@ -1,13 +1,22 @@
 import { connectAuthEmulator } from '@react-native-firebase/auth';
 import { connectFirestoreEmulator, writeBatch } from '@react-native-firebase/firestore';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { emulatorHost } from '../lib/emulator';
 import { auth, db } from './firebaseApp';
 
 export { auth, db };
 
-if (process.env.EXPO_PUBLIC_USE_EMULATOR === 'true') {
-  // 10.0.2.2 is the host machine as seen from the Android emulator.
-  const host = process.env.EXPO_PUBLIC_EMULATOR_HOST ?? (Platform.OS === 'web' ? 'localhost' : '10.0.2.2');
+// Expo only inlines these variables when they are written out in full.
+const host = emulatorHost(Constants.expoConfig?.extra?.variant, {
+  useEmulator: process.env.EXPO_PUBLIC_USE_EMULATOR,
+  host: process.env.EXPO_PUBLIC_EMULATOR_HOST ?? (Platform.OS === 'web' ? 'localhost' : undefined),
+});
+
+/** Whether the app talks to the local Firebase emulators instead of a real project (`npm run start:emulator`). */
+export const usesEmulator = host !== null;
+
+if (host !== null) {
   // The warning in the browser would cover the tab bar.
   connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
   connectFirestoreEmulator(db, host, 8080);

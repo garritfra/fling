@@ -413,4 +413,5 @@ export const de: Translations = {
   'invite.sheetTitle': 'Einladung',
   'invite.code': 'Code {code}',
   'invite.open': 'Offene Einladung · gültig bis {time} Uhr',
+  'dev.emulator': 'Emulator',
 };

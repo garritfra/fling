@@ -8,6 +8,7 @@ import { NotificationSetup } from '../core/notifications';
 import { SessionProvider, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
 import { LegacyImportProvider } from '../legacy/LegacyImport';
+import { EmulatorBadge } from '../ui/EmulatorBadge';
 import { useLayout } from '../ui/layout';
 import { MessageHost } from '../ui/messages';
 import { useColors, useIsDark } from '../ui/theme';
@@ -68,6 +69,7 @@ function RootNavigator() {
         </Stack>
       </LegacyImportProvider>
       <UndoBar />
+      <EmulatorBadge />
       <NotificationSetup />
       <MessageHost />
     </ThemeProvider>
