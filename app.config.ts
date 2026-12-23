@@ -67,6 +67,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     '@react-native-firebase/app',
     '@react-native-firebase/auth',
+    '@react-native-firebase/crashlytics',
     '@react-native-google-signin/google-signin',
     ['expo-notifications', { icon: './assets/images/notification-icon.png', color: '#2F7D4F' }],
   ],

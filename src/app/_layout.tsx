@@ -1,9 +1,10 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { reportFatalError } from '../core/crashReporting';
 import { NotificationSetup } from '../core/notifications';
 import { SessionProvider, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
@@ -74,6 +75,12 @@ function RootNavigator() {
       <MessageHost />
     </ThemeProvider>
   );
+}
+
+/** Expo Router shows this instead of the app after an error while rendering. */
+export function ErrorBoundary({ error }: ErrorBoundaryProps) {
+  useEffect(() => reportFatalError(error), [error]);
+  return null;
 }
 
 export default function RootLayout() {

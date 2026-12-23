@@ -23,6 +23,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Move a shopping list entry to a different item if it was matched wrongly
 - Remove the image of a recipe, and remove ingredient lines with a tap
 - Withdraw an invitation code
+- The Android app reports crashes to Firebase Crashlytics, so that they can be fixed. The reports are not linked to an account
 
 ### Changed
 
