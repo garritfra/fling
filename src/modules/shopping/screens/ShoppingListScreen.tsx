@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, SectionList, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Ingredient, ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
+import type { Ingredient, Recipe, ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
 import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
 import { createIngredient, useIngredients, useLabels, useLists } from '../../../catalog/api';
 import { BulkEditSheet, ChooseItemSheet } from '../../../catalog/CatalogSheets';
@@ -26,6 +26,7 @@ import {
   SelectionMark,
   useHiddenTabBar,
   useSelection,
+  type Selection,
 } from '../../../ui/selection';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useRecipes } from '../../recipes/api';
@@ -53,7 +54,7 @@ export function ShoppingListScreen() {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const { households, household, me, people } = useReadySession();
+  const { household, me } = useReadySession();
   const hid = household.id;
   const ingredients = useIngredients(hid);
   const labels = useLabels(hid);
@@ -75,7 +76,6 @@ export function ShoppingListScreen() {
   const [opened, setOpened] = useState<{ ingredientId: string; done: boolean } | null>(null);
   /** Entries that are being moved to another item. */
   const [moving, setMoving] = useState<WithId<ShoppingItem>[] | null>(null);
-  const [editing, setEditing] = useState(false);
   const [sorting, setSorting] = useState<string[] | null>(null);
 
   const orderedLabelIds = useMemo(
@@ -108,22 +108,12 @@ export function ShoppingListScreen() {
   const selection = useSelection(existingKeys);
   useHiddenTabBar(selection.active);
   const selectedItems = items.data.filter((item) => selection.ids?.includes(rowKey(item.ingredientId, !!item.checkedAt)));
-  const selectedIngredients = ingredients.data.filter((i) => selectedItems.some((item) => item.ingredientId === i.id));
-  const allDone = selectedItems.length > 0 && selectedItems.every((item) => item.checkedAt);
 
   const openedGroup = opened
     ? [...view.sections.flatMap((s) => s.groups), ...view.unlabeled, ...view.done].find(
         (group) => group.ingredientId === opened.ingredientId && group.items.some((item) => !!item.checkedAt === opened.done),
       )
     : undefined;
-
-  const personName = (personId: string) => people.find((p) => p.id === personId)?.displayName ?? t('shopping.unknownPerson');
-
-  function sourceLabel(source: ShoppingSource): string {
-    if (source.type === 'manual') return t('shopping.manual');
-    if (source.type === 'mealPlan') return t('shopping.mealPlan');
-    return recipes.data.find((r) => r.id === source.recipeId)?.name ?? t('nav.recipe');
-  }
 
   const editList = (id: string) => router.push({ pathname: '/list/[id]', params: { id } });
 
@@ -148,15 +138,6 @@ export function ShoppingListScreen() {
   const clear = useCallback((done: WithId<ShoppingItem>[]) => remove(done), [remove]);
   const showAll = useCallback(() => setListId(ALL_LIST_ID), [setListId]);
 
-  function checkSelected() {
-    const checked = !allDone;
-    const entries = selectedItems.filter((item) => !item.checkedAt === checked);
-    setChecked(hid, entries, checked, me.id);
-    selection.stop();
-    const count = new Set(entries.map((entry) => entry.ingredientId)).size;
-    offerUndo(t(checked ? 'shopping.checked' : 'shopping.unchecked', { count }), () => setChecked(hid, entries, !checked, me.id));
-  }
-
   /** `picked` is the suggestion that was tapped. Returns `false` if there is nothing to add. */
   function add(text: string, picked?: WithId<Ingredient>): boolean {
     const parsed = parseIngredientLine(text);
@@ -176,23 +157,7 @@ export function ShoppingListScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={[styles.header, households.length > 1 && styles.tall]}>
-        {selection.active ? (
-          <SelectionHeader selection={selection} visible={visibleKeys} />
-        ) : (
-          <>
-            <View style={styles.titles}>
-              <Text style={styles.title}>{t('shopping.title')}</Text>
-              {households.length > 1 && (
-                <Text style={styles.household} numberOfLines={1}>
-                  {household.name}
-                </Text>
-              )}
-            </View>
-            {items.data.length > 0 && <SelectButton onPress={() => selection.start()} />}
-          </>
-        )}
-      </View>
+      <Header selection={selection} visible={visibleKeys} canSelect={items.data.length > 0} />
 
       <ScrollView
         horizontal
@@ -249,45 +214,8 @@ export function ShoppingListScreen() {
         />
       )}
 
-      {selection.active && (
-        <SelectionActions
-          actions={[
-            {
-              title: allDone ? t('shopping.uncheck') : t('shopping.check'),
-              icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
-              disabled: selectedItems.length === 0,
-              onPress: checkSelected,
-            },
-            {
-              title: t('nav.labels'),
-              icon: 'pricetags-outline',
-              disabled: selectedIngredients.length === 0,
-              onPress: () => setEditing(true),
-            },
-            {
-              title: t('common.remove'),
-              icon: 'trash-outline',
-              danger: true,
-              disabled: selectedItems.length === 0,
-              onPress: () => {
-                selection.stop();
-                remove(selectedItems);
-              },
-            },
-          ]}
-        />
-      )}
-      {editing && (
-        <BulkEditSheet
-          householdId={hid}
-          ingredients={selectedIngredients}
-          onClose={() => setEditing(false)}
-          onApplied={() => {
-            setEditing(false);
-            selection.stop();
-          }}
-        />
-      )}
+      <EntrySelection selection={selection} items={selectedItems} ingredients={ingredients.data} onRemove={remove} />
+
       {moving && (
         <ChooseItemSheet
           householdId={hid}
@@ -305,52 +233,189 @@ export function ShoppingListScreen() {
       {opened && (
         <ArticleSheet householdId={hid} ingredientId={opened.ingredientId} onClose={() => setOpened(null)}>
           {openedGroup && (
-            <FormSection title={opened.done ? t('shopping.done') : t('shopping.onList')}>
-              {openedGroup.items.map((item) => {
-                const recipeId = item.source.type === 'manual' ? undefined : item.source.recipeId;
-                const recipeExists = recipes.data.some((r) => r.id === recipeId);
-                return (
-                  <EntryRow
-                    key={item.id}
-                    item={item}
-                    detail={`${sourceLabel(item.source)} · ${personName(item.createdBy)}`}
-                    onChangeAmount={(amount, unit) => setShoppingItemAmount(hid, item.id, amount, unit)}
-                    onOpenRecipe={
-                      recipeId && recipeExists
-                        ? () => {
-                            setOpened(null);
-                            router.push({ pathname: '/recipe/[id]', params: { id: recipeId } });
-                          }
-                        : undefined
-                    }
-                    // With a single entry, "Remove from list" below does the same.
-                    onDelete={openedGroup.items.length > 1 ? () => remove([item], openedGroup.name) : undefined}
-                  />
-                );
-              })}
-              <Button
-                title={t('shopping.changeItem')}
-                variant="secondary"
-                onPress={() => {
-                  setOpened(null);
-                  afterClosing(() => setMoving(openedGroup.items));
-                }}
-              />
-              <Button
-                title={t('shopping.removeFromList')}
-                variant="danger"
-                onPress={() => {
-                  setOpened(null);
-                  remove(openedGroup.items, openedGroup.name);
-                }}
-              />
-            </FormSection>
+            <OpenedEntries
+              group={openedGroup}
+              done={opened.done}
+              recipes={recipes.data}
+              onClose={() => setOpened(null)}
+              onMove={setMoving}
+              onRemove={remove}
+            />
           )}
         </ArticleSheet>
       )}
 
       {sorting && <ArticleSortingRun householdId={hid} ingredientIds={sorting} onClose={() => setSorting(null)} />}
     </SafeAreaView>
+  );
+}
+
+function Header({ selection, visible, canSelect }: { selection: Selection; visible: string[]; canSelect: boolean }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  const { households, household } = useReadySession();
+  return (
+    <View style={[styles.header, households.length > 1 && styles.tall]}>
+      {selection.active ? (
+        <SelectionHeader selection={selection} visible={visible} />
+      ) : (
+        <>
+          <View style={styles.titles}>
+            <Text style={styles.title}>{t('shopping.title')}</Text>
+            {households.length > 1 && (
+              <Text style={styles.household} numberOfLines={1}>
+                {household.name}
+              </Text>
+            )}
+          </View>
+          {canSelect && <SelectButton onPress={() => selection.start()} />}
+        </>
+      )}
+    </View>
+  );
+}
+
+/** What can be done with the selected entries. */
+function EntrySelection({
+  selection,
+  items,
+  ingredients,
+  onRemove,
+}: {
+  selection: Selection;
+  items: WithId<ShoppingItem>[];
+  ingredients: WithId<Ingredient>[];
+  onRemove: (entries: WithId<ShoppingItem>[]) => void;
+}) {
+  const { t } = useI18n();
+  const { household, me } = useReadySession();
+  const hid = household.id;
+  const [editing, setEditing] = useState(false);
+  const selectedIngredients = ingredients.filter((i) => items.some((item) => item.ingredientId === i.id));
+  const allDone = items.length > 0 && items.every((item) => item.checkedAt);
+
+  function checkSelected() {
+    const checked = !allDone;
+    const entries = items.filter((item) => !item.checkedAt === checked);
+    setChecked(hid, entries, checked, me.id);
+    selection.stop();
+    const count = new Set(entries.map((entry) => entry.ingredientId)).size;
+    offerUndo(t(checked ? 'shopping.checked' : 'shopping.unchecked', { count }), () => setChecked(hid, entries, !checked, me.id));
+  }
+
+  return (
+    <>
+      {selection.active && (
+        <SelectionActions
+          actions={[
+            {
+              title: allDone ? t('shopping.uncheck') : t('shopping.check'),
+              icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
+              disabled: items.length === 0,
+              onPress: checkSelected,
+            },
+            {
+              title: t('nav.labels'),
+              icon: 'pricetags-outline',
+              disabled: selectedIngredients.length === 0,
+              onPress: () => setEditing(true),
+            },
+            {
+              title: t('common.remove'),
+              icon: 'trash-outline',
+              danger: true,
+              disabled: items.length === 0,
+              onPress: () => {
+                selection.stop();
+                onRemove(items);
+              },
+            },
+          ]}
+        />
+      )}
+      {editing && (
+        <BulkEditSheet
+          householdId={hid}
+          ingredients={selectedIngredients}
+          onClose={() => setEditing(false)}
+          onApplied={() => {
+            setEditing(false);
+            selection.stop();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** The entries of an item in its sheet: amounts, where they come from, moving and removing them. */
+function OpenedEntries({
+  group,
+  done,
+  recipes,
+  onClose,
+  onMove,
+  onRemove,
+}: {
+  group: ShoppingGroup;
+  done: boolean;
+  recipes: WithId<Recipe>[];
+  onClose: () => void;
+  onMove: (entries: WithId<ShoppingItem>[]) => void;
+  onRemove: (entries: WithId<ShoppingItem>[], name?: string) => void;
+}) {
+  const { t } = useI18n();
+  const { household, people } = useReadySession();
+
+  const personName = (personId: string) => people.find((p) => p.id === personId)?.displayName ?? t('shopping.unknownPerson');
+
+  function sourceLabel(source: ShoppingSource): string {
+    if (source.type === 'manual') return t('shopping.manual');
+    if (source.type === 'mealPlan') return t('shopping.mealPlan');
+    return recipes.find((r) => r.id === source.recipeId)?.name ?? t('nav.recipe');
+  }
+
+  return (
+    <FormSection title={done ? t('shopping.done') : t('shopping.onList')}>
+      {group.items.map((item) => {
+        const recipeId = item.source.type === 'manual' ? undefined : item.source.recipeId;
+        const recipeExists = recipes.some((r) => r.id === recipeId);
+        return (
+          <EntryRow
+            key={item.id}
+            item={item}
+            detail={`${sourceLabel(item.source)} · ${personName(item.createdBy)}`}
+            onChangeAmount={(amount, unit) => setShoppingItemAmount(household.id, item.id, amount, unit)}
+            onOpenRecipe={
+              recipeId && recipeExists
+                ? () => {
+                    onClose();
+                    router.push({ pathname: '/recipe/[id]', params: { id: recipeId } });
+                  }
+                : undefined
+            }
+            // With a single entry, "Remove from list" below does the same.
+            onDelete={group.items.length > 1 ? () => onRemove([item], group.name) : undefined}
+          />
+        );
+      })}
+      <Button
+        title={t('shopping.changeItem')}
+        variant="secondary"
+        onPress={() => {
+          onClose();
+          afterClosing(() => onMove(group.items));
+        }}
+      />
+      <Button
+        title={t('shopping.removeFromList')}
+        variant="danger"
+        onPress={() => {
+          onClose();
+          onRemove(group.items, group.name);
+        }}
+      />
+    </FormSection>
   );
 }
 
