@@ -1,6 +1,6 @@
 # Household app: specification
 
-As of December 22, 2026
+As of December 23, 2026
 
 ## 1. Goal and scope
 
@@ -19,7 +19,7 @@ In a supermarket without reception, the following must work: reading the list, c
 
 Deliberately not part of the project (until further notice):
 
-- SaaS features: billing, sign-up with email and password, admin interfaces
+- SaaS features: billing, admin interfaces
 - CRDTs or a custom sync engine
 - Pantry management with stock levels and quantities
 - Purchase predictions, price comparisons
@@ -41,7 +41,7 @@ Deliberately not part of the project (until further notice):
 | Backend | Firebase: Auth + Firestore | Offline cache, write queue and realtime built in, no additional service |
 | Firebase SDK | `react-native-firebase`, in the browser the Firebase JS SDK | The web SDK has no real offline persistence in React Native, but it does in browsers. Both have the same functions, so the code is shared |
 | Web app | The same screens with `react-native-web`, on Firebase Hosting | For people without Android and for trying out changes without a release. Differences stay in `.web` files and shared components |
-| Sign-in | Google Sign-In; email and password only for existing accounts | Both use Android, no password needed. Accounts from the Flutter app only have email and password |
+| Sign-in | Google Sign-In, or email and password with a confirmed address | With Google, no password is needed. Email is for people without a Google account and for accounts from the Flutter app (see 6.1) |
 | Firestore region | `europe-west3` (Frankfurt) | **Cannot be changed later** |
 | Plan | Spark (free) | No need for Functions or Storage in the MVP |
 | Environments | Two projects: `dev` and `prod`, Firebase Emulator locally | No testing on the list in productive use |
@@ -196,6 +196,9 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 ### 6.1 Household, people, invitation
 
+- **Creating an account:** With Google, the first sign-in creates it. With email, the sign-in screen leads to a form for first name, email address and password (at least 8 characters). Firebase sends a link to confirm the address, in the app's language.
+- **Confirming the address:** Until the link has been opened, the app only shows a screen that asks for it, where the email can be sent again. The app checks when it is opened again and on request. No household is created before that.
+- Accounts created before December 23, 2026 do not have to confirm their address: they come from the Flutter app, which never asked for it. The app enforces the confirmation, not the security rules, because those cannot tell these accounts apart.
 - On first sign-in, a household is created automatically, with a person for the user.
 - Inviting: a member generates a short code or QR code. The other person signs in and enters the code.
 - A household that was created automatically on first sign-in and is still empty is discarded when joining another one.
@@ -483,7 +486,7 @@ Four tabs:
 - **Do not `await` Firestore writes in the UI.** The promise only resolves after confirmation by the server and hangs offline. The local cache and listeners show the change immediately.
 - Offline persistence is enabled by default in `react-native-firebase`. The cache is only filled after the first online load.
 - Transactions do not work offline and should not be used in offline paths (shopping list).
-- Google Sign-In via `@react-native-google-signin/google-signin` with Firebase Auth. Email and password (including the reset email) directly via Firebase Auth.
+- Google Sign-In via `@react-native-google-signin/google-signin` with Firebase Auth. Email and password (including the emails for confirming the address and resetting the password) directly via Firebase Auth. Firebase does not report when an address is confirmed, so the app has to reload the user.
 - If the app is to be released for iOS in the App Store, “Sign in with Apple” is also required.
 - When switching to the Blaze plan, immediately set a budget limit with an alert.
 

@@ -10,6 +10,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Create an account with email and password, for everyone without a Google account. A link sent by email confirms the address. Existing accounts do not have to confirm theirs
 - Fling is back in the browser, for everyone without an Android phone: [fling-list.web.app](https://fling-list.web.app). Large windows show a sidebar and dialogs. Notifications and importing recipes from a link are only available in the Android app
 - Get a notification when others add something to the shopping list. Several additions in a row are reported together (#723)
 - Items that others have added since you last looked at the shopping list are marked “New” (#723)

@@ -11,6 +11,10 @@ describe('authErrorKey', () => {
     expect(authErrorKey({ code: 'auth/operation-not-allowed' })).toBe('signIn.unavailable');
   });
 
+  it('says that an address is taken when registering', () => {
+    expect(authErrorKey({ code: 'auth/email-already-in-use' })).toBe('register.emailInUse');
+  });
+
   it('has no text for unknown errors', () => {
     expect(authErrorKey({ code: 'auth/something-else' })).toBeUndefined();
     expect(authErrorKey({ code: 'toString' })).toBeUndefined();

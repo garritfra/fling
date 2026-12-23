@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -97,6 +98,9 @@ export function SignInScreen() {
           />
           <Pressable accessibilityRole="button" disabled={!!busy} hitSlop={8} onPress={reset}>
             <Text style={styles.link}>{t('signIn.forgot')}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={!!busy} hitSlop={8} onPress={() => router.push('/register')}>
+            <Text style={styles.link}>{t('signIn.register')}</Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoid>
