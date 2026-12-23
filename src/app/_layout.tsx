@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { NotificationSetup } from '../core/notifications';
 import { SessionProvider, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
+import { LegacyImportProvider } from '../legacy/LegacyImport';
 import { useColors, useIsDark } from '../ui/theme';
 import { UndoBar } from '../ui/UndoBar';
 
@@ -33,29 +34,32 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={navigationTheme}>
-      <Stack screenOptions={{ contentStyle: { backgroundColor: colors.background } }}>
-        <Stack.Protected guard={status === 'signedOut'}>
-          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-        </Stack.Protected>
-        <Stack.Protected guard={status === 'needsPerson'}>
-          <Stack.Screen name="who-am-i" options={{ headerShown: false }} />
-        </Stack.Protected>
-        <Stack.Protected guard={status === 'ready'}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
-          <Stack.Screen name="lists" options={{ title: t('nav.lists') }} />
-          <Stack.Screen name="list/[id]" options={{ title: t('nav.editList') }} />
-          <Stack.Screen name="recipe/[id]" options={{ title: t('nav.recipe') }} />
-          <Stack.Screen name="recipe-draft/[id]" options={{ title: t('nav.reviewRecipe') }} />
-          <Stack.Screen name="recipe-new" options={{ title: t('nav.newRecipe') }} />
-          <Stack.Screen name="recipe-edit/[id]" options={{ title: t('nav.editRecipe') }} />
-          <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
-          {/* In cook mode, swiping moves between steps instead of going back. */}
-          <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false }} />
-          <Stack.Screen name="delete-account" options={{ title: t('account.delete') }} />
-          <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
-        </Stack.Protected>
-      </Stack>
+      <LegacyImportProvider>
+        <Stack screenOptions={{ contentStyle: { backgroundColor: colors.background } }}>
+          <Stack.Protected guard={status === 'signedOut'}>
+            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={status === 'needsPerson'}>
+            <Stack.Screen name="who-am-i" options={{ headerShown: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={status === 'ready'}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
+            <Stack.Screen name="lists" options={{ title: t('nav.lists') }} />
+            <Stack.Screen name="list/[id]" options={{ title: t('nav.editList') }} />
+            <Stack.Screen name="recipe/[id]" options={{ title: t('nav.recipe') }} />
+            <Stack.Screen name="recipe-draft/[id]" options={{ title: t('nav.reviewRecipe') }} />
+            <Stack.Screen name="recipe-new" options={{ title: t('nav.newRecipe') }} />
+            <Stack.Screen name="recipe-edit/[id]" options={{ title: t('nav.editRecipe') }} />
+            <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
+            {/* In cook mode, swiping moves between steps instead of going back. */}
+            <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="settings" options={{ title: t('nav.settings') }} />
+            <Stack.Screen name="delete-account" options={{ title: t('account.delete') }} />
+            <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
+          </Stack.Protected>
+        </Stack>
+      </LegacyImportProvider>
       <UndoBar />
       <NotificationSetup />
     </ThemeProvider>

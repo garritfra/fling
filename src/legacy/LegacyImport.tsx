@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useDeviceValue } from '../core/deviceStorage';
-import { useReadySession } from '../core/session';
+import { useReadySession, useSession } from '../core/session';
 import { WelcomeSheet } from './WelcomeSheet';
 import { loadLegacyHouseholds } from './api';
 import type { LegacyHousehold } from './data';
@@ -11,15 +11,31 @@ interface LegacyImportValue {
   openImport: () => void;
 }
 
-const LegacyImportContext = createContext<LegacyImportValue>({ available: [], openImport: () => {} });
+const none: LegacyImportValue = { available: [], openImport: () => {} };
+
+const LegacyImportContext = createContext<LegacyImportValue>(none);
 
 export const useLegacyImport = () => useContext(LegacyImportContext);
 
 /**
  * Looks for data of the old app once per start. The first time, it shows the welcome sheet that offers
- * to import it. After that, the import is reached through the Household tab.
+ * to import it. After that, the import is reached through the settings.
+ *
+ * Wraps the whole navigator, so that every screen can offer the import. It only does something while
+ * the session is ready.
  */
 export function LegacyImportProvider({ children }: { children: ReactNode }) {
+  const ready = useSession().status === 'ready';
+  const [value, setValue] = useState(none);
+  return (
+    <LegacyImportContext.Provider value={ready ? value : none}>
+      {children}
+      {ready && <LegacyImport onChange={setValue} />}
+    </LegacyImportContext.Provider>
+  );
+}
+
+function LegacyImport({ onChange }: { onChange: (value: LegacyImportValue) => void }) {
   const { user, households, household, me } = useReadySession();
   const uid = user.uid;
   const householdId = household.id;
@@ -44,6 +60,7 @@ export function LegacyImportProvider({ children }: { children: ReactNode }) {
   const loaded = found?.key === key;
   const available = useMemo(() => (loaded ? found.households : []), [loaded, found]);
   const value = useMemo(() => ({ available, openImport: () => setImporting(true) }), [available]);
+  useEffect(() => onChange(value), [onChange, value]);
   const welcome = loaded && welcomed === null;
 
   function close() {
@@ -51,23 +68,19 @@ export function LegacyImportProvider({ children }: { children: ReactNode }) {
     setImporting(false);
   }
 
+  if (!welcome && !(importing && available.length > 0)) return null;
   return (
-    <LegacyImportContext.Provider value={value}>
-      {children}
-      {(welcome || (importing && available.length > 0)) && (
-        <WelcomeSheet
-          intro={welcome}
-          household={household}
-          households={households}
-          personId={me.id}
-          legacy={available}
-          onImported={(ids) => {
-            setFound({ key, households: available.filter((h) => !ids.includes(h.id)) });
-            close();
-          }}
-          onClose={close}
-        />
-      )}
-    </LegacyImportContext.Provider>
+    <WelcomeSheet
+      intro={welcome}
+      household={household}
+      households={households}
+      personId={me.id}
+      legacy={available}
+      onImported={(ids) => {
+        setFound({ key, households: available.filter((h) => !ids.includes(h.id)) });
+        close();
+      }}
+      onClose={close}
+    />
   );
 }

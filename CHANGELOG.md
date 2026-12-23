@@ -16,7 +16,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - The shopping list suggests items of the household while you type. Tap one to add it, including the amount typed so far (#691)
 - Select several shopping list entries, items, recipes, labels or lists at once: long-press an entry or tap “Select”. Then delete them together, check off entries, change the labels and pantry setting of items, merge items or labels, or put recipes on the shopping list (#721)
 - Undo after deleting and after bulk changes (#695)
-- “⋮” menu on labels, lists, recipes and households with everything you can do with them
+- “⋮” menu on labels, lists and recipes with everything you can do with them
 - Merge duplicate labels. Renaming an item or label to a name that is already taken offers to merge the two
 - Sort your lists by hand
 - Move a shopping list entry to a different item if it was matched wrongly
@@ -25,10 +25,13 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The Household tab is tidier and only about the open household: its people, modules, renaming and leaving. Tap the household's name to switch, create or join one. “Add someone” invites with a code or adds a guest without the app
+- Language, notifications, account, feedback and the import from the old app moved to a new Settings screen, behind the gear icon in the Household tab
 - Tapping an entry on the shopping list shows its amounts first, then the item's labels, where a new label can be created too. “Check off” replaces “Done”, and the actions say what they do: “Change item” is now “Assign to a different item”, and the item's other settings are a step away under “Item details”
 
 ### Fixed
 
+- An open invitation code stays visible after restarting the app, so it can still be shared or withdrawn
 - When the last member leaves a household, its lists, recipes and people are really deleted instead of only hidden (#60)
 - Signing in with a method that is turned off shows a clear message in the app's language instead of a technical error
 - The app reacts to taps right away, e.g. when selecting labels, checking off items or switching lists. With many items, this could take up to a second
