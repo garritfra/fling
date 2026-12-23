@@ -6,6 +6,10 @@ const messages: Record<string, TranslationKey> = {
   'auth/wrong-password': 'signIn.wrongCredentials',
   'auth/user-not-found': 'signIn.wrongCredentials',
   'auth/invalid-email': 'signIn.invalidEmail',
+  // When registering. It cannot be avoided that this reveals the account.
+  'auth/email-already-in-use': 'register.emailInUse',
+  'auth/weak-password': 'register.weakPassword',
+  'auth/password-does-not-meet-requirements': 'register.weakPassword',
   'auth/user-disabled': 'signIn.disabled',
   // The sign-in provider is turned off in the Firebase project.
   'auth/operation-not-allowed': 'signIn.unavailable',
