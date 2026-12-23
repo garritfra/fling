@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Ingredient, WithId } from '../../schema';
-import { findIngredient, mergedAliases, mergedLabelIds, newIngredient, normalizeName } from '../../src/lib/catalog';
+import {
+  findIngredient,
+  mergedAliases,
+  mergedLabelIds,
+  newIngredient,
+  normalizeName,
+  suggestIngredients,
+} from '../../src/lib/catalog';
 
 const ing = (id: string, name: string, aliases: string[] = []): WithId<Ingredient> => ({
   id,
@@ -73,5 +80,41 @@ describe('Catalog matching', () => {
     const target = { ...newIngredient('Detergent', ['toiletries']) };
     const source = { ...newIngredient('Persil', ['household', 'toiletries']) };
     expect(mergedLabelIds(target, source)).toEqual(['toiletries', 'household']);
+  });
+});
+
+describe('Suggestions while typing', () => {
+  const catalog = [
+    ing('oat', 'Hafermilch'),
+    ing('coconut', 'Kokos-Milch'),
+    ing('rice', 'Milchreis'),
+    ing('milk', 'Milch'),
+    ing('oil', 'Olive oil'),
+    ing('egg', 'Ei', ['eier']),
+  ];
+  const ids = (text: string, limit?: number) => suggestIngredients(text, catalog, limit).map((i) => i.id);
+
+  it('ranks exact names, starts of names, words and other parts in this order', () => {
+    expect(ids('milch')).toEqual(['milk', 'rice', 'coconut', 'oat']);
+  });
+
+  it('ignores case and surrounding spaces', () => {
+    expect(ids('  OLIVE  o')).toEqual(['oil']);
+  });
+
+  it('finds words within a name and aliases', () => {
+    expect(ids('oi')).toEqual(['oil']);
+    expect(ids('eier')).toEqual(['egg']);
+  });
+
+  it('matches the middle of a word only from three letters on', () => {
+    expect(ids('af')).toEqual([]);
+    expect(ids('afe')).toEqual(['oat']);
+  });
+
+  it('returns nothing without text or a match, and respects the limit', () => {
+    expect(ids(' ')).toEqual([]);
+    expect(ids('butter')).toEqual([]);
+    expect(ids('milch', 2)).toEqual(['milk', 'rice']);
   });
 });

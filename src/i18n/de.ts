@@ -209,6 +209,7 @@ export const de: Translations = {
   'shopping.addedElsewhere': '„{name}“ hinzugefügt – steht in einer anderen Liste',
   'shopping.editLists': 'Listen bearbeiten',
   'shopping.placeholder': 'Was fehlt? z. B. 2 l Milch',
+  'shopping.addSuggestion': '{name} auf die Einkaufsliste setzen',
   'shopping.empty': 'Die Liste ist leer.',
   'shopping.hidden': { one: '{count} weiterer Eintrag in anderen Listen', other: '{count} weitere Einträge in anderen Listen' },
   'shopping.clearDone': 'Erledigte leeren',
