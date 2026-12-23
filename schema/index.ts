@@ -130,6 +130,8 @@ export const ShoppingItem = z.object({
   createdAt: timestamp,
   /** personId */
   createdBy: z.string(),
+  /** Brought back with "Undo", so it is not new to the others. */
+  restored: z.boolean().optional(),
 });
 export type ShoppingItem = z.infer<typeof ShoppingItem>;
 

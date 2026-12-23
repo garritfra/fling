@@ -282,6 +282,21 @@ describe('Invitation', () => {
   });
 });
 
+describe('Push notifications', () => {
+  it('gives only the user access to their devices', async () => {
+    await assertSucceeds(setDoc(doc(as('garrit'), 'users/garrit/devices/token'), { language: 'en' }));
+    await assertSucceeds(getDoc(doc(as('garrit'), 'users/garrit/devices/token')));
+    await assertFails(getDoc(doc(as('lia'), 'users/garrit/devices/token')));
+    await assertFails(setDoc(doc(as('lia'), 'users/garrit/devices/other'), { language: 'en' }));
+    await assertSucceeds(deleteDoc(doc(as('garrit'), 'users/garrit/devices/token')));
+  });
+
+  it('gives nobody access to the collected additions', async () => {
+    await assertFails(getDoc(doc(as('garrit'), 'shoppingBursts/h1')));
+    await assertFails(setDoc(doc(as('garrit'), 'shoppingBursts/h1'), { itemIds: [] }));
+  });
+});
+
 describe('Legacy: data of the previous Flutter app', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {

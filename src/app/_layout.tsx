@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { NotificationSetup } from '../core/notifications';
 import { SessionProvider, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
 import { useColors, useIsDark } from '../ui/theme';
@@ -56,6 +57,7 @@ function RootNavigator() {
         </Stack.Protected>
       </Stack>
       <UndoBar />
+      <NotificationSetup />
     </ThemeProvider>
   );
 }
