@@ -10,6 +10,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Create an account with email and password, for everyone without a Google account. A link sent by email confirms the address. Existing accounts do not have to confirm theirs
 - Get a notification when others add something to the shopping list. Several additions in a row are reported together (#723)
 - Items that others have added since you last looked at the shopping list are marked “New” (#723)
 - Assistants on the phone can use Fling, on Android 16 and later: add, read and check off shopping items, find and read recipes, and add the ingredients of a recipe to the shopping list. Gemini needs to support this on your device; Google is still rolling it out (#724)

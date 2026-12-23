@@ -38,6 +38,10 @@ function RootNavigator() {
         <Stack screenOptions={{ contentStyle: { backgroundColor: colors.background } }}>
           <Stack.Protected guard={status === 'signedOut'}>
             <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+            <Stack.Screen name="register" options={{ title: t('register.title') }} />
+          </Stack.Protected>
+          <Stack.Protected guard={status === 'needsVerification'}>
+            <Stack.Screen name="verify-email" options={{ headerShown: false }} />
           </Stack.Protected>
           <Stack.Protected guard={status === 'needsPerson'}>
             <Stack.Screen name="who-am-i" options={{ headerShown: false }} />

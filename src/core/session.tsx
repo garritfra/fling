@@ -1,11 +1,12 @@
-import { onAuthStateChanged, type User } from '@react-native-firebase/auth';
+import { onAuthStateChanged, reload, type User } from '@react-native-firebase/auth';
 import { collection, query, where } from '@react-native-firebase/firestore';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { Household, Person, type WithId } from '../../schema';
 import { isDeletingAccount } from './account';
 import { auth, db } from './firebase';
 import { migrateHouseholdToLabels } from '../catalog/seed';
+import { needsEmailVerification } from '../lib/emailVerification';
 import { openHouseholds, pickHousehold } from '../lib/households';
 import { activeHouseholdKey, useDeviceValue } from './deviceStorage';
 import { createHousehold } from './household';
@@ -13,11 +14,13 @@ import { householdCollection } from './paths';
 import { t } from '../i18n/core';
 import { useQuery } from './useQuery';
 
-export type SessionStatus = 'loading' | 'signedOut' | 'needsPerson' | 'ready';
+export type SessionStatus = 'loading' | 'signedOut' | 'needsVerification' | 'needsPerson' | 'ready';
 
 interface SessionValue {
   status: SessionStatus;
   user: User | null;
+  /** Fetches the account again: Firebase does not report when the email address is confirmed. */
+  refreshUser: () => Promise<User | null>;
   /** All households of the user, oldest first. */
   households: WithId<Household>[];
   /** The active household. Each device remembers its own choice. */
@@ -43,6 +46,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const refreshUser = useCallback(async () => {
+    if (auth.currentUser) await reload(auth.currentUser);
+    setUser(auth.currentUser);
+    return auth.currentUser;
+  }, []);
+
+  const needsVerification = !!user && needsEmailVerification(user);
   const uid = user?.uid;
   const memberships = useQuery(
     `households:${uid}`,
@@ -67,7 +77,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       known.current = null;
       return;
     }
-    if (storedId === undefined || isDeletingAccount(user.uid)) return;
+    if (needsVerification || storedId === undefined || isDeletingAccount(user.uid)) return;
     if (known.current?.uid !== user.uid) known.current = { uid: user.uid, ids: new Set() };
     const { ids } = known.current;
     households.forEach((h) => {
@@ -82,7 +92,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (known.current.createdId && storedId === known.current.createdId) return;
     known.current.createdId = createHousehold(user.uid, user.displayName?.split(' ')[0] || t('whoAmI.me'));
     setActiveHousehold(known.current.createdId);
-  }, [user, memberships.loaded, memberships.fromCache, households, storedId, setActiveHousehold]);
+  }, [user, needsVerification, memberships.loaded, memberships.fromCache, households, storedId, setActiveHousehold]);
 
   // Removed from the active household: say so, otherwise the app would switch without a reason.
   // Users who leave on their own have selected another household before.
@@ -125,14 +135,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   let status: SessionStatus;
   if (!authReady) status = 'loading';
   else if (!user) status = 'signedOut';
+  else if (needsVerification) status = 'needsVerification';
   else if (!household || !people.loaded) status = 'loading';
   else if (me) status = 'ready';
   // A person is only really missing once the server has confirmed it.
   else status = people.fromCache ? 'loading' : 'needsPerson';
 
   const value = useMemo(
-    () => ({ status, user, households, household, setActiveHousehold, people: people.data, me }),
-    [status, user, households, household, setActiveHousehold, people.data, me],
+    () => ({ status, user, refreshUser, households, household, setActiveHousehold, people: people.data, me }),
+    [status, user, refreshUser, households, household, setActiveHousehold, people.data, me],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
