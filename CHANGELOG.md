@@ -11,6 +11,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - Signing in with a method that is turned off shows a clear message in the app's language instead of a technical error
+- The app reacts to taps right away, e.g. when selecting labels, checking off items or switching lists. With many items, this could take up to a second
 
 ## v1.2.0 (2026-12-22)
 
