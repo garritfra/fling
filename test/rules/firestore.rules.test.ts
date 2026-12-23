@@ -185,6 +185,14 @@ describe('Managing members', () => {
     await assertFails(update('tom', remove('lia')));
   });
 
+  it('nobody gets back into a household that everyone has left', async () => {
+    await setup({ memberUids: ['garrit'], adminUids: ['garrit'] });
+    await assertSucceeds(update('garrit', { ...remove('garrit'), deletedAt: Timestamp.now() }));
+    await assertFails(join('garrit', 'VALID1'));
+    await assertFails(join('lia', 'VALID1'));
+    await assertFails(update('garrit', { memberUids: ['garrit'] }));
+  });
+
   it('a new household starts with its creator as the only admin', async () => {
     const base = { name: 'New', activeModules: [], createdAt: Timestamp.now(), memberUids: ['lia'] };
     await assertSucceeds(setDoc(doc(as('lia'), 'households/h2'), { ...base, adminUids: ['lia'] }));

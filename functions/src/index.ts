@@ -3,9 +3,10 @@ import { getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { getFunctions } from 'firebase-admin/functions';
 import { getMessaging, type TokenMessage } from 'firebase-admin/messaging';
 import { logger, setGlobalOptions } from 'firebase-functions';
-import { onDocumentCreated } from 'firebase-functions/firestore';
+import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/firestore';
 import { onTaskDispatched } from 'firebase-functions/tasks';
 import { addToBurst, type Burst } from './burst.js';
+import { deleteEmptyHousehold, isEmptyHousehold } from './households.js';
 import { addedMessage, type AddedItem, type Person } from './message.js';
 
 const REGION = 'europe-west1';
@@ -22,6 +23,15 @@ setGlobalOptions({ region: REGION, maxInstances: 10 });
 
 /** Only used by these functions; the security rules give nobody access. */
 const burstRef = (householdId: string) => db.doc(`shoppingBursts/${householdId}`);
+
+/** Deletes a household for good once the last member has left. The app cannot do it: leaving also works offline. */
+export const deleteHouseholdWithoutMembers = onDocumentUpdated(
+  { document: 'households/{householdId}', retry: true },
+  async (event) => {
+    if (!isEmptyHousehold(event.data?.after)) return;
+    await deleteEmptyHousehold(db, event.params.householdId);
+  },
+);
 
 /** Collects what is added to a shopping list and schedules the notification about it. */
 export const collectAddedItem = onDocumentCreated('households/{householdId}/shoppingItems/{itemId}', async (event) => {

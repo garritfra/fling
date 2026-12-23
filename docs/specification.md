@@ -30,7 +30,7 @@ Deliberately not part of the project (until further notice):
 - Lists with their own entries that are not shopping, e.g. packing lists (see section 9)
 - Recipes invented freely by AI
 - A plugin system with dynamically loaded modules
-- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2)
+- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2) and for deleting households without members (see 6.1)
 
 ## 3. Architecture decisions
 
@@ -98,7 +98,7 @@ interface Household {
   adminUids?: string[];        // who may remove members and appoint admins (see 6.1)
   activeModules: string[];     // e.g. ['shopping', 'recipes', 'mealplan']
   labelsSeeded?: boolean;      // the initial state of labels and lists is in place (see 6.2)
-  deletedAt?: Timestamp;       // soft delete when the last member leaves
+  deletedAt?: Timestamp;       // set when the last member leaves, until a Cloud Function deletes the household
   createdAt: Timestamp;
 }
 
@@ -199,7 +199,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - A household that was created automatically on first sign-in and is still empty is discarded when joining another one.
 - A user can have several households, e.g. a separate one for a vacation with friends. They create, switch and leave households in the Household tab. Joining adds a household, the existing ones stay.
 - The active household applies per device. With several households, its name is shown above the shopping list. Without a connection, you can only switch to a household that has been loaded on the device before.
-- When the last member leaves a household, it is marked as deleted (`deletedAt`). You cannot leave your only household.
+- When the last member leaves a household, it is marked as deleted (`deletedAt`), and a Cloud Function deletes it with everything in it. This cannot be undone. Households of the Flutter app are not affected. You cannot leave your only household.
 - People without an account (e.g. friends on vacation) can be added. If such a person joins later, `uid` is set on their existing person; all previous entries then automatically belong to them.
 - **Managing people:** the Household tab lists everyone who belongs to the household: yourself first, then admins, members and guests. Tapping a person opens a sheet to rename or remove them.
   - Whoever creates a household is its admin. Admins can remove members, appoint other admins and dismiss them; one admin always remains. Every member can invite others and add, rename and remove guests.
