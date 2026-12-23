@@ -13,6 +13,12 @@ on:
         description: Whether to deploy the Cloud Functions too. They need the Blaze plan.
         default: true
         type: boolean
+      force:
+        description: >-
+          Pass --force. Needed once when a function with a retry policy is new, and to let a deploy delete
+          functions that are no longer in the code.
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -42,7 +48,8 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
       # Without --force, a deploy that would delete a function fails instead of deleting it.
-      - run: npx firebase deploy --only "$TARGETS" --project "$STAGE" --non-interactive
+      - run: npx firebase deploy --only "$TARGETS" --project "$STAGE" --non-interactive ${FORCE:+--force}
         env:
+          FORCE: ${{ inputs.force && 'true' || '' }}
           STAGE: ${{ inputs.stage }}
           TARGETS: ${{ inputs.functions && 'firestore,functions:notifications' || 'firestore' }}

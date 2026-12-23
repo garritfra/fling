@@ -19,8 +19,10 @@ a commit that passed CI.
   it is approved in the GitHub environment `prod`. Rules and functions must therefore keep working with the
   app version that is still in the store.
 - A fix that cannot wait for a release: `gh workflow run deploy-prod.yml --ref main`.
-- Without `--force`, a deploy that would delete a function fails. Delete it by hand first:
-  `npx firebase functions:delete <name> --project <stage>`.
+- Without `--force`, a deploy fails if it would delete a function or if a function with a retry policy
+  (`retry: true`) is new. For prod, start the deploy by hand with it:
+  `gh workflow run deploy-prod.yml --ref <tag or main> -f force=true`. For dev, deploy once from your computer:
+  `npx firebase deploy --only functions:notifications --project dev --force`.
 
 ## Signing in to Google Cloud
 

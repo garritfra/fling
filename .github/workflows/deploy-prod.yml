@@ -7,6 +7,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      force:
+        description: Pass --force (a new function with a retry policy, or functions to delete)
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -18,3 +23,4 @@ jobs:
     uses: ./.github/workflows/deploy-firebase.yml
     with:
       stage: prod
+      force: ${{ inputs.force == true }}
