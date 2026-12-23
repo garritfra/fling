@@ -45,6 +45,7 @@ Deliberately not part of the project (until further notice):
 | Firestore region | `europe-west3` (Frankfurt) | **Cannot be changed later** |
 | Plan | Spark (free) | No need for Functions or Storage in the MVP |
 | Environments | Two projects: `dev` and `prod`, Firebase Emulator locally | No testing on the list in productive use |
+| Crash reports | Firebase Crashlytics, only in release builds of the Android app and without a user ID | Part of Firebase, free, no additional service |
 | Recipe format | schema.org/Recipe plus a documented extension | Established standard, recipe sites already provide it |
 | Schema definition | Once in Zod, JSON Schema generated from it | One source of truth for the app, n8n and LLM output |
 | AI/automation | n8n as an optional supplier | The app is fully functional without n8n |

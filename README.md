@@ -212,6 +212,18 @@ npm --prefix functions run delete-empty-households -- --project fling-list
 npm --prefix functions run delete-empty-households -- --project fling-list --delete
 ```
 
+## Crash reports
+
+The Android app reports crashes to Firebase Crashlytics, in the project of its variant: see the
+[Firebase console](https://console.firebase.google.com/project/fling-list/crashlytics) for production. This covers
+native crashes and uncaught JavaScript errors. Reports contain no user ID. Most are only
+sent the next time the app starts. Debug builds, including the development build, and the web app report nothing.
+
+- `src/core/crashReporting.ts` installs the JavaScript error handler. Errors while rendering reach it through the
+  `ErrorBoundary` in `src/app/_layout.tsx`.
+- To try it out, build with `APP_VARIANT=development` and `npx expo run:android --variant release`, and throw an
+  error outside of a `try`.
+
 ## Notes
 
 - **The previous Flutter app (0.11.x) keeps running on the same project `fling-list`**, as an app and on
