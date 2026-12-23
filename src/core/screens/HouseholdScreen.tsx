@@ -1,53 +1,58 @@
 import { Ionicons } from '@expo/vector-icons';
-import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
-import { changeLanguage, languages, useI18n, type Language } from '../../i18n';
-import { useLegacyImport } from '../../legacy/LegacyImport';
-import { nextAdmin, residentsOf, type Resident } from '../../lib/households';
+import { useI18n } from '../../i18n';
+import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
 import { modules } from '../../modules';
-import { Button, Chip, CommitInput, Input, Section } from '../../ui/components';
-import { MenuSheet, MoreButton, NameSheet } from '../../ui/sheets';
+import { Button, Card, Row, Section } from '../../ui/components';
+import { afterClosing, NameSheet, Sheet } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
-import { signOut } from '../auth';
-import { openFeedback } from '../feedback';
 import {
   addPerson,
   canOpenHousehold,
   createHousehold,
   createInvite,
+  INVITE_VALIDITY_HOURS,
   leaveHousehold,
   renameHousehold,
   revokeInvite,
   setModuleActive,
+  useOwnInvites,
 } from '../household';
-import { useNotificationPermission } from '../notifications';
 import { useReadySession } from '../session';
+import { useNow } from '../useNow';
 import { PersonSheet } from './PersonSheet';
 
-/** Each language is listed under its own name, so it can be found in any setting. */
-const languageNames: Record<Language, string> = { en: 'English', de: 'Deutsch' };
+/** What is open above the screen. Only one at a time. */
+type Open =
+  | { sheet: 'households' | 'newHousehold' | 'add' | 'guest' | 'rename' }
+  | { sheet: 'person'; key: string }
+  | { sheet: 'invite'; invite: WithId<Invite> };
 
+/**
+ * Everything about the open household: who belongs to it and what it uses. Its name at the top
+ * switches to another household. What belongs to the device or the account is in the settings.
+ */
 export function HouseholdScreen() {
   const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { user, households, household, setActiveHousehold, me, people } = useReadySession();
-  const legacy = useLegacyImport();
-  const notifications = useNotificationPermission();
-  const [guestName, setGuestName] = useState('');
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [invite, setInvite] = useState<WithId<Invite> | null>(null);
+  const invites = openInvites(useOwnInvites(user.uid).data, household.id, useNow());
+  const [open, setOpen] = useState<Open | null>(null);
   const [inviting, setInviting] = useState(false);
-  const [newName, setNewName] = useState('');
-  /** Household whose menu is open, or that is being renamed. */
-  const [menuFor, setMenuFor] = useState<WithId<Household> | null>(null);
-  const [renaming, setRenaming] = useState<WithId<Household> | null>(null);
   /** A switch is being prepared. */
   const [switching, setSwitching] = useState(false);
+
+  const close = () => setOpen(null);
+  /** Replaces the open sheet with another one. */
+  const follow = (next: Open) => {
+    close();
+    afterClosing(() => setOpen(next));
+  };
 
   /** Switches the active household; `false` if it cannot be opened right now. */
   async function switchTo(target: WithId<Household>): Promise<boolean> {
@@ -67,15 +72,15 @@ export function HouseholdScreen() {
     }
   }
 
-  function create() {
-    const name = newName.trim();
-    if (!name) return;
-    setNewName('');
-    setActiveHousehold(createHousehold(user.uid, me.displayName, name));
-  }
-
   const residents = residentsOf(household, people, user.uid);
-  const selected = residents.find((r) => r.key === selectedKey);
+  const selected = open?.sheet === 'person' ? residents.find((r) => r.key === open.key) : undefined;
+  const guests = residents.filter((r) => r.role === 'guest').length;
+  const summary = [
+    t('household.members', { count: residents.length - guests }),
+    guests > 0 && t('household.guests', { count: guests }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const nextHousehold = households.find((h) => h.id !== household.id);
 
@@ -102,18 +107,6 @@ export function HouseholdScreen() {
     );
   }
 
-  /** Leaves a household that is not open. The members' names are only known for the open one. */
-  function confirmLeaveOther(target: WithId<Household>) {
-    Alert.alert(
-      t('household.leaveTitle', { name: target.name }),
-      target.memberUids.length === 1 ? t('household.leaveLast') : t('household.leaveText'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('household.leave'), style: 'destructive', onPress: () => leaveHousehold(target, user.uid) },
-      ],
-    );
-  }
-
   function residentName({ uid, person }: Resident): string {
     const name = person?.displayName ?? t('household.unnamed');
     return uid === user.uid ? t('household.you', { name }) : name;
@@ -128,7 +121,8 @@ export function HouseholdScreen() {
   async function invitePerson() {
     setInviting(true);
     try {
-      setInvite(await createInvite(household.id, user.uid));
+      const invite = await createInvite(household.id, user.uid);
+      follow({ sheet: 'invite', invite });
     } catch {
       Alert.alert(t('invite.failed'), t('invite.failedText'));
     } finally {
@@ -136,254 +130,252 @@ export function HouseholdScreen() {
     }
   }
 
-  const expiresAt = invite
-    ? new Date(invite.expiresAt.toMillis()).toLocaleTimeString(language === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
-    : '';
+  const time = (invite: Invite) =>
+    new Date(invite.expiresAt.toMillis()).toLocaleTimeString(language === 'de' ? 'de-DE' : 'en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+  const initial = (name: string) => [...name.trim()][0]?.toUpperCase();
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>{t('nav.household')}</Text>
-
-        <Section title={t('household.mine')}>
-          {households.map((h) => {
-            const active = h.id === household.id;
-            return (
-              <View key={h.id} style={styles.householdLine}>
-                <Pressable
-                  style={[styles.householdRow, styles.householdMain]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: active }}
-                  disabled={active || switching}
-                  onPress={() => switchTo(h)}
-                >
-                  <Text style={styles.householdName} numberOfLines={1}>
-                    {h.name}
-                  </Text>
-                  <Ionicons
-                    name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={24}
-                    color={active ? colors.primary : colors.muted}
-                  />
-                </Pressable>
-                <MoreButton label={t('common.more', { name: h.name })} onPress={() => setMenuFor(h)} />
-              </View>
-            );
-          })}
-          <View style={styles.personRow}>
-            <Input
-              style={styles.personName}
-              value={newName}
-              onChangeText={setNewName}
-              placeholder={t('household.newPlaceholder')}
-              returnKeyType="done"
-              onSubmitEditing={create}
-            />
-            <Button title={t('common.create')} variant="secondary" disabled={!newName.trim() || switching} onPress={create} />
-          </View>
-          <Button title={t('household.joinWithCode')} variant="secondary" onPress={() => router.push('/join')} />
-        </Section>
-
-        <Section title={t('common.name')}>
-          <CommitInput value={household.name} onCommit={(name) => renameHousehold(household.id, name)} />
-        </Section>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Pressable
+            style={({ pressed }) => [styles.switcher, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('household.switch', { name: household.name })}
+            onPress={() => setOpen({ sheet: 'households' })}
+          >
+            <Text style={styles.title} numberOfLines={1}>
+              {household.name}
+            </Text>
+            <Ionicons name="chevron-down" size={22} color={colors.muted} />
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.settings, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('nav.settings')}
+            onPress={() => router.push('/settings')}
+          >
+            <Ionicons name="settings-outline" size={24} color={colors.text} />
+          </Pressable>
+        </View>
+        <Text style={styles.summary}>{summary}</Text>
 
         <Section title={t('household.people')}>
-          {residents.map((resident) => (
-            <Pressable
-              key={resident.key}
-              style={styles.householdRow}
-              accessibilityRole="button"
-              onPress={() => setSelectedKey(resident.key)}
-            >
-              <View style={styles.avatar}>
-                {resident.person ? (
-                  <Text style={styles.avatarText}>{[...resident.person.displayName][0]?.toUpperCase()}</Text>
-                ) : (
-                  <Ionicons name="person-outline" size={18} color={colors.muted} />
-                )}
-              </View>
-              <View style={styles.personName}>
-                <Text style={styles.residentName} numberOfLines={1}>
-                  {residentName(resident)}
-                </Text>
-                <Text style={styles.muted}>{roleNames[resident.role]}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
-          ))}
-          <View style={styles.personRow}>
-            <Input
-              style={styles.personName}
-              value={guestName}
-              onChangeText={setGuestName}
-              placeholder={t('household.guestPlaceholder')}
-            />
-            <Button
-              title={t('common.add')}
-              variant="secondary"
-              disabled={!guestName.trim()}
-              onPress={() => {
-                addPerson(household.id, { displayName: guestName.trim() });
-                setGuestName('');
-              }}
-            />
-          </View>
-        </Section>
-
-        <Section title={t('invite.title')}>
-          {invite ? (
-            <View style={styles.invite}>
-              <Text style={styles.code} selectable>
-                {invite.id}
-              </Text>
-              <Text style={styles.muted}>{t('invite.validUntil', { time: expiresAt })}</Text>
-              <Button
-                title={t('invite.share')}
-                onPress={() =>
-                  Share.share({
-                    message: t('invite.message', { code: invite.id, time: expiresAt }),
-                  })
+          <Card>
+            {residents.map((resident) => (
+              <Row
+                key={resident.key}
+                title={residentName(resident)}
+                detail={roleNames[resident.role]}
+                leading={
+                  <View style={styles.avatar}>
+                    {resident.person ? (
+                      <Text style={styles.avatarText}>{initial(resident.person.displayName)}</Text>
+                    ) : (
+                      <Ionicons name="person-outline" size={18} color={colors.muted} />
+                    )}
+                  </View>
                 }
+                chevron
+                onPress={() => setOpen({ sheet: 'person', key: resident.key })}
               />
-              <Button
-                title={t('invite.revoke')}
-                variant="danger"
-                onPress={() => {
-                  revokeInvite(invite.id);
-                  setInvite(null);
-                }}
+            ))}
+            {invites.map((invite) => (
+              <Row
+                key={invite.id}
+                title={t('invite.code', { code: invite.id })}
+                detail={t('invite.open', { time: time(invite) })}
+                leading={
+                  <View style={styles.avatar}>
+                    <Ionicons name="mail-outline" size={18} color={colors.muted} />
+                  </View>
+                }
+                chevron
+                onPress={() => setOpen({ sheet: 'invite', invite })}
               />
-            </View>
-          ) : (
-            <Button title={t('invite.create')} loading={inviting} onPress={invitePerson} />
-          )}
+            ))}
+            <Row
+              title={t('household.addSomeone')}
+              tone="accent"
+              leading={
+                <View style={styles.avatar}>
+                  <Ionicons name="add" size={22} color={colors.primary} />
+                </View>
+              }
+              onPress={() => setOpen({ sheet: 'add' })}
+            />
+          </Card>
         </Section>
 
         <Section title={t('household.modules')}>
-          <View style={styles.modules}>
+          <Card>
             {/* The shopping list is the start tab and always active. */}
             {modules
               .filter((m) => m.route !== 'index')
               .map((m) => {
                 const active = household.activeModules.includes(m.id);
                 return (
-                  <Chip
+                  <Row
                     key={m.id}
-                    label={t(m.titleKey)}
-                    selected={active}
+                    title={t(m.titleKey)}
+                    detail={t('household.moduleText', { name: t(m.titleKey) })}
+                    icon={m.icon}
+                    accessibilityRole="switch"
+                    checked={active}
+                    // The row is the switch. The control only shows its state.
+                    trailing={
+                      <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
+                        <Switch
+                          value={active}
+                          trackColor={{ true: colors.primary, false: colors.muted }}
+                          thumbColor="#FFFFFF"
+                        />
+                      </View>
+                    }
                     onPress={() => setModuleActive(household.id, m.id, !active)}
                   />
                 );
               })}
-          </View>
+          </Card>
         </Section>
 
-        <Section title={t('household.leaveSection')}>
-          {nextHousehold ? (
-            <Button
-              title={t('household.leaveNamed', { name: household.name })}
-              variant="danger"
-              disabled={switching}
-              onPress={() => confirmLeave(nextHousehold)}
-            />
-          ) : (
-            <Text style={styles.muted}>
-              {t('household.onlyOne')}
-            </Text>
-          )}
-        </Section>
-
-        {legacy.available.length > 0 && (
-          <Section title={t('legacy.section')}>
-            <Button title={t('legacy.import')} variant="secondary" onPress={legacy.openImport} />
-            <Text style={styles.muted}>{t('legacy.importText')}</Text>
-          </Section>
-        )}
-
-        <Section title={t('language.title')}>
-          <View style={styles.modules}>
-            {languages.map((code) => (
-              <Chip
-                key={code}
-                label={languageNames[code]}
-                selected={code === language}
-                onPress={() => changeLanguage(code)}
-              />
-            ))}
-          </View>
-        </Section>
-
-        <Section title={t('notifications.title')}>
-          <Text style={styles.muted}>{t(notifications.allowed ? 'notifications.on' : 'notifications.off')}</Text>
-          <Button
-            title={t(notifications.allowed ? 'notifications.settings' : 'notifications.turnOn')}
-            variant="secondary"
-            onPress={() => void notifications.change()}
+        <Card>
+          <Row title={t('household.rename')} icon="pencil-outline" chevron onPress={() => setOpen({ sheet: 'rename' })} />
+          <Row
+            title={t('household.leaveNamed', { name: household.name })}
+            detail={nextHousehold ? undefined : t('household.onlyOne')}
+            icon="exit-outline"
+            tone="danger"
+            disabled={!nextHousehold || switching}
+            onPress={() => nextHousehold && confirmLeave(nextHousehold)}
           />
-        </Section>
-
-        <Section title={t('account.title')}>
-          <Text style={styles.muted}>{user.email}</Text>
-          <Button title={t('account.signOut')} variant="secondary" onPress={() => signOut()} />
-          <Button title={t('account.delete')} variant="danger" onPress={() => router.push('/delete-account')} />
-        </Section>
-
-        <Section title={t('feedback.title')}>
-          <Button
-            title={t('feedback.give')}
-            variant="secondary"
-            onPress={() =>
-              openFeedback().catch(() =>
-                Alert.alert(t('feedback.title'), t('feedback.failed')),
-              )
-            }
-          />
-          <Text style={styles.muted}>
-            {t('feedback.text')}
-          </Text>
-        </Section>
-
-        <Text style={styles.footer}>
-          Fling {Constants.expoConfig?.version} · {String(Constants.expoConfig?.extra?.variant)}
-        </Text>
+        </Card>
       </ScrollView>
-      {menuFor && (
-        <MenuSheet
-          title={menuFor.name}
-          onClose={() => setMenuFor(null)}
-          actions={[
-            { title: t('common.rename'), icon: 'pencil-outline', onPress: () => setRenaming(menuFor) },
-            {
-              title: t('household.leaveSection'),
-              detail: nextHousehold ? undefined : t('household.onlyOne'),
-              icon: 'exit-outline',
-              danger: true,
-              disabled: !nextHousehold || switching,
-              onPress: () => {
-                if (menuFor.id !== household.id) confirmLeaveOther(menuFor);
-                else if (nextHousehold) confirmLeave(nextHousehold);
-              },
-            },
-          ]}
+
+      {open?.sheet === 'households' && (
+        <Sheet title={t('household.mine')} onClose={close}>
+          <View style={styles.sheetRows}>
+            <Card>
+              {households.map((h) => {
+                const active = h.id === household.id;
+                return (
+                  <Row
+                    key={h.id}
+                    title={h.name}
+                    leading={
+                      <View style={styles.avatar}>
+                        <Text style={styles.avatarText}>{initial(h.name)}</Text>
+                      </View>
+                    }
+                    trailing={active ? <Ionicons name="checkmark" size={22} color={colors.primary} /> : undefined}
+                    accessibilityRole="radio"
+                    checked={active}
+                    disabled={switching}
+                    onPress={async () => {
+                      if (active || (await switchTo(h))) close();
+                    }}
+                  />
+                );
+              })}
+            </Card>
+            <Card>
+              <Row
+                title={t('household.new')}
+                icon="add"
+                tone="accent"
+                onPress={() => follow({ sheet: 'newHousehold' })}
+              />
+              <Row
+                title={t('household.joinWithCode')}
+                icon="enter-outline"
+                tone="accent"
+                onPress={() => {
+                  close();
+                  afterClosing(() => router.push('/join'));
+                }}
+              />
+            </Card>
+          </View>
+        </Sheet>
+      )}
+      {open?.sheet === 'newHousehold' && (
+        <NameSheet
+          title={t('household.new')}
+          value=""
+          onSave={(name) => setActiveHousehold(createHousehold(user.uid, me.displayName, name))}
+          onClose={close}
         />
       )}
-      {renaming && (
+      {open?.sheet === 'add' && (
+        <Sheet title={t('household.addSomeone')} onClose={close}>
+          <Card>
+            <Row
+              title={t('household.inviteWithCode')}
+              detail={t('household.inviteWithCodeText', { hours: INVITE_VALIDITY_HOURS })}
+              icon="mail-outline"
+              chevron
+              loading={inviting}
+              onPress={invitePerson}
+            />
+            <Row
+              title={t('household.addGuest')}
+              detail={t('household.addGuestText')}
+              icon="person-add-outline"
+              chevron
+              disabled={inviting}
+              onPress={() => follow({ sheet: 'guest' })}
+            />
+          </Card>
+        </Sheet>
+      )}
+      {open?.sheet === 'guest' && (
+        <NameSheet
+          title={t('household.addGuest')}
+          value=""
+          onSave={(displayName) => addPerson(household.id, { displayName })}
+          onClose={close}
+        />
+      )}
+      {open?.sheet === 'invite' && (
+        <Sheet title={t('invite.sheetTitle')} onClose={close}>
+          <View style={styles.invite}>
+            <Text style={styles.code} selectable>
+              {open.invite.id}
+            </Text>
+            <Text style={styles.muted}>{t('invite.validUntil', { time: time(open.invite) })}</Text>
+          </View>
+          <View style={styles.sheetRows}>
+            <Button
+              title={t('invite.share')}
+              onPress={() =>
+                Share.share({ message: t('invite.message', { code: open.invite.id, time: time(open.invite) }) })
+              }
+            />
+            <Button
+              title={t('invite.revoke')}
+              variant="danger"
+              onPress={() => {
+                revokeInvite(open.invite.id);
+                close();
+              }}
+            />
+          </View>
+        </Sheet>
+      )}
+      {open?.sheet === 'rename' && (
         <NameSheet
           title={t('household.rename')}
-          value={renaming.name}
-          onSave={(name) => renameHousehold(renaming.id, name)}
-          onClose={() => setRenaming(null)}
+          value={household.name}
+          onSave={(name) => renameHousehold(household.id, name)}
+          onClose={close}
         />
       )}
       {selected && (
-        <PersonSheet
-          key={selected.key}
-          household={household}
-          resident={selected}
-          ownUid={user.uid}
-          onClose={() => setSelectedKey(null)}
-        />
+        <PersonSheet key={selected.key} household={household} resident={selected} ownUid={user.uid} onClose={close} />
       )}
     </SafeAreaView>
   );
@@ -392,23 +384,12 @@ export function HouseholdScreen() {
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.l, paddingBottom: 80 },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text, marginBottom: spacing.l },
-  householdLine: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10 },
-  householdMain: { flex: 1 },
-  householdRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.m,
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    paddingHorizontal: spacing.m,
-    paddingVertical: spacing.m,
-  },
-  householdName: { flex: 1, fontSize: 17, color: colors.text },
-  personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
-  personName: { flex: 1 },
-  modules: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
-  residentName: { fontSize: 17, color: colors.text },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
+  switcher: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 48 },
+  title: { flexShrink: 1, fontSize: 28, fontWeight: '700', color: colors.text },
+  settings: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.m },
+  pressed: { opacity: 0.6 },
+  summary: { color: colors.muted, fontSize: 15, marginBottom: spacing.xl },
   avatar: {
     width: 36,
     height: 36,
@@ -418,8 +399,8 @@ const useStyles = createStyles((colors) => ({
     backgroundColor: colors.background,
   },
   avatarText: { fontSize: 16, fontWeight: '600', color: colors.primary },
-  invite: { alignItems: 'center', gap: spacing.m, padding: spacing.l, backgroundColor: colors.surface, borderRadius: 10 },
+  sheetRows: { gap: spacing.m },
+  invite: { alignItems: 'center', gap: spacing.s, paddingVertical: spacing.xl },
   code: { fontSize: 40, fontWeight: '700', letterSpacing: 6, color: colors.text, fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted },
-  footer: { color: colors.muted, textAlign: 'center', fontSize: 12 },
 }));

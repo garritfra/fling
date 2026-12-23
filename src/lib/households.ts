@@ -1,4 +1,4 @@
-import type { Household, Person, WithId } from '../../schema';
+import type { Household, Invite, Person, WithId } from '../../schema';
 
 /** All households that are not deleted, oldest first. */
 export function openHouseholds(households: WithId<Household>[]): WithId<Household>[] {
@@ -74,4 +74,14 @@ export function residentsOf(
       roles.indexOf(a.role) - roles.indexOf(b.role) ||
       (a.person?.displayName ?? '').localeCompare(b.person?.displayName ?? ''),
   );
+}
+
+/**
+ * The invitations into a household that can still be used, the one that expires last first.
+ * `invites` are the user's own, for all their households.
+ */
+export function openInvites(invites: WithId<Invite>[], householdId: string, now: number): WithId<Invite>[] {
+  return invites
+    .filter((invite) => invite.householdId === householdId && !invite.usedAt && invite.expiresAt.toMillis() > now)
+    .sort((a, b) => b.expiresAt.toMillis() - a.expiresAt.toMillis() || a.id.localeCompare(b.id));
 }

@@ -32,7 +32,7 @@ const features: { icon: ComponentProps<typeof Ionicons>['name']; title: Translat
 
 /**
  * One-time welcome that introduces the new app and offers to import lists and templates from the old
- * one. Without `intro`, only the import (from the Household tab).
+ * one. Without `intro`, only the import (from the settings).
  */
 export function WelcomeSheet({
   intro,

@@ -1,9 +1,22 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  Children,
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -145,6 +158,93 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
+/** Groups rows (`Row`) on one surface, with a line between them. */
+export function Card({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.card}>
+      {Children.toArray(children).map((row, index) => (
+        <Fragment key={index}>
+          {index > 0 && <View style={styles.cardLine} />}
+          {row}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * One line in a `Card` or a sheet: what it is on the left, its state or where it leads on the right.
+ * Without `onPress` it only shows something.
+ */
+export function Row({
+  title,
+  detail,
+  value,
+  icon,
+  leading,
+  trailing,
+  chevron,
+  tone,
+  disabled,
+  loading,
+  accessibilityRole = 'button',
+  checked,
+  onPress,
+}: {
+  title: string;
+  /** Second line: what the row is or does, if the title does not say it. */
+  detail?: string;
+  /** Current setting, shown on the right. */
+  value?: string;
+  icon?: ComponentProps<typeof Ionicons>['name'];
+  /** Instead of `icon`, e.g. an avatar. */
+  leading?: ReactNode;
+  /** Instead of the chevron, e.g. a switch or a check mark. */
+  trailing?: ReactNode;
+  /** The row leads to another screen or sheet. */
+  chevron?: boolean;
+  /** `accent` for adding something, `danger` for what cannot be undone. */
+  tone?: 'accent' | 'danger';
+  disabled?: boolean;
+  loading?: boolean;
+  accessibilityRole?: 'button' | 'radio' | 'switch';
+  /** For `radio` and `switch`. */
+  checked?: boolean;
+  onPress?: () => void;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  const color = tone === 'danger' ? colors.danger : tone === 'accent' ? colors.primary : colors.text;
+  const content = (
+    <>
+      {leading ?? (icon && <Ionicons name={icon} size={22} color={tone ? color : colors.muted} />)}
+      <View style={styles.rowText}>
+        <Text style={[styles.rowTitle, { color }]}>{title}</Text>
+        {detail && <Text style={styles.rowDetail}>{detail}</Text>}
+      </View>
+      {value && <Text style={styles.rowValue}>{value}</Text>}
+      {loading ? (
+        <ActivityIndicator color={colors.primary} />
+      ) : (
+        (trailing ?? (chevron && <Ionicons name="chevron-forward" size={18} color={colors.muted} />))
+      )}
+    </>
+  );
+  if (!onPress) return <View style={styles.row}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityState={{ disabled: disabled || loading, checked }}
+      disabled={disabled || loading}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, (pressed || disabled) && styles.rowFaded]}
+    >
+      {content}
+    </Pressable>
+  );
+}
+
 export function Chip({
   label,
   selected,
@@ -250,6 +350,21 @@ const useStyles = createStyles((colors) => ({
   },
   section: { marginBottom: spacing.xl, gap: spacing.s },
   sectionTitle: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase' },
+  card: { backgroundColor: colors.surface, borderRadius: 12, overflow: 'hidden' },
+  cardLine: { height: StyleSheet.hairlineWidth, marginLeft: spacing.l, backgroundColor: colors.border },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.m,
+    minHeight: 56,
+    paddingHorizontal: spacing.l,
+    paddingVertical: spacing.m,
+  },
+  rowFaded: { opacity: 0.5 },
+  rowText: { flex: 1 },
+  rowTitle: { fontSize: 17 },
+  rowDetail: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  rowValue: { fontSize: 15, color: colors.muted },
   chip: {
     paddingVertical: spacing.s,
     paddingHorizontal: spacing.m,
