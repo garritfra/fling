@@ -27,7 +27,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The Household tab is tidier and only about the open household: its people, modules, renaming and leaving. Tap the household's name to switch, create or join one. “Add someone” invites with a code or adds a guest without the app
 - Language, notifications, account, feedback and the import from the old app moved to a new Settings screen, behind the gear icon in the Household tab
-- Tapping an entry on the shopping list shows its amounts first. The item's own settings are behind “Edit item”
+- Tapping an entry on the shopping list shows its amounts first, then the item's labels, where a new label can be created too. “Check off” replaces “Done”, and the actions say what they do: “Change item” is now “Assign to a different item”, and the item's other settings are a step away under “Item details”
 
 ### Fixed
 
