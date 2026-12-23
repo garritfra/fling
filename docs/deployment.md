@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | local | emulators | `dev` (project ID only) | `npm run emulators` + `npm run start:emulator` | never |
 | tests | emulators | `demo-fling` | `npm run test:rules`, `npm run test:functions` | never |
-| dev | `sunny-emblem-184106` | `dev` | development builds, pull request previews | on every push to `main`, without functions for now |
+| dev | `sunny-emblem-184106` | `dev` | development builds, pull request previews | on every push to `main` |
 | prod | `fling-list` | `prod` | the released app | on every version tag, after approval |
 
 A deploy consists of the security rules, the indexes and the Cloud Functions of the codebase `notifications`:
@@ -12,10 +12,6 @@ A deploy consists of the security rules, the indexes and the Cloud Functions of 
 [`deploy-firebase.yml`](../.github/workflows/deploy-firebase.yml), which `ci.yml` calls for dev and
 `deploy-prod.yml` for prod. Nobody deploys from their own computer, so what runs in a project is always
 a commit that passed CI.
-
-The dev project is on the free Spark plan, which cannot run Cloud Functions, so `ci.yml` deploys only rules
-and indexes there (`functions: false`). Notifications and the deletion of empty households can therefore only
-be tried in the emulators before they reach prod.
 
 - **dev** follows `main`. Pull request previews run against it, so the rules of a pull request only apply
   there once it is merged.
@@ -91,8 +87,7 @@ Then, in the browser:
    `gcloud services enable cloudfunctions.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com run.googleapis.com eventarc.googleapis.com pubsub.googleapis.com cloudtasks.googleapis.com firebaseextensions.googleapis.com --project <project ID>`.
    The first deploy of functions to a region can end with an error about a cleanup policy although the
    functions are deployed. Set it once: `npx firebase functions:artifacts:setpolicy --location europe-west1 --project <stage>`.
-   To add the functions to dev: link a billing account, do the above, deploy them once by hand
-   (`npx firebase deploy --only functions:notifications --project dev`), then remove `functions: false` in `ci.yml`.
+   A stage without billing can still get rules and indexes: pass `functions: false` to `deploy-firebase.yml`.
 3. **Remove the old key**, once a deploy to prod has gone through: delete the repository secret
    `GCP_SA_KEY` (`gh secret delete GCP_SA_KEY`) and the service account key it contained (Google Cloud
    console → IAM → Service accounts → Keys).

@@ -40,5 +40,3 @@ jobs:
     uses: ./.github/workflows/deploy-firebase.yml
     with:
       stage: dev
-      # The dev project has no billing account yet. Remove this line once it is on the Blaze plan.
-      functions: false
