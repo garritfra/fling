@@ -47,6 +47,7 @@ npm install
 npm run typecheck && npm run lint
 npm test                # Parser, units, lists, catalog matching, recipes
 npm run test:rules      # Security rules in the emulator
+npm run test:functions  # Cloud Functions in the emulator, needs `npm --prefix functions ci`
 ```
 
 ### Translations
@@ -162,9 +163,10 @@ The CI workflow deploys security rules and indexes to `fling-list` on every push
 EAS is not set up; `eas.json` only contains a profile for development builds. EAS Update
 (hotfixes without the Play Store) is enabled in `app.config.ts` as soon as `EAS_PROJECT_ID` is set.
 
-### Push notifications
+### Cloud Functions
 
-The Cloud Functions in `functions/` report additions to the shopping list. CI does not deploy them:
+The Cloud Functions in `functions/` report additions to the shopping list and delete households that everyone
+has left. CI tests them (`npm run test:functions`), but does not deploy them:
 
 ```sh
 npm --prefix functions ci
@@ -173,6 +175,15 @@ npx firebase deploy --only functions:notifications --project prod
 
 They are a codebase of their own (`notifications`), so deploying them leaves the functions of the old app
 alone. They need the Blaze plan and the Cloud Tasks API.
+
+Households that were left before the functions could delete them need a one-time cleanup, after deploying. It
+signs in with `gcloud auth application-default login`. The first command only lists the households, the second
+one deletes them for good:
+
+```sh
+npm --prefix functions run delete-empty-households -- --project fling-list
+npm --prefix functions run delete-empty-households -- --project fling-list --delete
+```
 
 ## Notes
 

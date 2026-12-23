@@ -7,7 +7,8 @@
   },
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "delete-empty-households": "npm run build && node lib/deleteEmptyHouseholds.js"
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",

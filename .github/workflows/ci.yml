@@ -26,6 +26,9 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run test:rules
+      - run: npm --prefix functions ci --no-audit
+      - run: npm --prefix functions run typecheck
+      - run: npm run test:functions
 
   deploy:
     name: deploy (firestore rules + indexes)

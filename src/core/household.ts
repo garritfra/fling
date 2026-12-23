@@ -191,7 +191,10 @@ export async function joinHousehold(code: string, uid: string, households: WithI
   return invite.householdId;
 }
 
-/** Leaves the household. The last member deletes it by doing so (soft delete). */
+/**
+ * Leaves the household. The last member deletes it by doing so: it is marked as deleted, and a Cloud
+ * Function removes it with everything in it.
+ */
 export function leaveHousehold(household: WithId<Household>, uid: string): void {
   const isLastMember = household.memberUids.length <= 1;
   fireAndForget(

@@ -10,6 +10,7 @@
     "lint": "expo lint",
     "test": "vitest run test/unit",
     "test:rules": "firebase emulators:exec --only firestore --project demo-fling \"vitest run test/rules\"",
+    "test:functions": "firebase emulators:exec --only firestore --project demo-fling \"vitest run functions/test\"",
     "emulators": "firebase emulators:start"
   },
   "dependencies": {
