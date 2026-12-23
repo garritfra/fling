@@ -85,12 +85,27 @@ npx expo run:android          # build and install locally
 npm start                     # Metro for the development build
 ```
 
+### In the browser
+
+```bash
+npm run web                   # with the dev Firebase project, no device or build needed
+```
+
+The web app consists of the same screens. `metro.config.js` replaces `react-native-firebase` with the Firebase JS SDK;
+the few other differences are in `.web.ts(x)` files next to the native ones, and `src/ui/layout.ts` decides how large
+windows are used. Not available in the browser: push notifications, assistant functions and importing recipes from a
+link (browsers do not let a website read the pages of another one). The page itself needs a connection to load; once it
+is open, it also works offline.
+
+CI deploys every push to `main` to [fling-list.web.app](https://fling-list.web.app).
+
 ### With the emulator
 
 ```bash
 npm --prefix functions ci     # once
 npm run emulators             # Auth, Firestore, Functions and Cloud Tasks, keeps its data in .emulator-data/
 npm run start:emulator        # Metro; the app shows an "Emulator" badge
+# In the browser instead of the development build: EXPO_PUBLIC_USE_EMULATOR=true npm run web
 # Physical device instead of the Android emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP of your computer>
 ```
 
@@ -127,6 +142,15 @@ The workflow is skipped until this one-time setup is done:
    expo.dev.
 4. `EAS_PROJECT_ID=<project-id> npx eas-cli build --profile development --platform android`, register the
    keystore's SHA-1 in the dev Firebase project (see above) and install the build on the phone.
+
+`.github/workflows/preview-web.yml` does the same for the web app: it comments an address that works in any browser,
+also with the dev Firebase project. One-time setup:
+
+1. `npx firebase init hosting:github --project dev` creates a service account. Store its key as the secret
+   `FIREBASE_SERVICE_ACCOUNT_DEV` and discard the workflow files and changes to `firebase.json` the command makes.
+2. Give the service account the role “Firebase Authentication Admin”, so that Google Sign-In is allowed on the
+   addresses of the previews.
+3. `gh variable set WEB_PREVIEWS --body true`
 
 ## Test APK
 
@@ -195,7 +219,7 @@ npm --prefix functions run delete-empty-households -- --project fling-list --del
   import (`src/legacy/`, specification 6.6) and never deletes it; it only adds `importedInto` to the old
   household. The indexes in `firestore.indexes.json` and the Cloud Functions in `us-central1` are only
   needed for the old app, the parts of `firestore.rules` marked “Legacy” for both.
-- The Firestore emulator test uses `firebase` as a devDependency, pinned to an exact version. It must match the one
+- The app in the browser and the Firestore emulator test use `firebase`, pinned to an exact version. It must match the one
   that ships with `@react-native-firebase/app`, otherwise `@firebase/rules-unit-testing` loads two
   copies of the compat SDK.
 - iOS is not set up (missing `GoogleService-Info.plist`, “Sign in with Apple” for the App Store).

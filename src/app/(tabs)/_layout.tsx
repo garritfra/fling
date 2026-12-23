@@ -3,15 +3,29 @@ import { Tabs } from 'expo-router';
 import { useReadySession } from '../../core/session';
 import { useI18n } from '../../i18n';
 import { modules } from '../../modules';
+import { sidebarStyle, useLayout } from '../../ui/layout';
 import { useColors } from '../../ui/theme';
 
 export default function TabsLayout() {
   const colors = useColors();
   const { household } = useReadySession();
   const { t } = useI18n();
+  const { wide, columnBesideSidebar } = useLayout();
 
   return (
-    <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.primary }}>
+    <Tabs screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: colors.primary,
+        // Browsers would cut off the bottom of the text.
+        tabBarLabelStyle: { flexShrink: 0 },
+        sceneStyle: { backgroundColor: colors.background, ...columnBesideSidebar },
+        ...(wide && {
+          tabBarPosition: 'left',
+          tabBarStyle: sidebarStyle,
+          tabBarActiveBackgroundColor: colors.background,
+          tabBarInactiveTintColor: colors.muted,
+        }),
+      }}>
       {modules.map((m) => (
         <Tabs.Screen
           key={m.id}

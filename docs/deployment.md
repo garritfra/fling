@@ -24,9 +24,19 @@ a commit that passed CI.
   `gh workflow run deploy-prod.yml --ref <tag or main> -f force=true`. For dev, deploy once from your computer:
   `npx firebase deploy --only functions:notifications --project dev --force`.
 
+### Web app
+
+The job `deploy-web` in `ci.yml` publishes the web app to https://fling-list.web.app on every push to `main`,
+without approval. It uses the **prod** project, whose rules and functions only follow with the next version tag. A
+change that needs new rules therefore needs a deploy to prod right after merging, see above.
+
+This is the one deploy with a stored key: the repository secret `FIREBASE_SERVICE_ACCOUNT_FLING_LIST`, a key of the
+service account `github-action-339972678@fling-list.iam.gserviceaccount.com`. The accounts without a key only work in
+the GitHub environment `prod`, which would ask for approval each time.
+
 ## Signing in to Google Cloud
 
-The workflows hold no key. GitHub issues a short-lived token for each run, and Google Cloud exchanges it for
+Apart from the web app, the workflows hold no key. GitHub issues a short-lived token for each run, and Google Cloud exchanges it for
 the deploy service account of that stage (Workload Identity Federation). The service account only accepts
 runs of this repository in the GitHub environment of its stage, so a pull request or another branch cannot
 deploy to prod.

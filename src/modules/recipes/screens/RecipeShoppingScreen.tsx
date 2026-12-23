@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, ToastAndroid, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
@@ -9,6 +9,7 @@ import { useReadySession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
 import { formatAmount } from '../../../lib/units';
 import { Button, Centered, Stepper } from '../../../ui/components';
+import { showToast } from '../../../ui/messages';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useShoppingItems } from '../../shopping/api';
 import { addCandidatesToShoppingList, useRecipes } from '../api';
@@ -109,9 +110,7 @@ function Checklist({
       })),
       personId,
     );
-    if (Platform.OS === 'android') {
-      ToastAndroid.show(t('recipeShopping.added', { count }), ToastAndroid.SHORT);
-    }
+    showToast(t('recipeShopping.added', { count }));
     router.back();
   }
 

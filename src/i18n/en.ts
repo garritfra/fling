@@ -321,6 +321,7 @@ export const en = {
   'form.openItem': 'Open item',
   'form.removeLine': 'Remove line',
   'common.close': 'Close',
+  'common.copied': 'Copied',
   'common.more': 'More actions for {name}',
   'common.rename': 'Rename',
   'common.edit': 'Edit',

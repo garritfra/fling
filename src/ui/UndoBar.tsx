@@ -71,7 +71,7 @@ export function UndoBar({ inline = false }: { inline?: boolean }) {
 
 // Inverted colors, so that the bar stands out from the content below it.
 const useStyles = createStyles((colors) => ({
-  floating: { position: 'absolute', left: spacing.l, right: spacing.l },
+  floating: { position: 'absolute', left: spacing.l, right: spacing.l, maxWidth: 560, marginHorizontal: 'auto' },
   inline: { marginHorizontal: spacing.l, marginBottom: spacing.m },
   bar: {
     flexDirection: 'row',

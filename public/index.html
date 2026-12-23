@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Shared shopping list and recipes for your household" />
+    <title>%WEB_TITLE%</title>
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <style>
+      html,
+      body {
+        height: 100%;
+      }
+      /* Scrolling happens inside the app. */
+      body {
+        margin: 0;
+        overflow: hidden;
+      }
+      html {
+        background: #f7f7f5;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+      /* Opening a sheet moves the focus to the area around it, which cannot be reached with the keyboard. */
+      [tabindex='-1'] {
+        outline: none;
+      }
+      :focus-visible {
+        outline: 2px solid #2f7d4f;
+      }
+      @media (hover: hover) {
+        :is([role='button'], [role='tab'], [role='checkbox'], [role='radio']):not([aria-disabled='true']):hover {
+          filter: brightness(0.94);
+        }
+      }
+      /* Fields for longer texts grow with them, as they do on Android. */
+      textarea {
+        field-sizing: content;
+      }
+      @media (prefers-color-scheme: dark) {
+        html {
+          background: #121212;
+        }
+        :focus-visible {
+          outline-color: #6cc68e;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>Fling needs JavaScript.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

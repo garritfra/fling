@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -78,7 +79,15 @@ export type InputRef = ComponentRef<typeof TextInput>;
 export function Input(props: TextInputProps & { ref?: Ref<InputRef> }) {
   const colors = useColors();
   const styles = useStyles();
-  return <TextInput placeholderTextColor={colors.muted} {...props} style={[styles.input, props.style]} />;
+  return <TextInput placeholderTextColor={colors.muted} {...props} {...webSubmit(props)} style={[styles.input, props.style]} />;
+}
+
+/**
+ * react-native-web only knows `blurOnSubmit`, the predecessor of `submitBehavior`. Without this, the field would lose
+ * focus after each entry. In a multiline field it only submits (instead of adding a line) if it may also lose focus.
+ */
+function webSubmit({ submitBehavior, multiline = false }: TextInputProps) {
+  return Platform.OS === 'web' && submitBehavior === 'submit' ? { blurOnSubmit: multiline } : undefined;
 }
 
 /**
@@ -96,7 +105,7 @@ export function CommitInput({
   onCommit,
   allowEmpty = false,
   ...props
-}: Omit<TextInputProps, 'value' | 'onChangeText' | 'onEndEditing'> & {
+}: Omit<TextInputProps, 'value' | 'onChangeText' | 'onEndEditing' | 'onBlur'> & {
   value: string;
   onCommit: (text: string) => boolean | void;
   allowEmpty?: boolean;
@@ -145,7 +154,8 @@ export function CommitInput({
     };
   }, [commit, commitOrReset]);
 
-  return <Input {...props} value={text} onChangeText={setText} onEndEditing={commitOrReset} />;
+  // react-native-web has no `onEndEditing`. Committing twice does no harm.
+  return <Input {...props} value={text} onChangeText={setText} onEndEditing={commitOrReset} onBlur={commitOrReset} />;
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {

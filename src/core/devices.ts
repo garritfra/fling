@@ -1,6 +1,6 @@
 import { collection, deleteDoc, doc, getDocsFromServer, serverTimestamp, setDoc } from '@react-native-firebase/firestore';
-import { getDevicePushTokenAsync, unregisterForNotificationsAsync } from 'expo-notifications';
 import { commitInBatches, db, fireAndForget } from './firebase';
+import { getDevicePushTokenAsync, unregisterForNotificationsAsync } from './pushToken';
 
 /** Devices that receive push notifications, under users/{uid}/devices/{token}. */
 

@@ -4,10 +4,39 @@ import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../i18n';
 import { Button, Input, KeyboardAvoid } from './components';
+import { useLayout } from './layout';
 import { createStyles, spacing, useColors } from './theme';
 import { UndoBar } from './UndoBar';
 
-/** A sheet that slides in from the bottom. Tapping outside or Android's back button closes it. */
+/** What all sheets have in common: they slide in from the bottom, or appear in the middle of a large browser window. */
+export function SheetFrame({
+  onClose,
+  onPressOutside,
+  children,
+}: {
+  onClose: () => void;
+  onPressOutside?: () => void;
+  children: ReactNode;
+}) {
+  const styles = useStyles();
+  const { wide } = useLayout();
+  return (
+    <Modal visible transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={onClose}>
+      <KeyboardAvoid style={wide ? styles.dialogBackdrop : styles.backdrop}>
+        <Pressable
+          style={wide ? styles.dialogOutside : styles.outside}
+          accessible={false}
+          focusable={false}
+          importantForAccessibility="no"
+          onPress={onPressOutside}
+        />
+        <View style={wide ? styles.dialog : styles.sheet}>{children}</View>
+      </KeyboardAvoid>
+    </Modal>
+  );
+}
+
+/** A sheet with a title. Tapping outside or Android's back button closes it. */
 export function Sheet({
   title,
   subtitle,
@@ -30,38 +59,33 @@ export function Sheet({
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onBack ?? onClose}>
-      <KeyboardAvoid style={styles.backdrop}>
-        <Pressable style={styles.outside} accessible={false} importantForAccessibility="no" onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={[styles.header, onBack && styles.withBack]}>
-            {onBack && (
-              <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={onBack}>
-                <Ionicons name="arrow-back" size={24} color={colors.text} />
-              </Pressable>
-            )}
-            <View style={styles.titles}>
-              <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
-                {title}
-              </Text>
-              {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-            </View>
-            <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose}>
-              <Ionicons name="close" size={24} color={colors.muted} />
-            </Pressable>
-          </View>
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={[styles.content, !footer && { paddingBottom: spacing.l + insets.bottom }]}
-            keyboardShouldPersistTaps="handled"
-          >
-            {children}
-          </ScrollView>
-          <UndoBar inline />
-          {footer && <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>{footer}</View>}
+    <SheetFrame onClose={onBack ?? onClose} onPressOutside={onClose}>
+      <View style={[styles.header, onBack && styles.withBack]}>
+        {onBack && (
+          <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={onBack}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </Pressable>
+        )}
+        <View style={styles.titles}>
+          <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
+            {title}
+          </Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
-      </KeyboardAvoid>
-    </Modal>
+        <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose}>
+          <Ionicons name="close" size={24} color={colors.muted} />
+        </Pressable>
+      </View>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.content, !footer && { paddingBottom: spacing.l + insets.bottom }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+      <UndoBar inline />
+      {footer && <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>{footer}</View>}
+    </SheetFrame>
   );
 }
 
@@ -191,6 +215,9 @@ export function NameSheet({
 const useStyles = createStyles((colors) => ({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
   outside: { flex: 1, minHeight: '10%' },
+  dialogBackdrop: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.3)' },
+  dialogOutside: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  dialog: { width: '100%', maxWidth: 520, maxHeight: '85%', borderRadius: 16, overflow: 'hidden', backgroundColor: colors.sheet },
   sheet: { flexShrink: 1, backgroundColor: colors.sheet, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.xl, paddingRight: spacing.s, paddingTop: spacing.s },
   withBack: { paddingLeft: spacing.s },

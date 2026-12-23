@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import type { SchemaOrgRecipe } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
@@ -41,7 +41,8 @@ export function RecipeNewScreen() {
         catalog={ingredients.data}
         saveTitle={t('recipe.save')}
         autoFocusName
-        onImport={() => setImportOpen(true)}
+        // Browsers do not let one website read the pages of another.
+        onImport={Platform.OS === 'web' ? undefined : () => setImportOpen(true)}
         onSave={(recipe) => {
           const id = createRecipe(household.id, recipe);
           router.replace({ pathname: '/recipe/[id]', params: { id } });

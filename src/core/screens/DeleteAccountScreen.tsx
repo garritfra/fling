@@ -1,9 +1,10 @@
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
-import { Alert, Platform, ScrollView, Text, ToastAndroid, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid } from '../../ui/components';
+import { Alert, showToast } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { deleteAccount, IncompleteDeletionError } from '../account';
 import { needsPassword } from '../auth';
@@ -25,7 +26,7 @@ export function DeleteAccountScreen() {
     setDeleting(true);
     try {
       const done = await deleteAccount(user, password);
-      if (done && Platform.OS === 'android') ToastAndroid.show(t('account.deleted'), ToastAndroid.LONG);
+      if (done) showToast(t('account.deleted'), true);
     } catch (error) {
       const key = error instanceof IncompleteDeletionError ? 'account.deleteIncomplete' : authErrorKey(error);
       Alert.alert(t('account.deleteFailed'), key ? t(key) : error instanceof Error ? error.message : String(error));

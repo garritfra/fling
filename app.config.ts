@@ -13,13 +13,24 @@ const versionCode = 27;
 
 const googleServicesFile = `./firebase/${isProd ? 'prod' : 'dev'}/google-services.json`;
 
-/** Web client ID (OAuth client_type 3) from google-services.json, required for Google Sign-In + Firebase Auth. */
-function readWebClientId(file: string): string | undefined {
+/** What the app itself needs from google-services.json. The native Firebase SDK reads the file on its own. */
+function readGoogleServices(file: string) {
   const fullPath = path.resolve(__dirname, file);
-  if (!fs.existsSync(fullPath)) return undefined;
+  if (!fs.existsSync(fullPath)) return {};
   const json = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
-  const clients: { client_id: string; client_type: number }[] = json.client?.[0]?.oauth_client ?? [];
-  return clients.find((c) => c.client_type === 3)?.client_id;
+  const client = json.client?.[0];
+  const oauthClients: { client_id: string; client_type: number }[] = client?.oauth_client ?? [];
+  const projectId: string = json.project_info.project_id;
+  return {
+    /** Web client ID (OAuth client_type 3), required for Google Sign-In + Firebase Auth on Android. */
+    googleWebClientId: oauthClients.find((c) => c.client_type === 3)?.client_id,
+    /** For the Firebase JS SDK in the browser. None of it is secret. */
+    firebase: {
+      apiKey: client?.api_key?.[0]?.current_key as string | undefined,
+      projectId,
+      authDomain: `${projectId}.firebaseapp.com`,
+    },
+  };
 }
 
 const easProjectId = process.env.EAS_PROJECT_ID;
@@ -51,6 +62,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
   },
+  web: { output: 'single', favicon: './assets/images/favicon.png' },
   plugins: [
     'expo-router',
     '@react-native-firebase/app',
@@ -61,7 +73,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: { typedRoutes: true },
   extra: {
     variant,
-    googleWebClientId: readWebClientId(googleServicesFile),
+    ...readGoogleServices(googleServicesFile),
     eas: easProjectId ? { projectId: easProjectId } : undefined,
   },
 });

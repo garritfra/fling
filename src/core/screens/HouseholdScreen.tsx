@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, Switch, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
 import { modules } from '../../modules';
 import { Button, Card, Row, Section } from '../../ui/components';
+import { Alert } from '../../ui/messages';
+import { shareText } from '../../ui/share';
 import { afterClosing, NameSheet, Sheet } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import {
@@ -233,6 +235,8 @@ export function HouseholdScreen() {
                           value={active}
                           trackColor={{ true: colors.primary, false: colors.muted }}
                           thumbColor="#FFFFFF"
+                          // react-native-web has its own color for the thumb of a switch that is on.
+                          {...(Platform.OS === 'web' && { activeThumbColor: '#FFFFFF' })}
                         />
                       </View>
                     }
@@ -351,9 +355,7 @@ export function HouseholdScreen() {
           <View style={styles.sheetRows}>
             <Button
               title={t('invite.share')}
-              onPress={() =>
-                Share.share({ message: t('invite.message', { code: open.invite.id, time: time(open.invite) }) })
-              }
+              onPress={() => shareText(t('invite.message', { code: open.invite.id, time: time(open.invite) }))}
             />
             <Button
               title={t('invite.revoke')}
