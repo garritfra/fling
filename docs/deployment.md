@@ -86,9 +86,10 @@ Then, in the browser:
    limit it to `main`.
 2. **Prepare a project for the functions.** They need the Blaze plan and these APIs, which the deploy account
    may not turn on itself:
-   `gcloud services enable cloudfunctions.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com run.googleapis.com eventarc.googleapis.com pubsub.googleapis.com cloudtasks.googleapis.com firebaseextensions.googleapis.com --project <project ID>`.
-   The first deploy of functions to a region can end with an error about a cleanup policy although the
-   functions are deployed. Set it once: `npx firebase functions:artifacts:setpolicy --location europe-west1 --project <stage>`.
+   `gcloud services enable cloudfunctions.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com run.googleapis.com eventarc.googleapis.com pubsub.googleapis.com cloudtasks.googleapis.com cloudbilling.googleapis.com firebaseextensions.googleapis.com --project <project ID>`.
+   The first deploy of the functions to a project needs `--force` (see above), which also sets how long old
+   build images are kept. If it fails with "Permission denied while using the Eventarc Service Agent", Google
+   Cloud is still setting itself up: run it again a few minutes later.
    A stage without billing can still get rules and indexes: pass `functions: false` to `deploy-firebase.yml`.
 3. **Remove the old key**, once a deploy to prod has gone through: delete the repository secret
    `GCP_SA_KEY` (`gh secret delete GCP_SA_KEY`) and the service account key it contained (Google Cloud
