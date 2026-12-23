@@ -58,7 +58,7 @@ These rules apply to the core and every module:
 3. **Modules refer to people (`personId`), never directly to accounts (`uid`).**
 4. **Modules do not change data of other modules.** The only exception: the shopping list provides a defined function for adding entries, which recipes and the meal plan use (see 6.2).
    The one-time import from the old app (see 6.6) is not a module and creates items, entries and recipes directly.
-5. **Everything that comes from outside (URL import, n8n) starts as a draft** and is reviewed before it is saved. Anything created by hand and the user's own templates from the old app are saved directly.
+5. **Everything that comes from outside (URL import, n8n) starts as a draft** and is reviewed before it is saved. Anything created by hand and the user's own templates from the old app are saved directly, as is what the user asks an assistant to add (see 6.7).
 
 ## 5. Data model (Firestore)
 
@@ -329,6 +329,24 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - If the old household has already been imported into a different new one, it is not preselected. If the user is a member there, the app names that household; otherwise it advises asking for an invitation to it.
 - An interrupted import can be repeated without creating anything twice.
 - The data is only found if the sign-in leads to the same Firebase account. This is always the case with the email and password from the old app. With Google, Firebase only links Gmail addresses on its own.
+
+### 6.7 Assistants
+
+Assistants on the phone, such as Gemini, can use the app through Android AppFunctions (Android 16 and later). This also works while the app is closed.
+
+| Function | Effect |
+|---|---|
+| `addShoppingItems` | Adds items, parsed like the input field of the shopping list |
+| `getShoppingList` | Reads the open items |
+| `checkOffShoppingItems` | Checks off open items |
+| `searchRecipes`, `getRecipe` | Finds and reads recipes |
+| `addRecipeToShoppingList` | Adds the ingredients of a recipe, optionally for a number of servings |
+
+- The functions work on the household that is active on the device, as the signed-in person. A function of a module that is turned off reports an error.
+- Nothing can be deleted, and everything that is added or checked off can be undone in the app. That is why these entries are saved directly instead of starting as a draft (see section 4, rule 5).
+- Adding a recipe has no review step; its defaults apply, so pantry items are left out. The answer names them.
+- Offline, the functions use the cache, and changes sync later.
+- Which assistants may call the functions is decided by Android, not by the app.
 
 ## 7. Recipe format
 

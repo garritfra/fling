@@ -4,15 +4,14 @@ import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
-import { createIngredient, useIngredients } from '../../../catalog/api';
+import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
-import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
 import { Button, Centered, Stepper } from '../../../ui/components';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { addShoppingItems, useShoppingItems } from '../../shopping/api';
-import { useRecipes } from '../api';
+import { useShoppingItems } from '../../shopping/api';
+import { addCandidatesToShoppingList, useRecipes } from '../api';
 import { alreadyOnList, shoppingCandidates, type ShoppingCandidate } from '../shopping';
 
 /**
@@ -102,22 +101,14 @@ function Checklist({
 
   function add() {
     setOnListWhenAdded(onList);
-    // Items that no longer exist (deleted) are created again here, once per name.
-    const created = new Map<string, string>();
-    const idFor = (candidate: ShoppingCandidate) => {
-      if (candidate.ingredientId) return candidate.ingredientId;
-      const key = normalizeName(candidate.name);
-      const id = created.get(key) ?? createIngredient(householdId, candidate.name);
-      created.set(key, id);
-      return id;
-    };
-    // One entry per ingredient and recipe. They are only combined when the shopping list is displayed.
-    for (const { recipe, candidates } of groups) {
-      const items = candidates
-        .filter((candidate) => isChecked(recipe, candidate))
-        .map((candidate) => ({ ingredientId: idFor(candidate), amount: candidate.amount, unit: candidate.unit }));
-      if (items.length > 0) addShoppingItems(householdId, items, { type: 'recipe', recipeId: recipe.id }, personId);
-    }
+    addCandidatesToShoppingList(
+      householdId,
+      groups.map(({ recipe, candidates }) => ({
+        recipeId: recipe.id,
+        candidates: candidates.filter((candidate) => isChecked(recipe, candidate)),
+      })),
+      personId,
+    );
     if (Platform.OS === 'android') {
       ToastAndroid.show(t('recipeShopping.added', { count }), ToastAndroid.SHORT);
     }

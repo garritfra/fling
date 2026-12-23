@@ -1,0 +1,34 @@
+buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+  dependencies {
+    // Expo picks the KSP version that matches the Kotlin version of the app.
+    classpath "com.google.devtools.ksp:symbol-processing-gradle-plugin:${rootProject["kspVersion"]}"
+  }
+}
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+apply plugin: 'com.google.devtools.ksp'
+
+group = 'de.garritfra.fling'
+version = '1.0.0'
+
+android {
+  namespace "de.garritfra.fling.assistant"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  compileOnly 'com.facebook.react:react-android'
+  implementation 'androidx.appfunctions:appfunctions:1.0.0'
+  ksp 'androidx.appfunctions:appfunctions-compiler:1.0.0'
+}

@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
+/** Key of the household that is active on this device. */
+export const activeHouseholdKey = (uid: string | undefined) => `fling:household:${uid}`;
+
 /**
  * A value remembered only by this device (not by the household), e.g. the selected list.
  * Returns `undefined` while loading and `null` if nothing is stored.
