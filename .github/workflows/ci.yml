@@ -25,16 +25,25 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run build:web
       - run: npm run test:rules
       - run: npm --prefix functions ci --no-audit
       - run: npm --prefix functions run typecheck
       - run: npm run test:functions
 
-  deploy:
-    name: deploy (firestore rules + indexes)
+  deploy-web:
+    name: deploy (web app)
+    # The rules of the prod project only follow with a version tag, so the web app must work with the released ones.
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # One deploy at a time, so that an older version does not replace a newer one.
+    concurrency: deploy-web
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    env:
+      APP_VARIANT: production
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7
@@ -42,15 +51,21 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit
-      - name: Deploy to Firebase
-        run: |
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp_key.json"
-          # The secret may contain the JSON directly or base64-encoded.
-          if jq empty <<< "$GCP_SA_KEY" 2>/dev/null; then
-            echo "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
-          else
-            echo "$GCP_SA_KEY" | base64 --decode > "$GOOGLE_APPLICATION_CREDENTIALS"
-          fi
-          npx firebase deploy --only firestore --project prod --non-interactive
-        env:
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+      - run: npm run build:web
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FLING_LIST }}
+          projectId: fling-list
+          channelId: live
+
+  # Keeps the dev project at the state of main. Prod follows with a version tag, see deploy-prod.yml.
+  deploy-dev:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-firebase.yml
+    with:
+      stage: dev

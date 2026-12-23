@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, Text } from 'react-native';
+import { AppState, Pressable, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { needsEmailVerification } from '../../lib/emailVerification';
 import { Button } from '../../ui/components';
+import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { sendVerificationEmail, signOut } from '../auth';
 import { useSession } from '../session';

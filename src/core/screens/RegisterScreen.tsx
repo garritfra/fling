@@ -1,9 +1,10 @@
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useRef, useState } from 'react';
-import { Alert, ScrollView, Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components';
+import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { registerWithEmail, VerificationEmailError } from '../auth';
 

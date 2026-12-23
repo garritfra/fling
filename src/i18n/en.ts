@@ -343,6 +343,7 @@ export const en = {
   'form.openItem': 'Open item',
   'form.removeLine': 'Remove line',
   'common.close': 'Close',
+  'common.copied': 'Copied',
   'common.more': 'More actions for {name}',
   'common.rename': 'Rename',
   'common.edit': 'Edit',
@@ -433,4 +434,5 @@ export const en = {
   'invite.sheetTitle': 'Invitation',
   'invite.code': 'Code {code}',
   'invite.open': 'Open invitation · valid until {time}',
+  'dev.emulator': 'Emulator',
 };

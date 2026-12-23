@@ -1,11 +1,11 @@
-import { statusCodes } from '@react-native-google-signin/google-signin';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text } from 'react-native';
+import { Pressable, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components';
+import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { resetPassword, signInWithEmail, signInWithGoogle } from '../auth';
 
@@ -23,10 +23,8 @@ export function SignInScreen() {
     try {
       await signIn();
     } catch (error) {
-      if ((error as { code?: string }).code !== statusCodes.IN_PROGRESS) {
-        const key = authErrorKey(error);
-        Alert.alert(t('signIn.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
-      }
+      const key = authErrorKey(error);
+      Alert.alert(t('signIn.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(null);
     }

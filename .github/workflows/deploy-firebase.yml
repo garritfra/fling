@@ -1,0 +1,55 @@
+name: Deploy Firebase
+
+# Deploys security rules, indexes and the Cloud Functions to one stage. Called by ci.yml (dev) and
+# deploy-prod.yml (prod). Signs in without a stored key, see docs/deployment.md.
+on:
+  workflow_call:
+    inputs:
+      stage:
+        description: Alias of the Firebase project in .firebaserc and name of the GitHub environment (dev or prod)
+        required: true
+        type: string
+      functions:
+        description: Whether to deploy the Cloud Functions too. They need the Blaze plan.
+        default: true
+        type: boolean
+      force:
+        description: >-
+          Pass --force. Needed once when a function with a retry policy is new, and to let a deploy delete
+          functions that are no longer in the code.
+        default: false
+        type: boolean
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: deploy to ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    # The environment holds the variables below and, for prod, asks for approval first.
+    environment: ${{ inputs.stage }}
+    # One deploy per stage at a time, in the order they were started.
+    concurrency: deploy-firebase-${{ inputs.stage }}
+    permissions:
+      contents: read
+      # To sign in to Google Cloud as this workflow run (Workload Identity Federation).
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit
+      - if: inputs.functions
+        run: npm --prefix functions ci --no-audit
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      # Without --force, a deploy that would delete a function fails instead of deleting it.
+      - run: npx firebase deploy --only "$TARGETS" --project "$STAGE" --non-interactive ${FORCE:+--force}
+        env:
+          FORCE: ${{ inputs.force && 'true' || '' }}
+          STAGE: ${{ inputs.stage }}
+          TARGETS: ${{ inputs.functions && 'firestore,functions:notifications' || 'firestore' }}

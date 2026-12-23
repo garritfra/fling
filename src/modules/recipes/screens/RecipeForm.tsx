@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePreventRemove } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { memo, useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Dimensions, Image, Keyboard, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Dimensions, Image, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
@@ -13,6 +13,8 @@ import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { formatAmount } from '../../../lib/units';
 import { Button, Input, KeyboardAvoid, Section, Stepper, type InputRef } from '../../../ui/components';
+import { Alert } from '../../../ui/messages';
+import { SheetFrame } from '../../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { minutesFromText } from '../duration';
 import {
@@ -673,58 +675,56 @@ function AssignmentSheet({
   const valid = target.type === 'existing' || target.name !== '';
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoid style={styles.backdrop}>
-        <ScrollView
-          style={styles.sheet}
-          // Keeps the last button from being covered by the system bar.
-          contentContainerStyle={[styles.sheetContent, { paddingBottom: spacing.xl + insets.bottom }]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={styles.sheetTitle}>{line.raw}</Text>
+    <SheetFrame onClose={onClose}>
+      <ScrollView
+        style={styles.sheet}
+        // Keeps the last button from being covered by the system bar.
+        contentContainerStyle={[styles.sheetContent, { paddingBottom: spacing.xl + insets.bottom }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.sheetTitle}>{line.raw}</Text>
 
-          <Section title={t('item.title')}>
-            <Input
-              value={name}
-              onChangeText={(value) => {
-                setNameOverride(value);
-                setPickedId(null);
+        <Section title={t('item.title')}>
+          <Input
+            value={name}
+            onChangeText={(value) => {
+              setNameOverride(value);
+              setPickedId(null);
+            }}
+            placeholder={t('form.itemName')}
+          />
+          {candidates.map((candidate) => (
+            <Pressable
+              key={candidate.id}
+              style={styles.candidate}
+              onPress={() => {
+                setPickedId(candidate.id);
+                setNameOverride(candidate.name);
               }}
-              placeholder={t('form.itemName')}
+            >
+              <Text style={styles.candidateName}>{candidate.name}</Text>
+              {candidate.id === currentId && <Ionicons name="checkmark" size={20} color={colors.primary} />}
+            </Pressable>
+          ))}
+          {target.type === 'new' && target.name !== '' && (
+            <Text style={styles.muted}>
+              {t('form.itemMissing', { name: target.name })}
+            </Text>
+          )}
+          {target.type === 'existing' && (
+            <Button
+              title={t('form.openItem')}
+              variant="secondary"
+              onPress={() => onOpenArticle(target, target.ingredientId)}
             />
-            {candidates.map((candidate) => (
-              <Pressable
-                key={candidate.id}
-                style={styles.candidate}
-                onPress={() => {
-                  setPickedId(candidate.id);
-                  setNameOverride(candidate.name);
-                }}
-              >
-                <Text style={styles.candidateName}>{candidate.name}</Text>
-                {candidate.id === currentId && <Ionicons name="checkmark" size={20} color={colors.primary} />}
-              </Pressable>
-            ))}
-            {target.type === 'new' && target.name !== '' && (
-              <Text style={styles.muted}>
-                {t('form.itemMissing', { name: target.name })}
-              </Text>
-            )}
-            {target.type === 'existing' && (
-              <Button
-                title={t('form.openItem')}
-                variant="secondary"
-                onPress={() => onOpenArticle(target, target.ingredientId)}
-              />
-            )}
-          </Section>
+          )}
+        </Section>
 
-          <Button title={t('common.done')} disabled={!valid} onPress={() => onSave(target)} />
-          <Button title={t('form.removeLine')} variant="danger" onPress={onRemove} />
-          <Button title={t('common.cancel')} variant="secondary" onPress={onClose} />
-        </ScrollView>
-      </KeyboardAvoid>
-    </Modal>
+        <Button title={t('common.done')} disabled={!valid} onPress={() => onSave(target)} />
+        <Button title={t('form.removeLine')} variant="danger" onPress={onRemove} />
+        <Button title={t('common.cancel')} variant="secondary" onPress={onClose} />
+      </ScrollView>
+    </SheetFrame>
   );
 }
 
@@ -785,15 +785,8 @@ const useStyles = createStyles((colors) => ({
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: {
-    // Only as tall as the content, otherwise the ScrollView fills all the space up to the limit.
-    flexGrow: 0,
-    maxHeight: '90%',
-    backgroundColor: colors.sheet,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-  },
+  // Only as tall as the content, otherwise the ScrollView fills all the space up to the limit.
+  sheet: { flexGrow: 0, flexShrink: 1 },
   sheetContent: { padding: spacing.xl, gap: spacing.m },
   sheetTitle: { fontSize: 20, fontWeight: '700', color: colors.text },
   candidate: {

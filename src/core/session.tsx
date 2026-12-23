@@ -1,7 +1,6 @@
 import { onAuthStateChanged, reload, type User } from '@react-native-firebase/auth';
 import { collection, query, where } from '@react-native-firebase/firestore';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert } from 'react-native';
 import { Household, Person, type WithId } from '../../schema';
 import { isDeletingAccount } from './account';
 import { auth, db } from './firebase';
@@ -13,6 +12,7 @@ import { createHousehold } from './household';
 import { householdCollection } from './paths';
 import { t } from '../i18n/core';
 import { useQuery } from './useQuery';
+import { Alert } from '../ui/messages';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'needsVerification' | 'needsPerson' | 'ready';
 
@@ -35,24 +35,30 @@ const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [authReady, setAuthReady] = useState(false);
+
+  // Kept apart from the user: in the browser, Firebase changes the user in place, which React does not notice.
+  const showUser = useCallback((u: User | null) => {
+    setUser(u);
+    setNeedsVerification(!!u && needsEmailVerification(u));
+  }, []);
 
   useEffect(
     () =>
       onAuthStateChanged(auth, (u) => {
-        setUser(u);
+        showUser(u);
         setAuthReady(true);
       }),
-    [],
+    [showUser],
   );
 
   const refreshUser = useCallback(async () => {
     if (auth.currentUser) await reload(auth.currentUser);
-    setUser(auth.currentUser);
+    showUser(auth.currentUser);
     return auth.currentUser;
-  }, []);
+  }, [showUser]);
 
-  const needsVerification = !!user && needsEmailVerification(user);
   const uid = user?.uid;
   const memberships = useQuery(
     `households:${uid}`,

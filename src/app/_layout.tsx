@@ -8,8 +8,14 @@ import { NotificationSetup } from '../core/notifications';
 import { SessionProvider, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
 import { LegacyImportProvider } from '../legacy/LegacyImport';
+import { EmulatorBadge } from '../ui/EmulatorBadge';
+import { useLayout } from '../ui/layout';
+import { MessageHost } from '../ui/messages';
 import { useColors, useIsDark } from '../ui/theme';
 import { UndoBar } from '../ui/UndoBar';
+
+// Opening a screen directly, e.g. by reloading it in the browser, puts the tabs below it to go back to.
+export const unstable_settings = { anchor: '(tabs)' };
 
 SplashScreen.preventAutoHideAsync();
 
@@ -18,6 +24,8 @@ function RootNavigator() {
   const { t } = useI18n();
   const isDark = useIsDark();
   const colors = useColors();
+  const { column } = useLayout();
+  const fullWidth = { backgroundColor: colors.background };
 
   // Colors of the headers and the tab bar.
   const navigationTheme = useMemo(() => {
@@ -35,7 +43,7 @@ function RootNavigator() {
   return (
     <ThemeProvider value={navigationTheme}>
       <LegacyImportProvider>
-        <Stack screenOptions={{ contentStyle: { backgroundColor: colors.background } }}>
+        <Stack screenOptions={{ contentStyle: { ...fullWidth, ...column } }}>
           <Stack.Protected guard={status === 'signedOut'}>
             <Stack.Screen name="sign-in" options={{ headerShown: false }} />
             <Stack.Screen name="register" options={{ title: t('register.title') }} />
@@ -47,7 +55,7 @@ function RootNavigator() {
             <Stack.Screen name="who-am-i" options={{ headerShown: false }} />
           </Stack.Protected>
           <Stack.Protected guard={status === 'ready'}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: fullWidth }} />
             <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
             <Stack.Screen name="lists" options={{ title: t('nav.lists') }} />
             <Stack.Screen name="list/[id]" options={{ title: t('nav.editList') }} />
@@ -57,7 +65,7 @@ function RootNavigator() {
             <Stack.Screen name="recipe-edit/[id]" options={{ title: t('nav.editRecipe') }} />
             <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
             {/* In cook mode, swiping moves between steps instead of going back. */}
-            <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false, contentStyle: fullWidth }} />
             <Stack.Screen name="settings" options={{ title: t('nav.settings') }} />
             <Stack.Screen name="delete-account" options={{ title: t('account.delete') }} />
             <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
@@ -65,7 +73,9 @@ function RootNavigator() {
         </Stack>
       </LegacyImportProvider>
       <UndoBar />
+      <EmulatorBadge />
       <NotificationSetup />
+      <MessageHost />
     </ThemeProvider>
   );
 }

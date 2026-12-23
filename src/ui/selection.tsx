@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useLayoutEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
-import { BackHandler, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { BackHandler, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../i18n';
 import { allSelected, hiddenCount, pruned, toggled, toggledAll, type Selected } from '../lib/selection';
+import { sidebarStyle, useLayout } from './layout';
 import { createStyles, spacing, useColors } from './theme';
 
 export interface Selection {
@@ -19,7 +20,7 @@ export interface Selection {
 
 /**
  * Selecting several things, the same everywhere: started by a "Select" button or a long press, ended
- * by the cross or Android's back button. `existing` drops what someone else has deleted meanwhile;
+ * by the cross, Android's back button or Escape in the browser. `existing` drops what someone else has deleted meanwhile;
  * leave it `undefined` while loading.
  */
 export function useSelection(existing: ReadonlySet<string> | undefined): Selection {
@@ -35,6 +36,11 @@ export function useSelection(existing: ReadonlySet<string> | undefined): Selecti
   useFocusEffect(
     useCallback(() => {
       if (!active) return;
+      if (Platform.OS === 'web') {
+        const onKeyDown = ({ key }: KeyboardEvent) => key === 'Escape' && stop();
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+      }
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
         stop();
         return true;
@@ -46,12 +52,13 @@ export function useSelection(existing: ReadonlySet<string> | undefined): Selecti
   return useMemo(() => ({ ids, active, start, toggle, toggleAll, stop }), [ids, active, start, toggle, toggleAll, stop]);
 }
 
-/** On a tab: the actions take the place of the tab bar, so that there are never two bars at the bottom. */
+/** On a tab: the actions take the place of the tab bar, so that there are never two bars at the bottom. A sidebar stays. */
 export function useHiddenTabBar(hidden: boolean): void {
   const navigation = useNavigation();
+  const { wide } = useLayout();
   useLayoutEffect(() => {
-    navigation.setOptions({ tabBarStyle: hidden ? { display: 'none' } : undefined });
-  }, [navigation, hidden]);
+    navigation.setOptions({ tabBarStyle: wide ? sidebarStyle : hidden ? { display: 'none' } : undefined });
+  }, [navigation, hidden, wide]);
 }
 
 /** Visible way into the selection, a long press alone would be easy to miss. */

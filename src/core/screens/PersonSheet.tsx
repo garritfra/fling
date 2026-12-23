@@ -1,9 +1,11 @@
-import { Alert, Modal, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Household, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { adminsOf, type Resident } from '../../lib/households';
-import { Button, CommitInput, KeyboardAvoid, Section } from '../../ui/components';
+import { Button, CommitInput, Section } from '../../ui/components';
+import { Alert } from '../../ui/messages';
+import { SheetFrame } from '../../ui/sheets';
 import { createStyles, spacing } from '../../ui/theme';
 import { removeGuest, removeMember, renamePerson, setAdmin } from '../household';
 
@@ -51,63 +53,57 @@ export function PersonSheet({
   }
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoid style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            {person ? (
-              <Section title={t('common.name')}>
-                <CommitInput
-                  value={person.displayName}
-                  onCommit={(text) => renamePerson(household.id, person.id, text)}
-                  accessibilityLabel={t('common.name')}
-                />
-              </Section>
-            ) : (
-              <Section title={name}>
-                <Text style={styles.hint}>{t('household.unnamedText')}</Text>
-              </Section>
-            )}
+    <SheetFrame onClose={onClose}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {person ? (
+          <Section title={t('common.name')}>
+            <CommitInput
+              value={person.displayName}
+              onCommit={(text) => renamePerson(household.id, person.id, text)}
+              accessibilityLabel={t('common.name')}
+            />
+          </Section>
+        ) : (
+          <Section title={name}>
+            <Text style={styles.hint}>{t('household.unnamedText')}</Text>
+          </Section>
+        )}
 
-            {uid && (
-              <Section title={t('household.role')}>
-                <Text style={styles.role}>{role === 'admin' ? t('household.roleAdmin') : t('household.roleMember')}</Text>
-                <Text style={styles.hint}>{t('household.adminHint')}</Text>
-                {managesMembers && role === 'member' && (
-                  <Button
-                    title={t('household.makeAdmin')}
-                    variant="secondary"
-                    onPress={() => setAdmin(household, uid, true)}
-                  />
-                )}
-                {/* One admin always remains. */}
-                {managesMembers && role === 'admin' && admins.length > 1 && (
-                  <Button
-                    title={isMe ? t('household.resignAdmin') : t('household.revokeAdmin')}
-                    variant="secondary"
-                    onPress={() => setAdmin(household, uid, false)}
-                  />
-                )}
-              </Section>
+        {uid && (
+          <Section title={t('household.role')}>
+            <Text style={styles.role}>{role === 'admin' ? t('household.roleAdmin') : t('household.roleMember')}</Text>
+            <Text style={styles.hint}>{t('household.adminHint')}</Text>
+            {managesMembers && role === 'member' && (
+              <Button
+                title={t('household.makeAdmin')}
+                variant="secondary"
+                onPress={() => setAdmin(household, uid, true)}
+              />
             )}
+            {/* One admin always remains. */}
+            {managesMembers && role === 'admin' && admins.length > 1 && (
+              <Button
+                title={isMe ? t('household.resignAdmin') : t('household.revokeAdmin')}
+                variant="secondary"
+                onPress={() => setAdmin(household, uid, false)}
+              />
+            )}
+          </Section>
+        )}
 
-            {!isMe && (!uid || managesMembers) && (
-              <Button title={t('household.removeFrom')} variant="danger" onPress={confirmRemove} />
-            )}
-          </ScrollView>
-          <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>
-            <Button title={t('common.done')} onPress={onClose} />
-          </View>
-        </View>
-      </KeyboardAvoid>
-    </Modal>
+        {!isMe && (!uid || managesMembers) && (
+          <Button title={t('household.removeFrom')} variant="danger" onPress={confirmRemove} />
+        )}
+      </ScrollView>
+      <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>
+        <Button title={t('common.done')} onPress={onClose} />
+      </View>
+    </SheetFrame>
   );
 }
 
 const useStyles = createStyles((colors) => ({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: { maxHeight: '90%', backgroundColor: colors.sheet, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  scroll: { flexShrink: 1 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   content: { padding: spacing.xl, paddingBottom: spacing.l },
   footer: {
     paddingHorizontal: spacing.xl,

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, SectionList, Text, ToastAndroid, View } from 'react-native';
+import { Pressable, ScrollView, SectionList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
 import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
@@ -17,6 +17,7 @@ import { parseAmount, parseIngredientLine } from '../../../lib/parseIngredientLi
 import { formatAmount } from '../../../lib/units';
 import { offerUndo } from '../../../lib/undo';
 import { Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
+import { showToast } from '../../../ui/messages';
 import { afterClosing } from '../../../ui/sheets';
 import {
   Inert,
@@ -170,8 +171,8 @@ export function ShoppingListScreen() {
 
     // If the item only has labels of other lists, it does not appear here. Nobody should have to search for it.
     const existing = new Set(labels.data.map((label) => label.id));
-    if (match && placement(match.labelIds, orderedLabelIds, existing).type === 'hidden' && Platform.OS === 'android') {
-      ToastAndroid.show(t('shopping.addedElsewhere', { name: match.name }), ToastAndroid.SHORT);
+    if (match && placement(match.labelIds, orderedLabelIds, existing).type === 'hidden') {
+      showToast(t('shopping.addedElsewhere', { name: match.name }));
     }
     return true;
   }

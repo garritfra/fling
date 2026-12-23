@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useIngredients } from '../../catalog/api';
 import { useI18n } from '../../i18n';
 import { useRecipes } from '../../modules/recipes/api';
 import { useShoppingItems } from '../../modules/shopping/api';
 import { Button, Input } from '../../ui/components';
+import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { JoinError, joinHousehold, leaveHousehold, normalizeInviteCode } from '../household';
 import { useReadySession } from '../session';

@@ -70,8 +70,8 @@ One-time setup for the **dev project**:
 3. Register the Android app `de.garritfra.fling.dev`, enter the SHA-1 of the debug/EAS keystore
    (`npx eas-cli credentials` shows the EAS fingerprint).
 4. Put `google-services.json` at `firebase/dev/google-services.json`.
-5. Add `"dev": "<project-id>"` to `.firebaserc`, deploy the rules:
-   `npx firebase deploy --only firestore --project dev`.
+5. Add `"dev": "<project-id>"` to `.firebaserc`. CI deploys the rules, indexes and functions to it on
+   every push to `main`, see [`docs/deployment.md`](docs/deployment.md).
 
 The web client ID for Google Sign-In is read automatically from the respective
 `google-services.json` at build time (see `app.config.ts`).
@@ -85,13 +85,31 @@ npx expo run:android          # build and install locally
 npm start                     # Metro for the development build
 ```
 
+### In the browser
+
+```bash
+npm run web                   # with the dev Firebase project, no device or build needed
+```
+
+The web app consists of the same screens. `metro.config.js` replaces `react-native-firebase` with the Firebase JS SDK;
+the few other differences are in `.web.ts(x)` files next to the native ones, and `src/ui/layout.ts` decides how large
+windows are used. Not available in the browser: push notifications, assistant functions and importing recipes from a
+link (browsers do not let a website read the pages of another one). The page itself needs a connection to load; once it
+is open, it also works offline.
+
+CI deploys every push to `main` to [fling-list.web.app](https://fling-list.web.app).
+
 ### With the emulator
 
 ```bash
-npx firebase emulators:start --project <dev-project-id>
-EXPO_PUBLIC_USE_EMULATOR=true npm start
+npm --prefix functions ci     # once
+npm run emulators             # Auth, Firestore, Functions and Cloud Tasks, keeps its data in .emulator-data/
+npm run start:emulator        # Metro; the app shows an "Emulator" badge
+# In the browser instead of the development build: EXPO_PUBLIC_USE_EMULATOR=true npm run web
 # Physical device instead of the Android emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP of your computer>
 ```
+
+Production builds ignore the switch. More in [`docs/deployment.md`](docs/deployment.md).
 
 ### Assistant functions
 
@@ -125,6 +143,15 @@ The workflow is skipped until this one-time setup is done:
 4. `EAS_PROJECT_ID=<project-id> npx eas-cli build --profile development --platform android`, register the
    keystore's SHA-1 in the dev Firebase project (see above) and install the build on the phone.
 
+`.github/workflows/preview-web.yml` does the same for the web app: it comments an address that works in any browser,
+also with the dev Firebase project. One-time setup:
+
+1. `npx firebase init hosting:github --project dev` creates a service account. Store its key as the secret
+   `FIREBASE_SERVICE_ACCOUNT_DEV` and discard the workflow files and changes to `firebase.json` the command makes.
+2. Give the service account the role “Firebase Authentication Admin”, so that Google Sign-In is allowed on the
+   addresses of the previews.
+3. `gh variable set WEB_PREVIEWS --body true`
+
 ## Test APK
 
 `.github/workflows/android-apk.yml` builds a signed production APK (64-bit ARM) for every push to `main` and
@@ -146,10 +173,12 @@ upload key of the previous Flutter app; the key and Play credentials are in the 
    `app.config.ts`. Google Play accepts each `versionCode` only once.
 2. Update `CHANGELOG.md` and commit with the name of the version.
 3. `git tag -a v<version> -m "$(git shortlog <last tag>..HEAD)"` and `git push --follow-tags`.
-4. Upload to the beta track: `gh workflow run release-android.yml --ref v<version> -f lane=beta`
-5. Test the beta, then release it to everyone:
+4. Pushing the tag starts "Deploy to prod" (rules, indexes, Cloud Functions). Approve it on GitHub and wait
+   for it to finish.
+5. Upload to the beta track: `gh workflow run release-android.yml --ref v<version> -f lane=beta`
+6. Test the beta, then release it to everyone:
    `gh workflow run release-android.yml --ref v<version> -f lane=promote_to_production`
-6. Create a GitHub release with the version's changelog.
+7. Create a GitHub release with the version's changelog.
 
 Google Sign-In only works if the SHA-1 of the Play app signing key is registered in the Firebase project
 `fling-list` (it has been since 1.0.0). After that, `firebase/prod/google-services.json` must be
@@ -158,7 +187,9 @@ downloaded again.
 The app icon is stored as SVG in `assets/icon-src/`; the PNGs in `assets/images/` are generated from it
 with `rsvg-convert -w 1024 -h 1024`.
 
-The CI workflow deploys security rules and indexes to `fling-list` on every push to `main`.
+Security rules, indexes and Cloud Functions are deployed by GitHub Actions only: to the dev project on every
+push to `main`, to `fling-list` for every version tag after approval. Stages, sign-in and the one-time
+setup are described in [`docs/deployment.md`](docs/deployment.md).
 
 EAS is not set up; `eas.json` only contains a profile for development builds. EAS Update
 (hotfixes without the Play Store) is enabled in `app.config.ts` as soon as `EAS_PROJECT_ID` is set.
@@ -166,12 +197,8 @@ EAS is not set up; `eas.json` only contains a profile for development builds. EA
 ### Cloud Functions
 
 The Cloud Functions in `functions/` report additions to the shopping list and delete households that everyone
-has left. CI tests them (`npm run test:functions`), but does not deploy them:
-
-```sh
-npm --prefix functions ci
-npx firebase deploy --only functions:notifications --project prod
-```
+has left. CI tests them (`npm run test:functions`) and deploys them together with the rules, see
+[`docs/deployment.md`](docs/deployment.md).
 
 They are a codebase of their own (`notifications`), so deploying them leaves the functions of the old app
 alone. They need the Blaze plan and the Cloud Tasks API.
@@ -192,7 +219,7 @@ npm --prefix functions run delete-empty-households -- --project fling-list --del
   import (`src/legacy/`, specification 6.6) and never deletes it; it only adds `importedInto` to the old
   household. The indexes in `firestore.indexes.json` and the Cloud Functions in `us-central1` are only
   needed for the old app, the parts of `firestore.rules` marked “Legacy” for both.
-- The Firestore emulator test uses `firebase@13.1.0` as a devDependency. The version must match the one
+- The app in the browser and the Firestore emulator test use `firebase`, pinned to an exact version. It must match the one
   that ships with `@react-native-firebase/app`, otherwise `@firebase/rules-unit-testing` loads two
   copies of the compat SDK.
 - iOS is not set up (missing `GoogleService-Info.plist`, “Sign in with Apple” for the App Store).

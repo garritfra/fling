@@ -344,6 +344,7 @@ export const de: Translations = {
   'form.openItem': 'Artikel öffnen',
   'form.removeLine': 'Zeile entfernen',
   'common.close': 'Schließen',
+  'common.copied': 'Kopiert',
   'common.more': 'Weitere Aktionen für {name}',
   'common.rename': 'Umbenennen',
   'common.edit': 'Bearbeiten',
@@ -434,4 +435,5 @@ export const de: Translations = {
   'invite.sheetTitle': 'Einladung',
   'invite.code': 'Code {code}',
   'invite.open': 'Offene Einladung · gültig bis {time} Uhr',
+  'dev.emulator': 'Emulator',
 };
