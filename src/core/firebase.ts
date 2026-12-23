@@ -1,14 +1,23 @@
 import { getApp } from '@react-native-firebase/app';
 import { connectAuthEmulator, getAuth } from '@react-native-firebase/auth';
 import { connectFirestoreEmulator, initializeFirestore, writeBatch } from '@react-native-firebase/firestore';
+import Constants from 'expo-constants';
+import { emulatorHost } from '../lib/emulator';
 
 // Offline persistence is enabled by default in react-native-firebase.
 export const auth = getAuth();
 export const db = initializeFirestore(getApp(), { ignoreUndefinedProperties: true });
 
-if (process.env.EXPO_PUBLIC_USE_EMULATOR === 'true') {
-  // 10.0.2.2 is the host machine as seen from the Android emulator.
-  const host = process.env.EXPO_PUBLIC_EMULATOR_HOST ?? '10.0.2.2';
+// Expo only inlines these variables when they are written out in full.
+const host = emulatorHost(Constants.expoConfig?.extra?.variant, {
+  useEmulator: process.env.EXPO_PUBLIC_USE_EMULATOR,
+  host: process.env.EXPO_PUBLIC_EMULATOR_HOST,
+});
+
+/** Whether the app talks to the local Firebase emulators instead of a real project (`npm run start:emulator`). */
+export const usesEmulator = host !== null;
+
+if (host !== null) {
   connectAuthEmulator(auth, `http://${host}:9099`);
   connectFirestoreEmulator(db, host, 8080);
 }

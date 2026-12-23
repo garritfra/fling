@@ -30,27 +30,13 @@ jobs:
       - run: npm --prefix functions run typecheck
       - run: npm run test:functions
 
-  deploy:
-    name: deploy (firestore rules + indexes)
+  # Keeps the dev project at the state of main. Prod follows with a version tag, see deploy-prod.yml.
+  deploy-dev:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --no-audit
-      - name: Deploy to Firebase
-        run: |
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp_key.json"
-          # The secret may contain the JSON directly or base64-encoded.
-          if jq empty <<< "$GCP_SA_KEY" 2>/dev/null; then
-            echo "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
-          else
-            echo "$GCP_SA_KEY" | base64 --decode > "$GOOGLE_APPLICATION_CREDENTIALS"
-          fi
-          npx firebase deploy --only firestore --project prod --non-interactive
-        env:
-          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-firebase.yml
+    with:
+      stage: dev

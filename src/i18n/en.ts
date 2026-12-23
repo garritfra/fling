@@ -407,4 +407,5 @@ export const en = {
   'invite.sheetTitle': 'Invitation',
   'invite.code': 'Code {code}',
   'invite.open': 'Open invitation · valid until {time}',
+  'dev.emulator': 'Emulator',
 };

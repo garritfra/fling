@@ -1,0 +1,20 @@
+name: Deploy to prod
+
+# Security rules, indexes and Cloud Functions for the real project. Runs for every version tag, before
+# the app is released, and waits for approval (environment "prod"). Start it by hand for a fix that
+# cannot wait for a release: `gh workflow run deploy-prod.yml --ref main`.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-firebase.yml
+    with:
+      stage: prod
