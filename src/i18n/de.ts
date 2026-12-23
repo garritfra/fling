@@ -320,6 +320,7 @@ export const de: Translations = {
   'form.openItem': 'Artikel öffnen',
   'form.removeLine': 'Zeile entfernen',
   'common.close': 'Schließen',
+  'common.copied': 'Kopiert',
   'common.more': 'Weitere Aktionen für {name}',
   'common.rename': 'Umbenennen',
   'common.edit': 'Bearbeiten',

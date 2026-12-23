@@ -11,6 +11,7 @@ function deviceInfo(): Pick<FeedbackInfo, 'device' | 'system'> {
   if (Platform.OS === 'ios') {
     return { device: Platform.isPad ? 'iPad' : 'iPhone', system: `iOS ${Platform.Version}` };
   }
+  if (Platform.OS === 'web') return { device: 'Browser', system: navigator.userAgent };
   return { device: Platform.OS, system: String(Platform.Version ?? '') };
 }
 

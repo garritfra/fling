@@ -25,6 +25,8 @@ import { useSession } from './session';
 const CHANNEL_ID = 'shopping';
 const ASKED_KEY = 'fling:notifications:asked';
 
+export const hasNotifications = true;
+
 /** Whether notifications are allowed; `undefined` while unknown. Follows changes in the system settings. */
 export function useNotificationPermission() {
   const [allowed, setAllowed] = useState<boolean>();

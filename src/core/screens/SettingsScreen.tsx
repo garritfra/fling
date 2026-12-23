@@ -2,16 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { changeLanguage, languages, useI18n, type Language } from '../../i18n';
 import { useLegacyImport } from '../../legacy/LegacyImport';
 import { Card, Row, Section } from '../../ui/components';
+import { Alert } from '../../ui/messages';
 import { Sheet } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import { signOut } from '../auth';
 import { openFeedback } from '../feedback';
-import { useNotificationPermission } from '../notifications';
+import { hasNotifications, useNotificationPermission } from '../notifications';
 import { useReadySession } from '../session';
 
 /** Each language is listed under its own name, so it can be found in any setting. */
@@ -43,14 +44,16 @@ export function SettingsScreen() {
               chevron
               onPress={() => setChoosingLanguage(true)}
             />
-            <Row
-              title={t('notifications.title')}
-              detail={t(notifications.allowed ? 'notifications.on' : 'notifications.off')}
-              icon="notifications-outline"
-              value={notifications.allowed === undefined ? undefined : t(notifications.allowed ? 'common.on' : 'common.off')}
-              chevron
-              onPress={() => void notifications.change()}
-            />
+            {hasNotifications && (
+              <Row
+                title={t('notifications.title')}
+                detail={t(notifications.allowed ? 'notifications.on' : 'notifications.off')}
+                icon="notifications-outline"
+                value={notifications.allowed === undefined ? undefined : t(notifications.allowed ? 'common.on' : 'common.off')}
+                chevron
+                onPress={() => void notifications.change()}
+              />
+            )}
           </Card>
         </Section>
 

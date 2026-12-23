@@ -1,15 +1,15 @@
-import { getApp } from '@react-native-firebase/app';
-import { connectAuthEmulator, getAuth } from '@react-native-firebase/auth';
-import { connectFirestoreEmulator, initializeFirestore, writeBatch } from '@react-native-firebase/firestore';
+import { connectAuthEmulator } from '@react-native-firebase/auth';
+import { connectFirestoreEmulator, writeBatch } from '@react-native-firebase/firestore';
+import { Platform } from 'react-native';
+import { auth, db } from './firebaseApp';
 
-// Offline persistence is enabled by default in react-native-firebase.
-export const auth = getAuth();
-export const db = initializeFirestore(getApp(), { ignoreUndefinedProperties: true });
+export { auth, db };
 
 if (process.env.EXPO_PUBLIC_USE_EMULATOR === 'true') {
   // 10.0.2.2 is the host machine as seen from the Android emulator.
-  const host = process.env.EXPO_PUBLIC_EMULATOR_HOST ?? '10.0.2.2';
-  connectAuthEmulator(auth, `http://${host}:9099`);
+  const host = process.env.EXPO_PUBLIC_EMULATOR_HOST ?? (Platform.OS === 'web' ? 'localhost' : '10.0.2.2');
+  // The warning in the browser would cover the tab bar.
+  connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
   connectFirestoreEmulator(db, host, 8080);
 }
 

@@ -1,7 +1,6 @@
 import { onAuthStateChanged, type User } from '@react-native-firebase/auth';
 import { collection, query, where } from '@react-native-firebase/firestore';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert } from 'react-native';
 import { Household, Person, type WithId } from '../../schema';
 import { isDeletingAccount } from './account';
 import { auth, db } from './firebase';
@@ -12,6 +11,7 @@ import { createHousehold } from './household';
 import { householdCollection } from './paths';
 import { t } from '../i18n/core';
 import { useQuery } from './useQuery';
+import { Alert } from '../ui/messages';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'needsPerson' | 'ready';
 

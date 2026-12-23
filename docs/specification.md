@@ -39,7 +39,8 @@ Deliberately not part of the project (until further notice):
 | Client | Expo (React Native) with TypeScript, development build | One language for app and schema, Android/iOS/web possible |
 | UI language | English and German; texts live in `src/i18n/en.ts` and `src/i18n/de.ts` | The device language is the default, the choice is stored per device (see 6.1) |
 | Backend | Firebase: Auth + Firestore | Offline cache, write queue and realtime built in, no additional service |
-| Firebase SDK | `react-native-firebase` | The web SDK has no real offline persistence in React Native |
+| Firebase SDK | `react-native-firebase`, in the browser the Firebase JS SDK | The web SDK has no real offline persistence in React Native, but it does in browsers. Both have the same functions, so the code is shared |
+| Web app | The same screens with `react-native-web`, on Firebase Hosting | For people without Android and for trying out changes without a release. Differences stay in `.web` files and shared components |
 | Sign-in | Google Sign-In; email and password only for existing accounts | Both use Android, no password needed. Accounts from the Flutter app only have email and password |
 | Firestore region | `europe-west3` (Frankfurt) | **Cannot be changed later** |
 | Plan | Spark (free) | No need for Functions or Storage in the MVP |

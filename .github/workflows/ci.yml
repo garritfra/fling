@@ -25,10 +25,36 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run build:web
       - run: npm run test:rules
       - run: npm --prefix functions ci --no-audit
       - run: npm --prefix functions run typecheck
       - run: npm run test:functions
+
+  deploy-web:
+    name: deploy (web app)
+    # After the rules, which the new version may need.
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    env:
+      APP_VARIANT: production
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run build:web
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FLING_LIST }}
+          projectId: fling-list
+          channelId: live
 
   deploy:
     name: deploy (firestore rules + indexes)

@@ -1,6 +1,6 @@
-import { Alert } from 'react-native';
 import { t } from '../i18n';
 import { firstNames } from '../lib/selection';
+import { Alert } from './messages';
 
 /** Asks before something with consequences. The button says what happens, never just "OK". */
 export function confirm({

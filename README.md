@@ -85,11 +85,25 @@ npx expo run:android          # build and install locally
 npm start                     # Metro for the development build
 ```
 
+### In the browser
+
+```bash
+npm run web                   # with the dev Firebase project, no device or build needed
+```
+
+The web app consists of the same screens. `metro.config.js` replaces `react-native-firebase` with the Firebase JS SDK;
+the few other differences are in `.web.ts(x)` files next to the native ones, and `src/ui/layout.ts` decides how large
+windows are used. Not available in the browser: push notifications, assistant functions and importing recipes from a
+link (browsers do not let a website read the pages of another one). The page itself needs a connection to load; once it
+is open, it also works offline.
+
+CI deploys every push to `main` to [fling-list.web.app](https://fling-list.web.app).
+
 ### With the emulator
 
 ```bash
 npx firebase emulators:start --project <dev-project-id>
-EXPO_PUBLIC_USE_EMULATOR=true npm start
+EXPO_PUBLIC_USE_EMULATOR=true npm start    # or: npm run web
 # Physical device instead of the Android emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP of your computer>
 ```
 
@@ -124,6 +138,15 @@ The workflow is skipped until this one-time setup is done:
    expo.dev.
 4. `EAS_PROJECT_ID=<project-id> npx eas-cli build --profile development --platform android`, register the
    keystore's SHA-1 in the dev Firebase project (see above) and install the build on the phone.
+
+`.github/workflows/preview-web.yml` does the same for the web app: it comments an address that works in any browser,
+also with the dev Firebase project. One-time setup:
+
+1. `npx firebase init hosting:github --project dev` creates a service account. Store its key as the secret
+   `FIREBASE_SERVICE_ACCOUNT_DEV` and discard the workflow files and changes to `firebase.json` the command makes.
+2. Give the service account the role “Firebase Authentication Admin”, so that Google Sign-In is allowed on the
+   addresses of the previews.
+3. `gh variable set WEB_PREVIEWS --body true`
 
 ## Test APK
 
