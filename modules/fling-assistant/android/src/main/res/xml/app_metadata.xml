@@ -1,0 +1,3 @@
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+  appfn:displayDescription="@string/assistant_description"
+  appfn:instructions="Fling manages a household's shared shopping list and recipes: adding, reading and checking off shopping items, finding and reading recipes, and adding a recipe's ingredients to the shopping list. All functions work on the household that is active in the app. There is one shopping list per household. checkOffShoppingItems takes item IDs from getShoppingList. getRecipe and addRecipeToShoppingList take recipe IDs from searchRecipes." />

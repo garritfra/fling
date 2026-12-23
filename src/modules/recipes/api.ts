@@ -1,8 +1,12 @@
 import { Timestamp, deleteDoc, doc, query, setDoc, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import { Recipe, RecipeDraft, type RecipeDraftSource, type WithId } from '../../../schema';
+import { createIngredient } from '../../catalog/api';
 import { db, fireAndForget } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
 import { useQuery } from '../../core/useQuery';
+import { normalizeName } from '../../lib/catalog';
+import { addShoppingItems } from '../shopping/api';
+import type { ShoppingCandidate } from './shopping';
 
 /**
  * Public interface of the recipe module. As everywhere: writes without await, they reach the local
@@ -68,6 +72,35 @@ export function updateRecipe(householdId: string, existing: WithId<Recipe>, reci
 
 export function deleteRecipe(householdId: string, recipeId: string): void {
   fireAndForget(deleteDoc(doc(recipesCollection(householdId), recipeId)));
+}
+
+/**
+ * Adds the selected ingredients of recipes to the shopping list, one entry per ingredient and recipe.
+ * They are only combined when the list is displayed. Returns the item id of every candidate, in order.
+ */
+export function addCandidatesToShoppingList(
+  householdId: string,
+  selection: { recipeId: string; candidates: ShoppingCandidate[] }[],
+  personId: string,
+): string[] {
+  // Items that no longer exist (deleted) are created again here, once per name.
+  const created = new Map<string, string>();
+  const idFor = (candidate: ShoppingCandidate) => {
+    if (candidate.ingredientId) return candidate.ingredientId;
+    const key = normalizeName(candidate.name);
+    const id = created.get(key) ?? createIngredient(householdId, candidate.name);
+    created.set(key, id);
+    return id;
+  };
+  return selection.flatMap(({ recipeId, candidates }) => {
+    const items = candidates.map((candidate) => ({
+      ingredientId: idFor(candidate),
+      amount: candidate.amount,
+      unit: candidate.unit,
+    }));
+    if (items.length > 0) addShoppingItems(householdId, items, { type: 'recipe', recipeId }, personId);
+    return items.map((item) => item.ingredientId);
+  });
 }
 
 /** When merging catalog items: moves recipes to the remaining item. */

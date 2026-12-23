@@ -1,0 +1,24 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+  <application>
+    <!-- FlingAssistantService is generated from BaseAssistantService. Only the system can bind to it. -->
+    <service
+      android:name="de.garritfra.fling.assistant.FlingAssistantService"
+      android:exported="true"
+      android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+      tools:targetApi="36">
+      <property
+        android:name="android.app.appfunctions.schema"
+        android:value="app_functions_schema.xsd" />
+      <property
+        android:name="android.app.appfunctions.v2"
+        android:value="fling_assistant_service.xml" />
+      <intent-filter>
+        <action android:name="android.app.appfunctions.AppFunctionService" />
+      </intent-filter>
+    </service>
+    <property
+      android:name="android.app.appfunctions.app_metadata"
+      android:resource="@xml/app_metadata" />
+  </application>
+</manifest>

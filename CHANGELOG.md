@@ -10,6 +10,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Assistants on the phone can use Fling, on Android 16 and later: add, read and check off shopping items, find and read recipes, and add the ingredients of a recipe to the shopping list. Gemini needs to support this on your device; Google is still rolling it out (#724)
 - The shopping list suggests items of the household while you type. Tap one to add it, including the amount typed so far (#691)
 
 ### Fixed

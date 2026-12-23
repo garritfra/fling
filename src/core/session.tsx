@@ -7,7 +7,7 @@ import { isDeletingAccount } from './account';
 import { auth, db } from './firebase';
 import { migrateHouseholdToLabels } from '../catalog/seed';
 import { openHouseholds, pickHousehold } from '../lib/households';
-import { useDeviceValue } from './deviceStorage';
+import { activeHouseholdKey, useDeviceValue } from './deviceStorage';
 import { createHousehold } from './household';
 import { householdCollection } from './paths';
 import { t } from '../i18n/core';
@@ -52,7 +52,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
   const households = useMemo(() => openHouseholds(memberships.data), [memberships.data]);
 
-  const [storedId, setActiveHousehold] = useDeviceValue(`fling:household:${uid}`);
+  const [storedId, setActiveHousehold] = useDeviceValue(activeHouseholdKey(uid));
   // A household that was just created or joined may still be missing from the query. Until it
   // arrives, the previous one stays active.
   const [shownId, setShownId] = useState<string>();

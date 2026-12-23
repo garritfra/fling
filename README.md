@@ -19,6 +19,7 @@ Existing households have to activate “Recipes” there once; new ones have it 
 ## Structure
 
 ```
+index.ts                 Entry point: router and assistant functions
 schema/                  Zod data model (single source of truth)
 firestore.rules          Security rules
 src/app/                 Routes (Expo Router), only thin re-exports
@@ -28,8 +29,10 @@ src/i18n/                UI texts in English and German
 src/lib/                 Pure logic: parser, units, catalog matching, lists, starter content
 src/modules/shopping/    Shopping list module (api.ts = public interface for other modules)
 src/modules/recipes/     Recipes module: import, form, scaling, cooking mode, adding to the shopping list
+src/assistant/           What assistants such as Gemini can do in the app (runs without the UI)
 src/legacy/              Welcome and import of lists and templates from the Flutter app
 src/modules/index.ts     Module registry (one tab per module, controlled by household.activeModules)
+modules/fling-assistant/ Native Android module: offers src/assistant/ to the system as AppFunctions
 test/unit/               Unit tests (vitest)
 test/rules/              Security rules tests against the Firestore emulator
 ```
@@ -87,6 +90,21 @@ npm start                     # Metro for the development build
 npx firebase emulators:start --project <dev-project-id>
 EXPO_PUBLIC_USE_EMULATOR=true npm start
 # Physical device instead of the Android emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP of your computer>
+```
+
+### Assistant functions
+
+Assistants reach the app through [AppFunctions](https://developer.android.com/ai/appfunctions) (Android 16+).
+A function consists of its declaration in `BaseAssistantService.kt`, whose comments the assistant reads, and
+the action of the same name in `src/assistant/actions.ts`. Changes to the Kotlin part need a new build.
+
+Without an assistant, call them on a device or emulator with Android 17:
+
+```bash
+adb shell cmd app_function list-app-functions --package de.garritfra.fling.dev
+adb shell "cmd app_function execute-app-function --package de.garritfra.fling.dev \
+  --function 'de.garritfra.fling.assistant.BaseAssistantService#addShoppingItems' \
+  --parameters '{\"items\":[\"2 l milk\"]}'"
 ```
 
 ### Pull request previews
