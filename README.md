@@ -162,13 +162,25 @@ The CI workflow deploys security rules and indexes to `fling-list` on every push
 EAS is not set up; `eas.json` only contains a profile for development builds. EAS Update
 (hotfixes without the Play Store) is enabled in `app.config.ts` as soon as `EAS_PROJECT_ID` is set.
 
+### Push notifications
+
+The Cloud Functions in `functions/` report additions to the shopping list. CI does not deploy them:
+
+```sh
+npm --prefix functions ci
+npx firebase deploy --only functions:notifications --project prod
+```
+
+They are a codebase of their own (`notifications`), so deploying them leaves the functions of the old app
+alone. They need the Blaze plan and the Cloud Tasks API.
+
 ## Notes
 
 - **The previous Flutter app (0.11.x) keeps running on the same project `fling-list`**, as an app and on
   the web. The new app reads its data (`users`, `households/{id}/members`, `lists`, `templates`) only for the
   import (`src/legacy/`, specification 6.6) and never deletes it; it only adds `importedInto` to the old
-  household. The indexes in `firestore.indexes.json` and the deployed Cloud Functions are only needed
-  for the old app, the parts of `firestore.rules` marked “Legacy” for both.
+  household. The indexes in `firestore.indexes.json` and the Cloud Functions in `us-central1` are only
+  needed for the old app, the parts of `firestore.rules` marked “Legacy” for both.
 - The Firestore emulator test uses `firebase@13.1.0` as a devDependency. The version must match the one
   that ships with `@react-native-firebase/app`, otherwise `@firebase/rules-unit-testing` loads two
   copies of the compat SDK.

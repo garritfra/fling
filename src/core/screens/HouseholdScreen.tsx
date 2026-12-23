@@ -24,6 +24,7 @@ import {
   revokeInvite,
   setModuleActive,
 } from '../household';
+import { useNotificationPermission } from '../notifications';
 import { useReadySession } from '../session';
 import { PersonSheet } from './PersonSheet';
 
@@ -36,6 +37,7 @@ export function HouseholdScreen() {
   const styles = useStyles();
   const { user, households, household, setActiveHousehold, me, people } = useReadySession();
   const legacy = useLegacyImport();
+  const notifications = useNotificationPermission();
   const [guestName, setGuestName] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [invite, setInvite] = useState<WithId<Invite> | null>(null);
@@ -310,6 +312,15 @@ export function HouseholdScreen() {
               />
             ))}
           </View>
+        </Section>
+
+        <Section title={t('notifications.title')}>
+          <Text style={styles.muted}>{t(notifications.allowed ? 'notifications.on' : 'notifications.off')}</Text>
+          <Button
+            title={t(notifications.allowed ? 'notifications.settings' : 'notifications.turnOn')}
+            variant="secondary"
+            onPress={() => void notifications.change()}
+          />
         </Section>
 
         <Section title={t('account.title')}>

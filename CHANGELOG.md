@@ -10,6 +10,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Get a notification when others add something to the shopping list. Several additions in a row are reported together (#723)
+- Items that others have added since you last looked at the shopping list are marked “New” (#723)
 - Assistants on the phone can use Fling, on Android 16 and later: add, read and check off shopping items, find and read recipes, and add the ingredients of a recipe to the shopping list. Gemini needs to support this on your device; Google is still rolling it out (#724)
 - The shopping list suggests items of the household while you type. Tap one to add it, including the amount typed so far (#691)
 - Select several shopping list entries, items, recipes, labels or lists at once: long-press an entry or tap “Select”. Then delete them together, check off entries, change the labels and pantry setting of items, merge items or labels, or put recipes on the shopping list (#721)

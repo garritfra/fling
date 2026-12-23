@@ -105,6 +105,11 @@ service cloud.firestore {
     // Legacy: user profile of the old app.
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
+
+      // Not legacy: devices that receive push notifications. The ID is the FCM token.
+      match /devices/{token} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
     }
 
     match /households/{hid} {

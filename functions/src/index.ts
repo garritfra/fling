@@ -1,0 +1,117 @@
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore';
+import { getFunctions } from 'firebase-admin/functions';
+import { getMessaging, type TokenMessage } from 'firebase-admin/messaging';
+import { logger, setGlobalOptions } from 'firebase-functions';
+import { onDocumentCreated } from 'firebase-functions/firestore';
+import { onTaskDispatched } from 'firebase-functions/tasks';
+import { addToBurst, type Burst } from './burst.js';
+import { addedMessage, type AddedItem, type Person } from './message.js';
+
+const REGION = 'europe-west1';
+/** Same ID as in src/core/notifications.ts. */
+const CHANNEL_ID = 'shopping';
+/** Clocks differ a little: a task must not find its own burst not due yet, since no other one follows. */
+const CLOCK_TOLERANCE_MS = 5_000;
+/** gRPC status: the document has changed since it was read. */
+const FAILED_PRECONDITION = 9;
+
+initializeApp();
+const db = getFirestore();
+setGlobalOptions({ region: REGION, maxInstances: 10 });
+
+/** Only used by these functions; the security rules give nobody access. */
+const burstRef = (householdId: string) => db.doc(`shoppingBursts/${householdId}`);
+
+/** Collects what is added to a shopping list and schedules the notification about it. */
+export const collectAddedItem = onDocumentCreated('households/{householdId}/shoppingItems/{itemId}', async (event) => {
+  const { householdId, itemId } = event.params;
+  // Brought back with "Undo": nothing new for the others.
+  if (event.data?.get('restored')) return;
+  const household = await db.doc(`households/${householdId}`).get();
+  if ((household.get('memberUids') ?? []).length < 2) return;
+
+  const dueAt = await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(burstRef(householdId));
+    const burst = addToBurst(snapshot.data() as Burst | undefined, itemId, Date.now());
+    transaction.set(burstRef(householdId), burst);
+    return burst.dueAt;
+  });
+  await getFunctions()
+    .taskQueue(`locations/${REGION}/functions/notifyAboutAddedItems`)
+    .enqueue({ householdId }, { scheduleTime: new Date(dueAt) });
+});
+
+/** Runs once per addition. Only the last one of a burst finds it due, the others do nothing. */
+export const notifyAboutAddedItems = onTaskDispatched<{ householdId: string }>(
+  { retryConfig: { maxAttempts: 5, minBackoffSeconds: 30 } },
+  async ({ data: { householdId } }) => {
+    const snapshot = await burstRef(householdId).get();
+    const burst = snapshot.data() as Burst | undefined;
+    if (!burst || Date.now() < burst.dueAt - CLOCK_TOLERANCE_MS) return;
+
+    const messages = await messagesFor(householdId, burst.itemIds);
+    try {
+      await burstRef(householdId).delete({ lastUpdateTime: snapshot.updateTime });
+    } catch (error) {
+      // Something was added in this moment. Its own task reports everything together.
+      if ((error as { code?: unknown }).code === FAILED_PRECONDITION) return;
+      throw error;
+    }
+    await send(messages);
+  },
+);
+
+async function messagesFor(householdId: string, itemIds: string[]): Promise<TokenMessage[]> {
+  const household = db.doc(`households/${householdId}`);
+  const [householdDoc, peopleDocs, itemDocs] = await Promise.all([
+    household.get(),
+    household.collection('people').get(),
+    db.getAll(...itemIds.map((id) => household.collection('shoppingItems').doc(id))),
+  ]);
+  // Removed or bought in the meantime: no longer worth a notification.
+  const items = itemDocs.filter((doc) => doc.exists && !doc.get('checkedAt')).map((doc) => doc.data() as AddedItem);
+  if (items.length === 0) return [];
+
+  const ingredientIds = [...new Set(items.map((item) => item.ingredientId))];
+  const ingredientDocs = await db.getAll(...ingredientIds.map((id) => household.collection('ingredients').doc(id)));
+  const itemNames = new Map(ingredientDocs.filter((doc) => doc.exists).map((doc) => [doc.id, String(doc.get('name'))]));
+  const people = new Map(peopleDocs.docs.map((doc) => [doc.id, doc.data() as Person]));
+
+  const memberUids: string[] = householdDoc.get('memberUids') ?? [];
+  const perMember = await Promise.all(
+    memberUids.map(async (uid) => {
+      const devices = await db.collection(`users/${uid}/devices`).get();
+      return devices.docs.flatMap((device: DocumentSnapshot): TokenMessage[] => {
+        const body = addedMessage(uid, items, people, itemNames, device.get('language') === 'de' ? 'de' : 'en');
+        if (!body) return [];
+        return [
+          {
+            token: device.id,
+            notification: { title: String(householdDoc.get('name')), body },
+            data: { householdId, uid },
+            android: { priority: 'high', notification: { channelId: CHANNEL_ID } },
+          },
+        ];
+      });
+    }),
+  );
+  return perMember.flat();
+}
+
+/** Sends the messages and forgets devices on which the app no longer exists. */
+async function send(messages: TokenMessage[]): Promise<void> {
+  if (messages.length === 0) return;
+  const { responses } = await getMessaging().sendEach(messages);
+  await Promise.all(
+    responses.map(async ({ error }, i) => {
+      if (!error) return;
+      const { token, data } = messages[i];
+      if (error.code === 'messaging/registration-token-not-registered') {
+        await db.doc(`users/${data!.uid}/devices/${token}`).delete();
+      } else {
+        logger.warn('Could not send a notification', error);
+      }
+    }),
+  );
+}

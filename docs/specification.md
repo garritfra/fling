@@ -30,7 +30,7 @@ Deliberately not part of the project (until further notice):
 - Lists with their own entries that are not shopping, e.g. packing lists (see section 9)
 - Recipes invented freely by AI
 - A plugin system with dynamically loaded modules
-- Cloud Functions and Cloud Storage in the MVP
+- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2)
 
 ## 3. Architecture decisions
 
@@ -76,6 +76,8 @@ households/{householdId}
   mealPlanEntries/{entryId}
   private/integration
 invites/{code}
+users/{uid}/devices/{token}      // devices for push notifications: language, updatedAt
+shoppingBursts/{householdId}     // additions not reported yet, only for the Cloud Functions
 ```
 
 ### Types
@@ -141,6 +143,7 @@ interface ShoppingItem {
   checkedBy?: string;          // personId
   createdAt: Timestamp;
   createdBy: string;           // personId
+  restored?: boolean;          // brought back with “Undo”: neither reported nor marked as new
 }
 
 type MealPlanStatus = 'suggested' | 'planned' | 'transferred' | 'cooked';
@@ -219,6 +222,8 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - Grouped by `ingredientId`, with a total per dimension within each group.
   - Units that cannot be converted appear side by side: “Parsley – 200 g + 1 bunch”.
   - The item sheet shows the sources of a group (amount, origin, person). There, the amount of each entry can be changed, the entry deleted or moved to another item; the origin “Recipe” leads to the recipe.
+- **New entries:** items that others have added since the last visit are marked “New” until the user leaves the list. Each device remembers the IDs of the entries it has shown. Entries hidden by the selected list stay new.
+- **Push notifications:** the other members are told when something is added (“Lia added Milk and Eggs”). Additions are collected per household and reported together after two minutes without another one, at the latest after ten minutes. Own additions and entries that are already checked off or removed again are left out. The app asks for permission once, as soon as a household has a second member, and does not show notifications while it is open.
 - Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all lists.
 - Checked entries appear under “Done”; a list only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current list shows.
 - If a recipe needs an item that is already checked off, a new, open entry is created.

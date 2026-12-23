@@ -92,7 +92,7 @@ export function deleteShoppingItems(householdId: string, items: WithId<ShoppingI
   return () =>
     writeAll(
       items.map(({ id, ...entry }) => (batch) => {
-        batch.set(doc(col, id), entry);
+        batch.set(doc(col, id), { ...entry, restored: true });
       }),
     );
 }

@@ -12,6 +12,7 @@ import {
 } from '@react-native-firebase/auth';
 import Constants from 'expo-constants';
 import { currentLanguage } from '../i18n/core';
+import { unregisterDevice } from './devices';
 import { auth } from './firebase';
 
 // The web client id comes from google-services.json (see app.config.ts).
@@ -70,6 +71,7 @@ export async function forgetGoogleAccount(): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  await unregisterDevice();
   await forgetGoogleAccount();
   await firebaseSignOut(auth);
 }

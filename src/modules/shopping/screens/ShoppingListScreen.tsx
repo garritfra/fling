@@ -38,6 +38,7 @@ import {
   setShoppingItemAmount,
   useShoppingItems,
 } from '../api';
+import { useUnread } from '../useUnread';
 import { buildListView, formatTotals, type ShoppingGroup } from '../grouping';
 
 interface Section {
@@ -54,12 +55,12 @@ export function ShoppingListScreen() {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const { household, me } = useReadySession();
+  const { user, household, me } = useReadySession();
   const hid = household.id;
   const ingredients = useIngredients(hid);
   const labels = useLabels(hid);
   const lists = useLists(hid);
-  const items = useShoppingItems(hid);
+  const items = useShoppingItems(hid, true);
   const recipes = useRecipes(hid);
 
   // The device remembers which list is selected, the lists themselves belong to the household.
@@ -85,6 +86,19 @@ export function ShoppingListScreen() {
   const view = useMemo(
     () => buildListView(items.data, ingredients.data, labels.data, orderedLabelIds),
     [items.data, ingredients.data, labels.data, orderedLabelIds],
+  );
+
+  const shownIds = useMemo(
+    () => new Set([...view.sections.flatMap((s) => s.groups), ...view.unlabeled, ...view.done].flatMap((g) => g.items.map((item) => item.id))),
+    [view],
+  );
+  const unread = useUnread(
+    `fling:seen:${user.uid}:${hid}`,
+    items.data,
+    // Until the remembered list is known, the view shows all entries.
+    items.loaded && !items.fromCache && shownStoredId !== undefined,
+    shownIds,
+    me.id,
   );
 
   const sections = useMemo(() => {
@@ -203,6 +217,7 @@ export function ShoppingListScreen() {
           sections={sections}
           hiddenCount={view.hiddenCount}
           loaded={items.loaded}
+          unread={unread}
           onCheck={check}
           onOpen={open}
           onShowAll={showAll}
@@ -482,6 +497,7 @@ const GroupList = memo(function GroupList({
   sections,
   hiddenCount,
   loaded,
+  unread,
   onCheck,
   onOpen,
   onShowAll,
@@ -494,6 +510,8 @@ const GroupList = memo(function GroupList({
   sections: Section[];
   hiddenCount: number;
   loaded: boolean;
+  /** Ingredient IDs that others have added since the last visit. */
+  unread: Set<string>;
   onCheck: (ingredientId: string, checked: boolean) => void;
   onOpen: (ingredientId: string, done: boolean) => void;
   onShowAll: () => void;
@@ -507,10 +525,11 @@ const GroupList = memo(function GroupList({
   const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
+  const extraData = useMemo(() => ({ selected, unread }), [selected, unread]);
   return (
     <SectionList
       sections={sections}
-      extraData={selected}
+      extraData={extraData}
       keyExtractor={(group) => group.ingredientId}
       contentContainerStyle={styles.list}
       stickySectionHeadersEnabled={false}
@@ -547,6 +566,7 @@ const GroupList = memo(function GroupList({
           name={group.name}
           amount={formatTotals(group.totals, language)}
           done={section.kind === 'done'}
+          unread={section.kind !== 'done' && unread.has(group.ingredientId)}
           onCheck={onCheck}
           onOpen={onOpen}
           selected={selected?.includes(rowKey(group.ingredientId, section.kind === 'done'))}
@@ -564,6 +584,7 @@ const GroupRow = memo(function GroupRow({
   name,
   amount,
   done,
+  unread,
   onCheck,
   onOpen,
   selected,
@@ -574,6 +595,7 @@ const GroupRow = memo(function GroupRow({
   name: string;
   amount: string;
   done: boolean;
+  unread: boolean;
   onCheck: (ingredientId: string, checked: boolean) => void;
   onOpen: (ingredientId: string, done: boolean) => void;
   /** `undefined` while nothing is being selected. */
@@ -581,6 +603,7 @@ const GroupRow = memo(function GroupRow({
   onToggle: (key: string) => void;
   onStartSelection: (key: string) => void;
 }) {
+  const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   // The check mark reacts to the tap itself. The row moves to its new section once the change is stored.
@@ -629,6 +652,7 @@ const GroupRow = memo(function GroupRow({
         onLongPress={() => onStartSelection(key)}
       >
         <Text style={[styles.name, checked && styles.doneText]}>{name}</Text>
+        {unread && !checked && <Text style={styles.new}>{t('shopping.new')}</Text>}
         <Text style={styles.amount}>{amount}</Text>
       </Pressable>
     </View>
@@ -752,6 +776,19 @@ const useStyles = createStyles((colors) => ({
   rowText: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   name: { fontSize: 17, color: colors.text, flexShrink: 1 },
   doneText: { color: colors.muted, textDecorationLine: 'line-through' },
+  // Pushes the amount to the end of the row.
+  new: {
+    marginLeft: spacing.s,
+    marginRight: 'auto',
+    paddingHorizontal: spacing.s,
+    borderRadius: 10,
+    overflow: 'hidden',
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: colors.primaryText,
+    backgroundColor: colors.primary,
+  },
   amount: { fontSize: 15, color: colors.muted, marginLeft: spacing.s },
   source: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
   entryAmount: { width: 104, paddingVertical: spacing.s },
