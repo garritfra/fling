@@ -61,6 +61,12 @@ export function suggestIngredients<T extends Ingredient>(text: string, catalog: 
     .map(({ ingredient }) => ingredient);
 }
 
+/** The other item that already goes by this name or alias. Unlike `findIngredient`, similar names do not count. */
+export function nameOwner<T extends Ingredient>(name: string, catalog: WithId<T>[], ownId: string): WithId<T> | undefined {
+  const normalized = normalizeName(name);
+  return catalog.find((other) => other.id !== ownId && namesOf(other).includes(normalized));
+}
+
 /** Defines what a new item created from a name looks like. */
 export function newIngredient(name: string, labelIds: string[] = [], pantryStaple = false): Ingredient {
   const trimmed = name.trim().replace(/\s+/g, ' ');

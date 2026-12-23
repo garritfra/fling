@@ -4,9 +4,10 @@ import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { useI18n } from '../../../i18n';
+import { offerUndo } from '../../../lib/undo';
 import { Button, Centered } from '../../../ui/components';
 import { createStyles } from '../../../ui/theme';
-import { acceptDraft, discardDraft, usePendingDrafts } from '../api';
+import { acceptDraft, discardDrafts, usePendingDrafts } from '../api';
 import { RecipeForm } from './RecipeForm';
 
 /** Review screen: everything that comes from outside is reviewed here before it becomes a recipe. */
@@ -48,8 +49,9 @@ export function DraftReviewScreen() {
         detail: t('draft.discardText'),
         confirm: t('common.discard'),
         onConfirm: () => {
-          discardDraft(hid, draft.id);
+          const undo = discardDrafts(hid, [draft.id]);
           router.back();
+          offerUndo(t('draft.discarded', { name: draft.recipe.name }), undo);
         },
       }}
     />

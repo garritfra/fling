@@ -10,6 +10,7 @@ import { useLegacyImport } from '../../legacy/LegacyImport';
 import { nextAdmin, residentsOf, type Resident } from '../../lib/households';
 import { modules } from '../../modules';
 import { Button, Chip, CommitInput, Input, Section } from '../../ui/components';
+import { MenuSheet, MoreButton, NameSheet } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import { signOut } from '../auth';
 import { openFeedback } from '../feedback';
@@ -20,6 +21,7 @@ import {
   createInvite,
   leaveHousehold,
   renameHousehold,
+  revokeInvite,
   setModuleActive,
 } from '../household';
 import { useReadySession } from '../session';
@@ -39,6 +41,9 @@ export function HouseholdScreen() {
   const [invite, setInvite] = useState<WithId<Invite> | null>(null);
   const [inviting, setInviting] = useState(false);
   const [newName, setNewName] = useState('');
+  /** Household whose menu is open, or that is being renamed. */
+  const [menuFor, setMenuFor] = useState<WithId<Household> | null>(null);
+  const [renaming, setRenaming] = useState<WithId<Household> | null>(null);
   /** A switch is being prepared. */
   const [switching, setSwitching] = useState(false);
 
@@ -95,6 +100,18 @@ export function HouseholdScreen() {
     );
   }
 
+  /** Leaves a household that is not open. The members' names are only known for the open one. */
+  function confirmLeaveOther(target: WithId<Household>) {
+    Alert.alert(
+      t('household.leaveTitle', { name: target.name }),
+      target.memberUids.length === 1 ? t('household.leaveLast') : t('household.leaveText'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('household.leave'), style: 'destructive', onPress: () => leaveHousehold(target, user.uid) },
+      ],
+    );
+  }
+
   function residentName({ uid, person }: Resident): string {
     const name = person?.displayName ?? t('household.unnamed');
     return uid === user.uid ? t('household.you', { name }) : name;
@@ -130,23 +147,25 @@ export function HouseholdScreen() {
           {households.map((h) => {
             const active = h.id === household.id;
             return (
-              <Pressable
-                key={h.id}
-                style={styles.householdRow}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: active }}
-                disabled={active || switching}
-                onPress={() => switchTo(h)}
-              >
-                <Text style={styles.householdName} numberOfLines={1}>
-                  {h.name}
-                </Text>
-                <Ionicons
-                  name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={24}
-                  color={active ? colors.primary : colors.muted}
-                />
-              </Pressable>
+              <View key={h.id} style={styles.householdLine}>
+                <Pressable
+                  style={[styles.householdRow, styles.householdMain]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active }}
+                  disabled={active || switching}
+                  onPress={() => switchTo(h)}
+                >
+                  <Text style={styles.householdName} numberOfLines={1}>
+                    {h.name}
+                  </Text>
+                  <Ionicons
+                    name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={24}
+                    color={active ? colors.primary : colors.muted}
+                  />
+                </Pressable>
+                <MoreButton label={t('common.more', { name: h.name })} onPress={() => setMenuFor(h)} />
+              </View>
             );
           })}
           <View style={styles.personRow}>
@@ -224,6 +243,14 @@ export function HouseholdScreen() {
                     message: t('invite.message', { code: invite.id, time: expiresAt }),
                   })
                 }
+              />
+              <Button
+                title={t('invite.revoke')}
+                variant="danger"
+                onPress={() => {
+                  revokeInvite(invite.id);
+                  setInvite(null);
+                }}
               />
             </View>
           ) : (
@@ -310,6 +337,34 @@ export function HouseholdScreen() {
           Fling {Constants.expoConfig?.version} · {String(Constants.expoConfig?.extra?.variant)}
         </Text>
       </ScrollView>
+      {menuFor && (
+        <MenuSheet
+          title={menuFor.name}
+          onClose={() => setMenuFor(null)}
+          actions={[
+            { title: t('common.rename'), icon: 'pencil-outline', onPress: () => setRenaming(menuFor) },
+            {
+              title: t('household.leaveSection'),
+              detail: nextHousehold ? undefined : t('household.onlyOne'),
+              icon: 'exit-outline',
+              danger: true,
+              disabled: !nextHousehold || switching,
+              onPress: () => {
+                if (menuFor.id !== household.id) confirmLeaveOther(menuFor);
+                else if (nextHousehold) confirmLeave(nextHousehold);
+              },
+            },
+          ]}
+        />
+      )}
+      {renaming && (
+        <NameSheet
+          title={t('household.rename')}
+          value={renaming.name}
+          onSave={(name) => renameHousehold(renaming.id, name)}
+          onClose={() => setRenaming(null)}
+        />
+      )}
       {selected && (
         <PersonSheet
           key={selected.key}
@@ -327,6 +382,8 @@ const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.l, paddingBottom: 80 },
   title: { fontSize: 28, fontWeight: '700', color: colors.text, marginBottom: spacing.l },
+  householdLine: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10 },
+  householdMain: { flex: 1 },
   householdRow: {
     flexDirection: 'row',
     alignItems: 'center',

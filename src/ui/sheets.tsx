@@ -1,0 +1,183 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useI18n } from '../i18n';
+import { Button, Input, KeyboardAvoid } from './components';
+import { createStyles, spacing, useColors } from './theme';
+import { UndoBar } from './UndoBar';
+
+/** A sheet that slides in from the bottom. Tapping outside or Android's back button closes it. */
+export function Sheet({
+  title,
+  onClose,
+  footer,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  /** Stays in place below the scrolling content. */
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoid style={styles.backdrop}>
+        <Pressable style={styles.outside} accessible={false} importantForAccessibility="no" onPress={onClose} />
+        <View style={styles.sheet}>
+          <View style={styles.header}>
+            <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
+              {title}
+            </Text>
+            <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose}>
+              <Ionicons name="close" size={24} color={colors.muted} />
+            </Pressable>
+          </View>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={[styles.content, !footer && { paddingBottom: spacing.l + insets.bottom }]}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
+          <UndoBar inline />
+          {footer && <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>{footer}</View>}
+        </View>
+      </KeyboardAvoid>
+    </Modal>
+  );
+}
+
+/** iOS cannot show the next sheet or question while one is still closing. */
+export function afterClosing(next: () => void): void {
+  if (Platform.OS === 'ios') setTimeout(next, 400);
+  else next();
+}
+
+export interface MenuAction {
+  title: string;
+  /** What the action entails, if the title does not say it. */
+  detail?: string;
+  icon: ComponentProps<typeof Ionicons>['name'];
+  /** Last and set apart from the others. */
+  danger?: boolean;
+  disabled?: boolean;
+  /** The action replaces the menu with its own next step, so the menu must not report that it closed. */
+  staysOpen?: boolean;
+  onPress: () => void;
+}
+
+/** The actions for one thing. Opened by a visible button (`MoreButton`); a long press may be a shortcut to it. */
+export function MenuSheet({ title, actions, onClose }: { title: string; actions: MenuAction[]; onClose: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
+  const ordered = [...actions.filter((a) => !a.danger), ...actions.filter((a) => a.danger)];
+  return (
+    <Sheet title={title} onClose={onClose}>
+      {ordered.map((action, index) => {
+        const color = action.danger ? colors.danger : colors.text;
+        const apart = action.danger && index > 0 && !ordered[index - 1].danger;
+        return (
+          <Pressable
+            key={action.title}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: action.disabled }}
+            disabled={action.disabled}
+            style={({ pressed }) => [styles.action, apart && styles.apart, (pressed || action.disabled) && styles.faded]}
+            onPress={() => {
+              if (action.staysOpen) {
+                action.onPress();
+                return;
+              }
+              onClose();
+              afterClosing(action.onPress);
+            }}
+          >
+            <Ionicons name={action.icon} size={22} color={color} />
+            <View style={styles.actionText}>
+              <Text style={[styles.actionTitle, { color }]}>{action.title}</Text>
+              {action.detail && <Text style={styles.detail}>{action.detail}</Text>}
+            </View>
+          </Pressable>
+        );
+      })}
+    </Sheet>
+  );
+}
+
+/** Opens a `MenuSheet`. */
+export function MoreButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <Pressable style={styles.more} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+      <Ionicons name="ellipsis-vertical" size={20} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+/** Asks for a new name. */
+export function NameSheet({
+  title,
+  value,
+  onSave,
+  onClose,
+}: {
+  title: string;
+  value: string;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [text, setText] = useState(value);
+  const name = text.trim();
+  function save() {
+    if (!name) return;
+    onClose();
+    // Saving may ask a question.
+    if (name !== value) afterClosing(() => onSave(name));
+  }
+  return (
+    <Sheet title={title} onClose={onClose} footer={<Button title={t('common.save')} disabled={!name} onPress={save} />}>
+      <Input
+        value={text}
+        onChangeText={setText}
+        autoFocus
+        selectTextOnFocus
+        placeholder={t('common.name')}
+        accessibilityLabel={t('common.name')}
+        returnKeyType="done"
+        onSubmitEditing={save}
+      />
+    </Sheet>
+  );
+}
+
+const useStyles = createStyles((colors) => ({
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
+  outside: { flex: 1, minHeight: '10%' },
+  sheet: { flexShrink: 1, backgroundColor: colors.sheet, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.xl, paddingRight: spacing.s, paddingTop: spacing.s },
+  title: { flex: 1, fontSize: 20, fontWeight: '700', color: colors.text },
+  close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.s, paddingBottom: spacing.l },
+  footer: {
+    gap: spacing.s,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.m,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  action: { flexDirection: 'row', alignItems: 'center', gap: spacing.l, minHeight: 52, paddingVertical: spacing.s },
+  apart: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: spacing.s, paddingTop: spacing.m },
+  faded: { opacity: 0.5 },
+  actionText: { flex: 1 },
+  actionTitle: { fontSize: 17 },
+  detail: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  more: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+}));

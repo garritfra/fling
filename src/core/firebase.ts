@@ -27,6 +27,15 @@ const COMMIT_TIMEOUT_MS = 20_000;
 
 export type Batch = ReturnType<typeof writeBatch>;
 
+/** Any number of writes without awaiting them, e.g. for a selection. Firestore limits the size of a single batch. */
+export function writeAll(writes: ((batch: Batch) => void)[]): void {
+  for (let i = 0; i < writes.length; i += BATCH_SIZE) {
+    const batch = writeBatch(db);
+    writes.slice(i, i + BATCH_SIZE).forEach((write) => write(batch));
+    fireAndForget(batch.commit());
+  }
+}
+
 /** Offline, a commit never resolves, so give up after a while. The next attempt writes the same again. */
 function commit(batch: Batch): Promise<void> {
   return Promise.race([

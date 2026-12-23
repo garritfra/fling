@@ -6,9 +6,10 @@ import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { useI18n } from '../../../i18n';
+import { offerUndo } from '../../../lib/undo';
 import { Button, Centered } from '../../../ui/components';
 import { createStyles } from '../../../ui/theme';
-import { createDraft, createRecipe, deleteRecipe, updateRecipe, useRecipes } from '../api';
+import { createDraft, createRecipe, deleteRecipes, updateRecipe, useRecipes } from '../api';
 import { emptyRecipe } from '../editor';
 import { buildDraftRecipe } from '../importRecipe';
 import { ImportSheet } from './ImportSheet';
@@ -86,9 +87,10 @@ export function RecipeEditScreen() {
         detail: t('recipe.deleteText', { name: recipe.name }),
         confirm: t('common.delete'),
         onConfirm: () => {
-          deleteRecipe(household.id, recipe.id);
+          const undo = deleteRecipes(household.id, [recipe]);
           // Back to the list: the recipe view underneath no longer exists either.
           router.dismissAll();
+          offerUndo(t('undo.deleted', { name: recipe.name }), undo);
         },
       }}
     />

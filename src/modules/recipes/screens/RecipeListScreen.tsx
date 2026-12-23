@@ -8,9 +8,20 @@ import { useReadySession } from '../../../core/session';
 import { compareText, useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { formatNumber } from '../../../lib/units';
-import { Button, Input } from '../../../ui/components';
+import { offerUndo } from '../../../lib/undo';
+import { Input } from '../../../ui/components';
+import { confirm, nameList } from '../../../ui/confirm';
+import {
+  Inert,
+  SelectButton,
+  SelectionActions,
+  SelectionHeader,
+  SelectionMark,
+  useHiddenTabBar,
+  useSelection,
+} from '../../../ui/selection';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { usePendingDrafts, useRecipes } from '../api';
+import { deleteRecipes, usePendingDrafts, useRecipes } from '../api';
 import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
 import { matchesSearch } from '../search';
@@ -42,8 +53,12 @@ export function RecipeListScreen() {
   const recipes = useRecipes(hid);
   const drafts = usePendingDrafts(hid);
   const ingredients = useIngredients(hid);
-  /** Selection for the shopping list; `null` means that no selection is active. */
-  const [selection, setSelection] = useState<string[] | null>(null);
+  const existing = useMemo(
+    () => (recipes.loaded ? new Set(recipes.data.map((r) => r.id)) : undefined),
+    [recipes.loaded, recipes.data],
+  );
+  const selection = useSelection(existing);
+  useHiddenTabBar(selection.active);
   const [search, setSearch] = useState('');
 
   const hasAny = recipes.data.length > 0 || drafts.data.length > 0;
@@ -98,47 +113,63 @@ export function RecipeListScreen() {
     return result;
   }, [recipes.data, drafts.data, searchedItems, searchText, t, language]);
 
-  const selecting = selection !== null;
+  const { active: selecting, ids, start, toggle } = selection;
+  const visibleIds = useMemo(() => sections.filter((s) => !s.draft).flatMap((s) => s.data.map((row) => row.id)), [sections]);
   const press = useCallback(
     (id: string, draft: boolean) => {
-      if (selecting) {
-        setSelection((current) =>
-          current?.includes(id) ? current.filter((other) => other !== id) : [...(current ?? []), id],
-        );
-      } else {
-        router.push({ pathname: draft ? '/recipe-draft/[id]' : '/recipe/[id]', params: { id } });
-      }
+      if (selecting) toggle(id);
+      else router.push({ pathname: draft ? '/recipe-draft/[id]' : '/recipe/[id]', params: { id } });
     },
-    [selecting],
+    [selecting, toggle],
   );
   const longPress = useCallback(
     (id: string, draft: boolean) => {
-      if (!draft && !selecting) setSelection([id]);
+      if (selecting) toggle(id);
+      else if (!draft) start(id);
     },
-    [selecting],
+    [selecting, start, toggle],
   );
 
   function shopSelection() {
-    if (!selection || selection.length === 0) return;
-    router.push({ pathname: '/recipe-shopping', params: { ids: selection.join(',') } });
-    setSelection(null);
+    if (!ids?.length) return;
+    router.push({ pathname: '/recipe-shopping', params: { ids: ids.join(',') } });
+    selection.stop();
+  }
+
+  function deleteSelection() {
+    const chosen = recipes.data.filter((recipe) => ids?.includes(recipe.id));
+    const single = chosen.length === 1;
+    const name = chosen[0]?.name ?? '';
+    confirm({
+      title: single ? t('common.deleteTitle', { name }) : t('recipes.deleteTitle', { count: chosen.length }),
+      text: single ? undefined : nameList(chosen.map((recipe) => recipe.name)),
+      action: t('common.delete'),
+      onConfirm: () => {
+        const undo = deleteRecipes(hid, chosen);
+        selection.stop();
+        offerUndo(single ? t('undo.deleted', { name }) : t('recipes.deleted', { count: chosen.length }), undo);
+      },
+    });
   }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>{selection ? t('recipes.choose') : t('module.recipes')}</Text>
-        {!selection && (
-          <View style={styles.actions}>
-            {recipes.data.length > 0 && (
-              <Pressable hitSlop={12} accessibilityLabel={t('recipes.shop')} onPress={() => setSelection([])}>
-                <Ionicons name="cart-outline" size={26} color={colors.primary} />
-              </Pressable>
-            )}
-            <Pressable hitSlop={12} accessibilityLabel={t('nav.newRecipe')} onPress={() => router.push('/recipe-new')}>
+        {selecting ? (
+          <SelectionHeader selection={selection} visible={visibleIds} />
+        ) : (
+          <>
+            <Text style={styles.title}>{t('module.recipes')}</Text>
+            {recipes.data.length > 0 && <SelectButton onPress={() => start()} />}
+            <Pressable
+              style={styles.icon}
+              accessibilityRole="button"
+              accessibilityLabel={t('nav.newRecipe')}
+              onPress={() => router.push('/recipe-new')}
+            >
               <Ionicons name="add-circle-outline" size={28} color={colors.primary} />
             </Pressable>
-          </View>
+          </>
         )}
       </View>
       {hasAny && (
@@ -159,10 +190,11 @@ export function RecipeListScreen() {
           )}
         </View>
       )}
-      {selection && <Text style={styles.hint}>{t('recipes.chooseHint')}</Text>}
+      {ids?.length === 0 && <Text style={styles.hint}>{t('recipes.chooseHint')}</Text>}
 
       <SectionList
-        sections={selection ? sections.filter((section) => !section.draft) : sections}
+        sections={sections}
+        extraData={ids}
         keyExtractor={(row) => row.id}
         contentContainerStyle={styles.list}
         stickySectionHeadersEnabled={false}
@@ -178,34 +210,28 @@ export function RecipeListScreen() {
         }
         renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{section.title}</Text>}
         renderItem={({ item, section }) => (
-          <RecipeRow
-            id={item.id}
-            name={item.name}
-            image={item.image}
-            detail={item.detail}
-            draft={section.draft}
-            selected={selection?.includes(item.id)}
-            onPress={press}
-            onLongPress={longPress}
-          />
+          <Inert when={selecting && !!section.draft}>
+            <RecipeRow
+              id={item.id}
+              name={item.name}
+              image={item.image}
+              detail={item.detail}
+              draft={section.draft}
+              selected={section.draft ? undefined : ids?.includes(item.id)}
+              onPress={press}
+              onLongPress={longPress}
+            />
+          </Inert>
         )}
       />
 
-      {selection && (
-        <View style={styles.footer}>
-          <Button
-            title={t('common.cancel')}
-            variant="secondary"
-            style={styles.footerButton}
-            onPress={() => setSelection(null)}
-          />
-          <Button
-            title={selection.length > 0 ? t('recipe.shopCount', { count: selection.length }) : t('recipe.shop')}
-            style={styles.footerButton}
-            disabled={selection.length === 0}
-            onPress={shopSelection}
-          />
-        </View>
+      {selecting && (
+        <SelectionActions
+          actions={[
+            { title: t('recipes.toList'), icon: 'cart-outline', disabled: !ids?.length, onPress: shopSelection },
+            { title: t('common.delete'), icon: 'trash-outline', danger: true, disabled: !ids?.length, onPress: deleteSelection },
+          ]}
+        />
       )}
     </SafeAreaView>
   );
@@ -231,14 +257,14 @@ const RecipeRow = memo(function RecipeRow({
   const colors = useColors();
   const styles = useStyles();
   return (
-    <Pressable style={styles.row} onPress={() => onPress(id, draft)} onLongPress={() => onLongPress(id, draft)}>
-      {selected !== undefined && (
-        <Ionicons
-          name={selected ? 'checkbox' : 'square-outline'}
-          size={24}
-          color={selected ? colors.primary : colors.muted}
-        />
-      )}
+    <Pressable
+      style={styles.row}
+      accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
+      onPress={() => onPress(id, draft)}
+      onLongPress={() => onLongPress(id, draft)}
+    >
+      {selected !== undefined && <SelectionMark selected={selected} />}
       {image ? (
         <Image source={{ uri: image }} style={styles.thumbnail} />
       ) : (
@@ -261,12 +287,12 @@ const useStyles = createStyles((colors) => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    minHeight: 60,
     paddingHorizontal: spacing.l,
     paddingTop: spacing.m,
   },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.l },
+  title: { flex: 1, fontSize: 28, fontWeight: '700', color: colors.text },
+  icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.s },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -276,15 +302,6 @@ const useStyles = createStyles((colors) => ({
   },
   searchInput: { flex: 1 },
   hint: { color: colors.muted, paddingHorizontal: spacing.l, marginTop: spacing.s },
-  footer: {
-    flexDirection: 'row',
-    gap: spacing.m,
-    padding: spacing.l,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  footerButton: { flex: 1 },
   list: { paddingHorizontal: spacing.l, paddingBottom: 120 },
   empty: { textAlign: 'center', color: colors.muted, marginTop: spacing.xl },
   sectionTitle: {

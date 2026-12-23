@@ -9,8 +9,19 @@ import { compareText, useI18n, type Translate } from '../../i18n';
 import { findIngredient, normalizeName } from '../../lib/catalog';
 import { labelsInDefaultOrder } from '../../lib/lists';
 import { Button, Chip, Input } from '../../ui/components';
+import { afterClosing } from '../../ui/sheets';
+import {
+  SelectButton,
+  SelectionActions,
+  SelectionHeader,
+  SelectionMark,
+  useHiddenTabBar,
+  useSelection,
+} from '../../ui/selection';
 import { createStyles, spacing, useColors } from '../../ui/theme';
+import { useArticleActions } from '../actions';
 import { ArticleSheet, ArticleSortingRun } from '../ArticleSheet';
+import { BulkEditSheet, KeepSheet } from '../CatalogSheets';
 import { createIngredient, useIngredients, useLabels, useLists } from '../api';
 
 type Filter = { type: 'all' } | { type: 'unlabeled' } | { type: 'label'; labelId: string };
@@ -56,6 +67,15 @@ export function ArticlesScreen() {
   const [openId, setOpenId] = useState<string | null>(null);
   /** Items of the current sorting run; `null` means no run. */
   const [sortingIds, setSortingIds] = useState<string[] | null>(null);
+
+  const [sheet, setSheet] = useState<'edit' | 'merge' | null>(null);
+  const actions = useArticleActions(hid);
+  const existing = useMemo(
+    () => (ingredients.loaded ? new Set(ingredients.data.map((i) => i.id)) : undefined),
+    [ingredients.loaded, ingredients.data],
+  );
+  const selection = useSelection(existing);
+  useHiddenTabBar(selection.active);
 
   // Without labels and lists, everything would briefly look unlabeled.
   const loaded = ingredients.loaded && labels.loaded && lists.loaded;
@@ -111,6 +131,8 @@ export function ArticlesScreen() {
       ),
     [found, active],
   );
+  const visibleIds = useMemo(() => visible.map((article) => article.ingredient.id), [visible]);
+  const chosen = articles.map((article) => article.ingredient).filter((i) => selection.ids?.includes(i.id));
   const open = articles.find((article) => article.ingredient.id === openId);
 
   const openArticle = useCallback((id: string) => {
@@ -140,10 +162,22 @@ export function ArticlesScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>{t('nav.articles')}</Text>
-        <Pressable hitSlop={12} accessibilityLabel={t('labels.manage')} onPress={() => router.push('/labels')}>
-          <Ionicons name="pricetags-outline" size={26} color={colors.primary} />
-        </Pressable>
+        {selection.active ? (
+          <SelectionHeader selection={selection} visible={visibleIds} />
+        ) : (
+          <>
+            <Text style={styles.title}>{t('nav.articles')}</Text>
+            {articles.length > 0 && <SelectButton onPress={() => selection.start()} />}
+            <Pressable
+              style={styles.icon}
+              accessibilityRole="button"
+              accessibilityLabel={t('labels.manage')}
+              onPress={() => router.push('/labels')}
+            >
+              <Ionicons name="pricetags-outline" size={26} color={colors.primary} />
+            </Pressable>
+          </>
+        )}
       </View>
 
       <View style={styles.search}>
@@ -154,7 +188,7 @@ export function ArticlesScreen() {
           returnKeyType="search"
           clearButtonMode="while-editing"
         />
-        {canCreate && (
+        {canCreate && !selection.active && (
           <Pressable style={styles.create} accessibilityRole="button" onPress={create}>
             <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
             <Text style={styles.createText}>{t('items.create', { name: searchText.trim() })}</Text>
@@ -166,14 +200,64 @@ export function ArticlesScreen() {
         <>
           <FilterBar labels={orderedLabels} unlabeledCount={unlabeledCount} selected={selected} onSelect={setFilter} />
 
-          {active.type === 'unlabeled' && visible.length > 0 && (
+          {active.type === 'unlabeled' && visible.length > 0 && !selection.active && (
             <View style={styles.sorting}>
               <Button title={t('items.sort')} onPress={() => setSortingIds(visible.map((article) => article.ingredient.id))} />
             </View>
           )}
 
-          <ArticleList articles={visible} emptyText={visible.length === 0 ? emptyText() : ''} onOpen={openArticle} />
+          <ArticleList
+            articles={visible}
+            emptyText={visible.length === 0 ? emptyText() : ''}
+            selected={selection.ids}
+            onPress={selection.active ? selection.toggle : openArticle}
+            onLongPress={selection.active ? selection.toggle : selection.start}
+          />
         </>
+      )}
+
+      {selection.active && (
+        <SelectionActions
+          actions={[
+            { title: t('common.edit'), icon: 'pricetags-outline', disabled: chosen.length === 0, onPress: () => setSheet('edit') },
+            {
+              title: t('common.merge'),
+              icon: 'git-merge-outline',
+              disabled: chosen.length < 2 || !actions.ready,
+              onPress: () => setSheet('merge'),
+            },
+            {
+              title: t('common.delete'),
+              icon: 'trash-outline',
+              danger: true,
+              disabled: chosen.length === 0 || !actions.ready,
+              onPress: () => actions.remove(chosen, selection.stop),
+            },
+          ]}
+        />
+      )}
+      {sheet === 'edit' && (
+        <BulkEditSheet
+          householdId={hid}
+          ingredients={chosen}
+          onClose={() => setSheet(null)}
+          onApplied={() => {
+            setSheet(null);
+            selection.stop();
+          }}
+        />
+      )}
+      {sheet === 'merge' && (
+        <KeepSheet
+          title={t('common.keepTitle')}
+          hint={t('items.keepHint')}
+          options={chosen}
+          onChoose={(kept) => {
+            setSheet(null);
+            afterClosing(() => actions.merge(kept, chosen.filter((i) => i.id !== kept.id), selection.stop));
+          }}
+          onClose={() => setSheet(null)}
+        />
       )}
 
       {/* Only open once the item is there: one that was just created arrives with the next snapshot. */}
@@ -229,17 +313,23 @@ const FilterBar = memo(function FilterBar({
 const ArticleList = memo(function ArticleList({
   articles,
   emptyText,
-  onOpen,
+  selected,
+  onPress,
+  onLongPress,
 }: {
   articles: Article[];
   emptyText: string;
-  onOpen: (id: string) => void;
+  /** `null` while nothing is being selected. */
+  selected: readonly string[] | null;
+  onPress: (id: string) => void;
+  onLongPress: (id: string) => void;
 }) {
   const { t } = useI18n();
   const styles = useStyles();
   return (
     <FlatList
       data={articles}
+      extraData={selected}
       keyExtractor={(article) => article.ingredient.id}
       contentContainerStyle={styles.list}
       keyboardShouldPersistTaps="handled"
@@ -251,7 +341,9 @@ const ArticleList = memo(function ArticleList({
           name={item.ingredient.name}
           labels={labelText(t, item)}
           pantryStaple={item.ingredient.pantryStaple}
-          onOpen={onOpen}
+          selected={selected?.includes(item.ingredient.id)}
+          onPress={onPress}
+          onLongPress={onLongPress}
         />
       )}
     />
@@ -264,18 +356,29 @@ const ArticleRow = memo(function ArticleRow({
   name,
   labels,
   pantryStaple,
-  onOpen,
+  selected,
+  onPress,
+  onLongPress,
 }: {
   id: string;
   name: string;
   labels: string;
   pantryStaple: boolean;
-  onOpen: (id: string) => void;
+  selected?: boolean;
+  onPress: (id: string) => void;
+  onLongPress: (id: string) => void;
 }) {
   const { t } = useI18n();
   const styles = useStyles();
   return (
-    <Pressable style={styles.row} onPress={() => onOpen(id)}>
+    <Pressable
+      style={styles.row}
+      accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
+      onPress={() => onPress(id)}
+      onLongPress={() => onLongPress(id)}
+    >
+      {selected !== undefined && <SelectionMark selected={selected} />}
       <View style={styles.rowText}>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.detail}>{labels}</Text>
@@ -290,11 +393,12 @@ const useStyles = createStyles((colors) => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    minHeight: 60,
     paddingHorizontal: spacing.l,
     paddingTop: spacing.m,
   },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text },
+  icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.s },
+  title: { flex: 1, fontSize: 28, fontWeight: '700', color: colors.text },
   search: { paddingHorizontal: spacing.l, paddingTop: spacing.l, gap: spacing.s },
   create: {
     flexDirection: 'row',

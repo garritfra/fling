@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
 import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
 import { createIngredient, useIngredients, useLabels, useLists } from '../../../catalog/api';
+import { BulkEditSheet, ChooseItemSheet } from '../../../catalog/CatalogSheets';
 import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
 import { useInstant } from '../../../core/useInstant';
@@ -14,10 +15,28 @@ import { findIngredient, suggestIngredients } from '../../../lib/catalog';
 import { ALL_LIST_ID, customLists, listLabelIds, placement } from '../../../lib/lists';
 import { parseAmount, parseIngredientLine } from '../../../lib/parseIngredientLine';
 import { formatAmount } from '../../../lib/units';
-import { Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
+import { offerUndo } from '../../../lib/undo';
+import { Button, Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
+import { afterClosing } from '../../../ui/sheets';
+import {
+  Inert,
+  SelectButton,
+  SelectionActions,
+  SelectionHeader,
+  SelectionMark,
+  useHiddenTabBar,
+  useSelection,
+} from '../../../ui/selection';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useRecipes } from '../../recipes/api';
-import { addShoppingItems, deleteShoppingItems, setChecked, setShoppingItemAmount, useShoppingItems } from '../api';
+import {
+  addShoppingItems,
+  deleteShoppingItems,
+  reassignShoppingItems,
+  setChecked,
+  setShoppingItemAmount,
+  useShoppingItems,
+} from '../api';
 import { buildListView, formatTotals, type ShoppingGroup } from '../grouping';
 
 interface Section {
@@ -26,6 +45,9 @@ interface Section {
   title: string;
   data: ShoppingGroup[];
 }
+
+/** An item can be on the list twice: with open and with done entries. */
+const rowKey = (ingredientId: string, done: boolean) => `${done ? 'done' : 'open'}:${ingredientId}`;
 
 export function ShoppingListScreen() {
   const { t } = useI18n();
@@ -51,6 +73,9 @@ export function ShoppingListScreen() {
 
   /** Opened item sheet: the item, and whether it is about its open or its done entries. */
   const [opened, setOpened] = useState<{ ingredientId: string; done: boolean } | null>(null);
+  /** Entries that are being moved to another item. */
+  const [moving, setMoving] = useState<WithId<ShoppingItem>[] | null>(null);
+  const [editing, setEditing] = useState(false);
   const [sorting, setSorting] = useState<string[] | null>(null);
 
   const orderedLabelIds = useMemo(
@@ -69,6 +94,22 @@ export function ShoppingListScreen() {
     if (view.done.length > 0) result.push({ key: 'done', kind: 'done', title: t('shopping.done'), data: view.done });
     return result;
   }, [view, t]);
+
+  const visible = useMemo(
+    () => sections.flatMap((s) => s.data.map((group) => ({ key: rowKey(group.ingredientId, s.kind === 'done'), group, done: s.kind === 'done' }))),
+    [sections],
+  );
+  const visibleKeys = useMemo(() => [...new Set(visible.map((row) => row.key))], [visible]);
+  // By entry and not by what is visible: switching to another list keeps the selection.
+  const existingKeys = useMemo(
+    () => (items.loaded ? new Set(items.data.map((item) => rowKey(item.ingredientId, !!item.checkedAt))) : undefined),
+    [items.loaded, items.data],
+  );
+  const selection = useSelection(existingKeys);
+  useHiddenTabBar(selection.active);
+  const selectedItems = items.data.filter((item) => selection.ids?.includes(rowKey(item.ingredientId, !!item.checkedAt)));
+  const selectedIngredients = ingredients.data.filter((i) => selectedItems.some((item) => item.ingredientId === i.id));
+  const allDone = selectedItems.length > 0 && selectedItems.every((item) => item.checkedAt);
 
   const openedGroup = opened
     ? [...view.sections.flatMap((s) => s.groups), ...view.unlabeled, ...view.done].find(
@@ -96,8 +137,25 @@ export function ShoppingListScreen() {
     [hid, itemsData, personId],
   );
   const open = useCallback((ingredientId: string, done: boolean) => setOpened({ ingredientId, done }), []);
-  const clear = useCallback((done: WithId<ShoppingItem>[]) => deleteShoppingItems(hid, done), [hid]);
+  const remove = useCallback(
+    (entries: WithId<ShoppingItem>[], name?: string) => {
+      const undo = deleteShoppingItems(hid, entries);
+      const count = new Set(entries.map((entry) => entry.ingredientId)).size;
+      offerUndo(name ? t('undo.removed', { name }) : t('shopping.removed', { count }), undo);
+    },
+    [hid, t],
+  );
+  const clear = useCallback((done: WithId<ShoppingItem>[]) => remove(done), [remove]);
   const showAll = useCallback(() => setListId(ALL_LIST_ID), [setListId]);
+
+  function checkSelected() {
+    const checked = !allDone;
+    const entries = selectedItems.filter((item) => !item.checkedAt === checked);
+    setChecked(hid, entries, checked, me.id);
+    selection.stop();
+    const count = new Set(entries.map((entry) => entry.ingredientId)).size;
+    offerUndo(t(checked ? 'shopping.checked' : 'shopping.unchecked', { count }), () => setChecked(hid, entries, !checked, me.id));
+  }
 
   /** `picked` is the suggestion that was tapped. Returns `false` if there is nothing to add. */
   function add(text: string, picked?: WithId<Ingredient>): boolean {
@@ -118,12 +176,21 @@ export function ShoppingListScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{t('shopping.title')}</Text>
-        {households.length > 1 && (
-          <Text style={styles.household} numberOfLines={1}>
-            {household.name}
-          </Text>
+      <View style={[styles.header, households.length > 1 && styles.tall]}>
+        {selection.active ? (
+          <SelectionHeader selection={selection} visible={visibleKeys} />
+        ) : (
+          <>
+            <View style={styles.titles}>
+              <Text style={styles.title}>{t('shopping.title')}</Text>
+              {households.length > 1 && (
+                <Text style={styles.household} numberOfLines={1}>
+                  {household.name}
+                </Text>
+              )}
+            </View>
+            {items.data.length > 0 && <SelectButton onPress={() => selection.start()} />}
+          </>
         )}
       </View>
 
@@ -161,9 +228,9 @@ export function ShoppingListScreen() {
         </Pressable>
       </ScrollView>
 
-      <View style={styles.inputRow}>
+      <Inert when={selection.active} style={styles.inputRow}>
         <AddInput catalog={ingredients.data} onAdd={add} />
-      </View>
+      </Inert>
 
       {/* Only show once the remembered list is known, otherwise the view jumps on start. */}
       {shownStoredId !== undefined && (
@@ -176,6 +243,62 @@ export function ShoppingListScreen() {
           onShowAll={showAll}
           onSort={setSorting}
           onClear={clear}
+          selected={selection.ids}
+          onToggle={selection.toggle}
+          onStartSelection={selection.start}
+        />
+      )}
+
+      {selection.active && (
+        <SelectionActions
+          actions={[
+            {
+              title: allDone ? t('shopping.uncheck') : t('shopping.check'),
+              icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
+              disabled: selectedItems.length === 0,
+              onPress: checkSelected,
+            },
+            {
+              title: t('nav.labels'),
+              icon: 'pricetags-outline',
+              disabled: selectedIngredients.length === 0,
+              onPress: () => setEditing(true),
+            },
+            {
+              title: t('common.remove'),
+              icon: 'trash-outline',
+              danger: true,
+              disabled: selectedItems.length === 0,
+              onPress: () => {
+                selection.stop();
+                remove(selectedItems);
+              },
+            },
+          ]}
+        />
+      )}
+      {editing && (
+        <BulkEditSheet
+          householdId={hid}
+          ingredients={selectedIngredients}
+          onClose={() => setEditing(false)}
+          onApplied={() => {
+            setEditing(false);
+            selection.stop();
+          }}
+        />
+      )}
+      {moving && (
+        <ChooseItemSheet
+          householdId={hid}
+          title={t('shopping.changeItem')}
+          hint={t('shopping.changeItemHint')}
+          exclude={moving[0].ingredientId}
+          onChoose={(ingredient) => {
+            setMoving(null);
+            offerUndo(t('shopping.itemChanged', { name: ingredient.name }), reassignShoppingItems(hid, moving, ingredient.id));
+          }}
+          onClose={() => setMoving(null)}
         />
       )}
 
@@ -200,10 +323,27 @@ export function ShoppingListScreen() {
                           }
                         : undefined
                     }
-                    onDelete={() => deleteShoppingItems(hid, [item])}
+                    // With a single entry, "Remove from list" below does the same.
+                    onDelete={openedGroup.items.length > 1 ? () => remove([item], openedGroup.name) : undefined}
                   />
                 );
               })}
+              <Button
+                title={t('shopping.changeItem')}
+                variant="secondary"
+                onPress={() => {
+                  setOpened(null);
+                  afterClosing(() => setMoving(openedGroup.items));
+                }}
+              />
+              <Button
+                title={t('shopping.removeFromList')}
+                variant="danger"
+                onPress={() => {
+                  setOpened(null);
+                  remove(openedGroup.items, openedGroup.name);
+                }}
+              />
             </FormSection>
           )}
         </ArticleSheet>
@@ -282,6 +422,9 @@ const GroupList = memo(function GroupList({
   onShowAll,
   onSort,
   onClear,
+  selected,
+  onToggle,
+  onStartSelection,
 }: {
   sections: Section[];
   hiddenCount: number;
@@ -291,6 +434,10 @@ const GroupList = memo(function GroupList({
   onShowAll: () => void;
   onSort: (ingredientIds: string[]) => void;
   onClear: (done: WithId<ShoppingItem>[]) => void;
+  /** Row keys, `null` while nothing is being selected. */
+  selected: readonly string[] | null;
+  onToggle: (key: string) => void;
+  onStartSelection: (key: string) => void;
 }) {
   const { t, language } = useI18n();
   const colors = useColors();
@@ -298,6 +445,7 @@ const GroupList = memo(function GroupList({
   return (
     <SectionList
       sections={sections}
+      extraData={selected}
       keyExtractor={(group) => group.ingredientId}
       contentContainerStyle={styles.list}
       stickySectionHeadersEnabled={false}
@@ -315,12 +463,12 @@ const GroupList = memo(function GroupList({
         return (
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>{section.title}</Text>
-            {section.kind === 'unlabeled' && (
+            {!selected && section.kind === 'unlabeled' && (
               <Pressable hitSlop={8} onPress={() => onSort(section.data.flatMap((g) => g.ingredient?.id ?? []))}>
                 <Text style={styles.action}>{t('items.sort')}</Text>
               </Pressable>
             )}
-            {section.kind === 'done' && (
+            {!selected && section.kind === 'done' && (
               <Pressable hitSlop={8} onPress={() => onClear(section.data.flatMap((g) => g.items))}>
                 <Text style={styles.action}>{t('shopping.clearDone')}</Text>
               </Pressable>
@@ -336,6 +484,9 @@ const GroupList = memo(function GroupList({
           done={section.kind === 'done'}
           onCheck={onCheck}
           onOpen={onOpen}
+          selected={selected?.includes(rowKey(group.ingredientId, section.kind === 'done'))}
+          onToggle={onToggle}
+          onStartSelection={onStartSelection}
         />
       )}
     />
@@ -350,6 +501,9 @@ const GroupRow = memo(function GroupRow({
   done,
   onCheck,
   onOpen,
+  selected,
+  onToggle,
+  onStartSelection,
 }: {
   ingredientId: string;
   name: string;
@@ -357,11 +511,33 @@ const GroupRow = memo(function GroupRow({
   done: boolean;
   onCheck: (ingredientId: string, checked: boolean) => void;
   onOpen: (ingredientId: string, done: boolean) => void;
+  /** `undefined` while nothing is being selected. */
+  selected?: boolean;
+  onToggle: (key: string) => void;
+  onStartSelection: (key: string) => void;
 }) {
   const colors = useColors();
   const styles = useStyles();
   // The check mark reacts to the tap itself. The row moves to its new section once the change is stored.
   const [checked, setCheckedNow] = useInstant(done);
+  const key = rowKey(ingredientId, done);
+
+  if (selected !== undefined) {
+    return (
+      <Pressable
+        style={styles.row}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: selected }}
+        onPress={() => onToggle(key)}
+      >
+        <SelectionMark selected={selected} />
+        <View style={styles.rowText}>
+          <Text style={[styles.name, done && styles.doneText]}>{name}</Text>
+          <Text style={styles.amount}>{amount}</Text>
+        </View>
+      </Pressable>
+    );
+  }
   return (
     <View style={styles.row}>
       <Pressable
@@ -381,7 +557,12 @@ const GroupRow = memo(function GroupRow({
           color={checked ? colors.muted : colors.primary}
         />
       </Pressable>
-      <Pressable style={styles.rowText} onPress={() => onOpen(ingredientId, done)}>
+      <Pressable
+        style={styles.rowText}
+        accessibilityRole="button"
+        onPress={() => onOpen(ingredientId, done)}
+        onLongPress={() => onStartSelection(key)}
+      >
         <Text style={[styles.name, checked && styles.doneText]}>{name}</Text>
         <Text style={styles.amount}>{amount}</Text>
       </Pressable>
@@ -401,7 +582,7 @@ function EntryRow({
   detail: string;
   onChangeAmount: (amount?: number, unit?: Unit) => void;
   onOpenRecipe?: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   const { t, language } = useI18n();
   const colors = useColors();
@@ -428,16 +609,27 @@ function EntryRow({
       <Text style={[styles.sourceText, onOpenRecipe && styles.sourceLink]} onPress={onOpenRecipe}>
         {detail}
       </Text>
-      <Pressable hitSlop={8} onPress={onDelete} accessibilityLabel={t('shopping.deleteEntry')}>
-        <Ionicons name="trash-outline" size={18} color={colors.danger} />
-      </Pressable>
+      {onDelete && (
+        <Pressable
+          style={styles.entryDelete}
+          accessibilityRole="button"
+          accessibilityLabel={t('shopping.deleteEntry')}
+          onPress={onDelete}
+        >
+          <Ionicons name="trash-outline" size={20} color={colors.danger} />
+        </Pressable>
+      )}
     </View>
   );
 }
 
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: spacing.l, paddingTop: spacing.m },
+  header: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: spacing.l, paddingTop: spacing.m },
+  titles: { flex: 1 },
+  // Same height as with the household's name, so that the rows do not move when selecting.
+  tall: { minHeight: 71 },
+  entryDelete: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
   household: { fontSize: 15, color: colors.muted },
   // Do not shrink: otherwise a long list squeezes the chips.

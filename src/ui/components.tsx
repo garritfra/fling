@@ -111,7 +111,11 @@ export function CommitInput({
     const trimmed = current.text.trim();
     if (trimmed === current.value || trimmed === committed.current) return true;
     if (!trimmed && !current.allowEmpty) return false;
-    if (current.onCommit(trimmed) === false) return false;
+    if (current.onCommit(trimmed) === false) {
+      // Hiding the keyboard and leaving the field both commit. A rejected text must not ask twice.
+      latest.current = { ...current, text: current.value };
+      return false;
+    }
     committed.current = trimmed;
     return true;
   }, []);
@@ -144,17 +148,30 @@ export function Section({ title, children }: { title: string; children: ReactNod
 export function Chip({
   label,
   selected,
+  checked = selected,
+  accessibilityLabel,
   onPress,
   onLongPress,
 }: {
   label: string;
   selected?: boolean;
+  /** For screen readers, if the chip can also be half selected. */
+  checked?: boolean | 'mixed';
+  accessibilityLabel?: string;
   onPress: () => void;
   onLongPress?: () => void;
 }) {
   const styles = useStyles();
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} style={[styles.chip, selected && styles.chipSelected]}>
+    <Pressable
+      accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
+      accessibilityState={checked === undefined ? undefined : { checked }}
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={{ top: 6, bottom: 6 }}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={[styles.chip, selected && styles.chipSelected]}
+    >
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
     </Pressable>
   );

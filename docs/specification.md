@@ -218,7 +218,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - **One entry is stored per source. Entries are only combined for display:**
   - Grouped by `ingredientId`, with a total per dimension within each group.
   - Units that cannot be converted appear side by side: “Parsley – 200 g + 1 bunch”.
-  - The item sheet shows the sources of a group (amount, origin, person). There, the amount of each entry can be changed and the entry deleted; the origin “Recipe” leads to the recipe.
+  - The item sheet shows the sources of a group (amount, origin, person). There, the amount of each entry can be changed, the entry deleted or moved to another item; the origin “Recipe” leads to the recipe.
 - Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all lists.
 - Checked entries appear under “Done”; a list only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current list shows.
 - If a recipe needs an item that is already checked off, a new, open entry is created.
@@ -233,7 +233,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - Items without a label appear at the end of every list in the “No label” section. “Sort into labels” starts there (see 6.5).
 - A list does not show entries whose item has labels, but none of the selected list's. A line at the end states how many there are (“3 more entries in other lists”); tapping it switches to “All”.
 - “All” is a built-in list that cannot be deleted (`lists/all`) and always contains every label. Its order can be set like that of any list; labels missing from its stored order are appended at the end.
-- You switch lists with a chip bar above the shopping list. Long-pressing a chip opens the list for editing. From there, lists are also created, edited and deleted: name, selection of labels and their order by drag and drop. A new label can be created right there; it is added to the list immediately. If a list is deleted, the entries remain in the shared need.
+- You switch lists with a chip bar above the shopping list. Long-pressing a chip opens the list for editing. On the lists page, lists are also created, sorted, renamed and deleted. A list has a name, selection of labels and their order by drag and drop. A new label can be created right there; it is added to the list immediately. If a list is deleted, the entries remain in the shared need.
 - If someone adds an item that the selected list does not show, the app briefly points this out.
 - Each device remembers locally which list is currently selected.
 
@@ -252,9 +252,9 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - One page, no forced steps. The keyboard leads through it: Enter in the name jumps to the ingredients, Enter in an ingredient creates the next one, Enter in an empty ingredient jumps to the preparation.
   - Fields: name, servings, total time in minutes, ingredients, preparation, source (link or free text such as “Cookbook, p. 84”), note.
   - Saving is done with a button. Anyone leaving the form with unsaved changes is asked whether to save, discard or keep editing.
-  - “Delete recipe” or “Discard draft” is at the end of the form. In the recipe view, a pencil in the header leads to editing.
+  - “Delete recipe” or “Discard draft” is at the end of the form. In the recipe view, a pencil in the header leads to editing, and a menu also offers deleting.
 - **Ingredient lines** are free text, as on the shopping list (“200 g flour”). Amount and item are derived from them with the shared parser.
-  - Each line is a text field and is changed directly. Enter inserts the new line below the current one, an emptied line disappears, a handle reorders.
+  - Each line is a text field and is changed directly. Enter inserts the new line below the current one, an emptied line disappears, “✕” removes it, a handle reorders.
   - Below each line, small text shows what was recognized (“200 g · Flour”). Tapping it opens the assignment to a different item.
   - Nothing has to be assigned by hand: if there is no matching item, a new item without a label is created on saving. Such lines are marked as “new”.
   - If there is a similar item for a “new” line, it is shown next to it as a suggestion (“or Wheat flour?”). It is only assigned if the user taps it; nothing appears while typing.
@@ -295,12 +295,17 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - An item has any number of labels. Labels belong to the household and can be created, renamed and deleted freely.
   - Renaming takes effect everywhere.
   - Deleting removes the label from all items and all lists after a confirmation.
+  - Duplicate labels can be merged: items and lists get the remaining label instead.
   - Labels have no hidden behavior.
 - **Pantry** is a separate switch on the item (`pantryStaple`), not a label. Meaning: in the review step before the shopping list, the item is deselected but visible (see 6.3).
 - The app guesses neither labels nor pantry status. New items start without a label; there is no mandatory dialog when creating them.
 - **Everything can be edited and deleted**, or leads to the page where that is possible. This applies to items, labels, lists, shopping list entries and recipes.
+- **Selecting several:** in the shopping list, items, recipes, labels and lists, a long press or “Select” starts a selection. The header shows the number and “Select all” (only what the current search and filter show); the actions are at the bottom. The back button ends the selection.
+- **Undo instead of asking:** what can be brought back is done right away and offers “Undo” for a few seconds. The app asks first when an action affects other things (items in use, labels) or cannot be undone (merging). Undo only restores what the action changed.
+- **Names are unique:** renaming an item or label to a name that is already taken offers to merge the two.
 - **Fields without a save button** (names of items, labels, lists, people and the household, amount of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
 - **Item sheet:** everything about an item in one place. Changes apply immediately, without saving. The same sheet is opened from the shopping list, the Items tab and a recipe.
+  - Opened from the shopping list, it shows the entries first; the item's own fields are behind “Edit item”.
   - Name, labels as chips (several can be selected, a new label can be created right there, link to label management), pantry switch.
   - Aliases: view, remove, add by hand.
   - Recipes that use the item, as links.

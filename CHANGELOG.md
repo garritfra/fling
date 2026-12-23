@@ -12,6 +12,18 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Assistants on the phone can use Fling, on Android 16 and later: add, read and check off shopping items, find and read recipes, and add the ingredients of a recipe to the shopping list. Gemini needs to support this on your device; Google is still rolling it out (#724)
 - The shopping list suggests items of the household while you type. Tap one to add it, including the amount typed so far (#691)
+- Select several shopping list entries, items, recipes, labels or lists at once: long-press an entry or tap “Select”. Then delete them together, check off entries, change the labels and pantry setting of items, merge items or labels, or put recipes on the shopping list (#721)
+- Undo after deleting and after bulk changes (#695)
+- “⋮” menu on labels, lists, recipes and households with everything you can do with them
+- Merge duplicate labels. Renaming an item or label to a name that is already taken offers to merge the two
+- Sort your lists by hand
+- Move a shopping list entry to a different item if it was matched wrongly
+- Remove the image of a recipe, and remove ingredient lines with a tap
+- Withdraw an invitation code
+
+### Changed
+
+- Tapping an entry on the shopping list shows its amounts first. The item's own settings are behind “Edit item”
 
 ### Fixed
 
