@@ -197,19 +197,20 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - On first sign-in, a household is created automatically, with a person for the user.
 - Inviting: a member generates a short code or QR code. The other person signs in and enters the code.
 - A household that was created automatically on first sign-in and is still empty is discarded when joining another one.
-- A user can have several households, e.g. a separate one for a vacation with friends. They create, switch and leave households in the Household tab. Joining adds a household, the existing ones stay.
+- A user can have several households, e.g. a separate one for a vacation with friends. The Household tab shows the open household. Tapping its name at the top lists all of them, to switch, create or join one. Leaving applies to the open household. Joining adds a household, the existing ones stay.
 - The active household applies per device. With several households, its name is shown above the shopping list. Without a connection, you can only switch to a household that has been loaded on the device before.
 - When the last member leaves a household, it is marked as deleted (`deletedAt`), and a Cloud Function deletes it with everything in it. This cannot be undone. Households of the Flutter app are not affected. You cannot leave your only household.
 - People without an account (e.g. friends on vacation) can be added. If such a person joins later, `uid` is set on their existing person; all previous entries then automatically belong to them.
-- **Managing people:** the Household tab lists everyone who belongs to the household: yourself first, then admins, members and guests. Tapping a person opens a sheet to rename or remove them.
+- **Managing people:** the Household tab lists everyone who belongs to the household: yourself first, then admins, members and guests. Tapping a person opens a sheet to rename or remove them. “Add someone” below the list offers both ways in: an invitation code, or a guest without the app. Invitations the user created that are still open are listed with the people, so that the code can be shared again or withdrawn, also after a restart.
   - Whoever creates a household is its admin. Admins can remove members, appoint other admins and dismiss them; one admin always remains. Every member can invite others and add, rename and remove guests.
   - If no admin is left, or none was ever stored (households from before admins existed), the longest-standing member is admin. When the last admin leaves, the app names the successor beforehand.
   - Removed members lose access immediately and are told so in the app. If it was their only household, they get a new, empty one. To return, they need a new invitation.
   - The people themselves are kept in Firestore (guests with `removedAt`), so that their entries still show their name. Anyone who joins again gets their previous person back.
 - Modules (e.g. recipes) are turned on and off per household in the Household tab (`activeModules`).
-- **Deleting the account:** The Household tab offers it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
-- **Language:** The UI is available in English and German, switchable in the Household tab. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.
-- **Feedback:** A button in the Household tab opens a new GitHub issue in the app's repository in the browser, prefilled with app version, update status and device, and tagged with the `feedback` label. It is submitted there with the user's own GitHub account; screenshots are attached by hand. Because the repository is public, the prefilled text contains nothing from the household. It is always in English. Conceivable later: feedback without a GitHub account and with an automatic screenshot (e.g. via Sentry).
+- **Settings:** What belongs to the device or the account rather than to a household is on its own screen, opened with the gear icon in the Household tab: language, notifications, signing out, feedback, the import from the old app and deleting the account.
+- **Deleting the account:** The settings offer it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
+- **Language:** The UI is available in English and German, switchable in the settings. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.
+- **Feedback:** A row in the settings opens a new GitHub issue in the app's repository in the browser, prefilled with app version, update status and device, and tagged with the `feedback` label. It is submitted there with the user's own GitHub account; screenshots are attached by hand. Because the repository is public, the prefilled text contains nothing from the household. It is always in English. Conceivable later: feedback without a GitHub account and with an automatic screenshot (e.g. via Sentry).
 
 ### 6.2 Shopping list (MVP)
 
@@ -323,7 +324,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 ### 6.6 Welcome and import from the old app
 
 - On first start, a pop-up introduces the new app: shared shopping list, recipes, shared household. It also leads to entering an invitation code. It appears once per device and account; without a connection, it waits for the next start.
-- If the account has data from the Flutter app (0.11.x), the pop-up offers to import it into the current household. Anyone with several old households chooses among them. Anyone who declines can still find the import in the Household tab.
+- If the account has data from the Flutter app (0.11.x), the pop-up offers to import it into the current household. Anyone with several old households chooses among them. Anyone who declines can still find the import in the settings.
 
 | Old | New |
 |---|---|

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Household, Person, WithId } from '../../schema';
-import { adminsOf, nextAdmin, openHouseholds, pickHousehold, residentsOf } from '../../src/lib/households';
+import type { Household, Invite, Person, WithId } from '../../schema';
+import { adminsOf, nextAdmin, openHouseholds, openInvites, pickHousehold, residentsOf } from '../../src/lib/households';
 
 const ts = (ms: number) => ({ toMillis: () => ms });
 const household = (id: string, createdAt: number, extra: Partial<Household> = {}): WithId<Household> => ({
@@ -92,5 +92,30 @@ describe('Residents', () => {
       role: 'member',
       person: undefined,
     });
+  });
+});
+
+describe('Open invitations', () => {
+  const invite = (id: string, householdId: string, expiresAt: number, usedAt?: number): WithId<Invite> => ({
+    id,
+    householdId,
+    createdBy: 'garrit',
+    expiresAt: ts(expiresAt),
+    ...(usedAt === undefined ? {} : { usedAt: ts(usedAt) }),
+  });
+
+  it('are those of the household that are neither used nor expired', () => {
+    const invites = [
+      invite('OPEN11', 'home', 200),
+      invite('USED11', 'home', 200, 50),
+      invite('OLD111', 'home', 100),
+      invite('OTHER1', 'holiday', 200),
+    ];
+    expect(openInvites(invites, 'home', 100).map((i) => i.id)).toEqual(['OPEN11']);
+  });
+
+  it('list the one that expires last first', () => {
+    const invites = [invite('SOON11', 'home', 200), invite('LATER1', 'home', 300)];
+    expect(openInvites(invites, 'home', 100).map((i) => i.id)).toEqual(['LATER1', 'SOON11']);
   });
 });

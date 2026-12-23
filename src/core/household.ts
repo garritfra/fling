@@ -8,8 +8,10 @@ import {
   getDocFromServer,
   getDocsFromCache,
   getDocsFromServer,
+  query,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from '@react-native-firebase/firestore';
 import { Invite, type Household, type Person, type WithId } from '../../schema';
@@ -18,6 +20,7 @@ import { t } from '../i18n/core';
 import { adminsOf } from '../lib/households';
 import { db, fireAndForget } from './firebase';
 import { householdCollection, householdRef, inviteRef } from './paths';
+import { useQuery } from './useQuery';
 
 const defaultModules = ['shopping', 'recipes'];
 
@@ -122,7 +125,7 @@ export function setAdmin(household: WithId<Household>, uid: string, admin: boole
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // without 0/O and 1/I
 const INVITE_LENGTH = 6;
-const INVITE_VALIDITY_HOURS = 4;
+export const INVITE_VALIDITY_HOURS = 4;
 
 function randomCode(): string {
   let code = '';
@@ -150,6 +153,14 @@ export async function createInvite(householdId: string, uid: string): Promise<Wi
     new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out')), 10_000)),
   ]);
   return { ...invite, id: code };
+}
+
+/**
+ * The invitations the user created, for all their households, including used and expired ones (see
+ * `openInvites`). The security rules only allow listing one's own.
+ */
+export function useOwnInvites(uid: string) {
+  return useQuery(`invites:${uid}`, () => query(collection(db, 'invites'), where('createdBy', '==', uid)), Invite);
 }
 
 /** Withdraws an invitation, e.g. because the code went to the wrong person. */
