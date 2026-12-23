@@ -92,6 +92,8 @@ export function RecipeForm({
   const [timeText, setTimeText] = useState(initial.totalMinutes ? String(initial.totalMinutes) : '');
   const [source, setSource] = useState(initial.source);
   const [note, setNote] = useState(initial.note);
+  /** The image comes from the source. It cannot be chosen here, but removed. */
+  const [image, setImage] = useState(base.image);
   const [stepsText, setStepsText] = useState(() => stepsToText(base.recipeInstructions));
   const [rows, setRows] = useState(() =>
     initialLines(base, catalog).map((line, index): Row => ({ key: `initial${index}`, text: line.raw, line })),
@@ -124,6 +126,7 @@ export function RecipeForm({
     timeText,
     source,
     note,
+    image,
     stepsText,
     newLine.trim(),
     lines.map((line) => [line.raw, line.target]),
@@ -226,6 +229,8 @@ export function RecipeForm({
     [catalog],
   );
 
+  const removeRow = useCallback((key: string) => setRows((current) => current.filter((row) => row.key !== key)), []);
+
   const submitRow = useCallback((key: string, empty: boolean) => {
     // Some keyboards report Enter twice; that should not create two lines.
     if (Date.now() - lastSubmit.current < 300) return;
@@ -283,7 +288,7 @@ export function RecipeForm({
     for (const { ingredientId, alias } of aliasesToLearn(allLines, catalog)) addAlias(householdId, ingredientId, alias);
     const totalMinutes = minutesFromText(timeText);
     const recipe = buildRecipe(
-      base,
+      { ...base, image },
       {
         name,
         servings,
@@ -316,9 +321,10 @@ export function RecipeForm({
         onSubmit={submitRow}
         onAssign={openAssignment}
         onPick={pick}
+        onRemove={removeRow}
       />
     ),
-    [catalog, register, changeText, commit, submitRow, openAssignment, pick],
+    [catalog, register, changeText, commit, submitRow, openAssignment, pick, removeRow],
   );
 
   const assigningIndex = rows.findIndex((row) => row.key === assigning);
@@ -336,7 +342,26 @@ export function RecipeForm({
               scrollOffset.current = event.nativeEvent.contentOffset.y;
             }}
           >
-            {base.image && <Image source={{ uri: base.image }} style={styles.image} />}
+            {image ? (
+              <View>
+                <Image source={{ uri: image }} style={styles.image} />
+                <Pressable
+                  style={styles.removeImage}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('form.removeImage')}
+                  onPress={() => setImage(undefined)}
+                >
+                  <Ionicons name="trash-outline" size={22} color={colors.danger} />
+                </Pressable>
+              </View>
+            ) : (
+              base.image && (
+                <Pressable style={styles.restoreImage} accessibilityRole="button" onPress={() => setImage(base.image)}>
+                  <Ionicons name="arrow-undo-outline" size={18} color={colors.primary} />
+                  <Text style={styles.importText}>{t('form.restoreImage')}</Text>
+                </Pressable>
+              )
+            )}
             <View style={styles.body}>
               {onImport && !dirty && (
                 <Pressable style={styles.importLink} hitSlop={8} accessibilityRole="link" onPress={onImport}>
@@ -507,6 +532,7 @@ const IngredientRow = memo(function IngredientRow({
   onSubmit,
   onAssign,
   onPick,
+  onRemove,
 }: {
   row: Row;
   catalog: WithId<Ingredient>[];
@@ -516,6 +542,7 @@ const IngredientRow = memo(function IngredientRow({
   onSubmit: (key: string, empty: boolean) => void;
   onAssign: (key: string) => void;
   onPick: (key: string, ingredientId: string) => void;
+  onRemove: (key: string) => void;
 }) {
   const { t, language } = useI18n();
   const colors = useColors();
@@ -583,6 +610,14 @@ const IngredientRow = memo(function IngredientRow({
           </View>
         )}
       </View>
+      <Pressable
+        style={styles.removeLine}
+        accessibilityRole="button"
+        accessibilityLabel={t('form.removeLineOf', { line: line.raw })}
+        onPress={() => onRemove(key)}
+      >
+        <Ionicons name="close" size={20} color={colors.muted} />
+      </Pressable>
     </View>
   );
 });
@@ -717,6 +752,19 @@ const useStyles = createStyles((colors) => ({
   row: { flexDirection: 'row', alignItems: 'flex-start' },
   handle: { paddingRight: spacing.s, paddingVertical: spacing.m },
   rowBody: { flex: 1 },
+  removeLine: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.m },
+  removeImage: {
+    position: 'absolute',
+    right: spacing.m,
+    bottom: spacing.m,
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: colors.surface,
+  },
+  restoreImage: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, minHeight: 48, paddingHorizontal: spacing.l },
   info: {
     flexDirection: 'row',
     flexWrap: 'wrap',

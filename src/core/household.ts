@@ -3,6 +3,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDocFromServer,
   getDocsFromCache,
@@ -149,6 +150,11 @@ export async function createInvite(householdId: string, uid: string): Promise<Wi
     new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out')), 10_000)),
   ]);
   return { ...invite, id: code };
+}
+
+/** Withdraws an invitation, e.g. because the code went to the wrong person. */
+export function revokeInvite(code: string): void {
+  fireAndForget(deleteDoc(inviteRef(code)));
 }
 
 /** The message is shown to the user and is already translated. */

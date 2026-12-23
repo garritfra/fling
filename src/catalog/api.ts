@@ -2,18 +2,18 @@ import {
   Timestamp,
   arrayRemove,
   arrayUnion,
-  deleteDoc,
   doc,
+  getDocFromCache,
   setDoc,
   updateDoc,
-  writeBatch,
 } from '@react-native-firebase/firestore';
 import { Ingredient, Label, List, type WithId } from '../../schema';
-import { db, fireAndForget } from '../core/firebase';
+import { fireAndForget, writeAll, type Batch } from '../core/firebase';
 import { householdCollection } from '../core/paths';
 import { useQuery } from '../core/useQuery';
 import { mergedAliases, mergedLabelIds, newIngredient, normalizeName } from '../lib/catalog';
-import { ALL_LIST_ID } from '../lib/lists';
+import { ALL_LIST_ID, reinsertedIds, replacedLabelIds } from '../lib/lists';
+import { combineUndo, type Undo } from '../lib/undo';
 
 /**
  * The household's catalog: items, labels and lists. Used by all modules.
@@ -23,6 +23,12 @@ import { ALL_LIST_ID } from '../lib/lists';
 const ingredientsCollection = (householdId: string) => householdCollection(householdId, 'ingredients');
 const labelsCollection = (householdId: string) => householdCollection(householdId, 'labels');
 const listsCollection = (householdId: string) => householdCollection(householdId, 'lists');
+
+/** The document as it is stored, for bringing it back. */
+function withoutId<T extends object>(document: WithId<T>): Omit<WithId<T>, 'id'> {
+  const { id, ...data } = document;
+  return data;
+}
 
 // ---------------------------------------------------------------------------
 // Items (called "ingredients" in code and Firestore)
@@ -70,24 +76,65 @@ export function removeAlias(householdId: string, ingredientId: string, alias: st
   fireAndForget(updateDoc(doc(ingredientsCollection(householdId), ingredientId), { aliases: arrayRemove(alias) }));
 }
 
-/**
- * Merges duplicate items: `source` becomes an alias of `target` and is deleted.
- * References from other modules must be moved first, through those modules' own functions.
- */
-export function mergeIngredientInto(householdId: string, target: WithId<Ingredient>, source: WithId<Ingredient>): void {
+export interface IngredientChanges {
+  addLabels: string[];
+  removeLabels: string[];
+  pantryStaple?: boolean;
+}
+
+/** Changes several items at once. Only writes, and only undoes, what is really different for each item. */
+export function changeIngredients(householdId: string, ingredients: WithId<Ingredient>[], changes: IngredientChanges): Undo {
   const col = ingredientsCollection(householdId);
-  fireAndForget(
-    updateDoc(doc(col, target.id), { aliases: mergedAliases(target, source), labelIds: mergedLabelIds(target, source) }),
-  );
-  fireAndForget(deleteDoc(doc(col, source.id)));
+  const undos: Undo[] = [];
+  const writes = ingredients.flatMap((ingredient) => {
+    const ref = doc(col, ingredient.id);
+    const add = changes.addLabels.filter((id) => !ingredient.labelIds.includes(id));
+    const remove = changes.removeLabels.filter((id) => ingredient.labelIds.includes(id));
+    const { pantryStaple } = changes;
+    const pantry = pantryStaple !== undefined && pantryStaple !== ingredient.pantryStaple;
+    // A field can only be written once per update, hence one update each for adding and removing.
+    const steps = (added: string[], removed: string[], staple: boolean | undefined) => [
+      ...(added.length > 0 ? [{ labelIds: arrayUnion(...added) }] : []),
+      ...(removed.length > 0 ? [{ labelIds: arrayRemove(...removed) }] : []),
+      ...(staple !== undefined ? [{ pantryStaple: staple }] : []),
+    ];
+    const forward = steps(add, remove, pantry ? pantryStaple : undefined);
+    if (forward.length > 0) {
+      // Not in one batch: if someone deletes one of the items, the others are still undone.
+      undos.push(() => {
+        steps(remove, add, pantry ? ingredient.pantryStaple : undefined).forEach((step) => fireAndForget(updateDoc(ref, step)));
+      });
+    }
+    return forward.map((step) => (batch: Batch) => void batch.update(ref, step));
+  });
+  writeAll(writes);
+  return combineUndo(...undos);
 }
 
 /**
- * Deletes the item. The caller first cleans up entries of other modules that refer to it, through
+ * Merges duplicate items: the `sources` become aliases of `target` and are deleted.
+ * References from other modules must be moved first, through those modules' own functions.
+ */
+export function mergeIngredientsInto(householdId: string, target: WithId<Ingredient>, sources: WithId<Ingredient>[]): void {
+  const col = ingredientsCollection(householdId);
+  const merged = sources.reduce<Ingredient>(
+    (result, source) => ({ ...result, aliases: mergedAliases(result, source), labelIds: mergedLabelIds(result, source) }),
+    target,
+  );
+  writeAll([
+    (batch) => void batch.update(doc(col, target.id), { aliases: merged.aliases, labelIds: merged.labelIds }),
+    ...sources.map((source) => (batch: Batch) => void batch.delete(doc(col, source.id))),
+  ]);
+}
+
+/**
+ * Deletes the items. The caller first cleans up entries of other modules that refer to them, through
  * their interfaces (shopping list). Recipes keep their ingredient lines as text.
  */
-export function deleteIngredient(householdId: string, ingredientId: string): void {
-  fireAndForget(deleteDoc(doc(ingredientsCollection(householdId), ingredientId)));
+export function deleteIngredients(householdId: string, ingredients: WithId<Ingredient>[]): Undo {
+  const col = ingredientsCollection(householdId);
+  writeAll(ingredients.map((ingredient) => (batch) => void batch.delete(doc(col, ingredient.id))));
+  return () => writeAll(ingredients.map((ingredient) => (batch) => void batch.set(doc(col, ingredient.id), withoutId(ingredient))));
 }
 
 // ---------------------------------------------------------------------------
@@ -109,24 +156,70 @@ export function renameLabel(householdId: string, labelId: string, name: string):
   fireAndForget(updateDoc(doc(labelsCollection(householdId), labelId), { name: name.trim() }));
 }
 
-/** Deletes the label and removes it from all items and lists. */
-export function deleteLabel(
+/** Merges duplicate labels: whatever has one of `sourceIds` gets `targetId` instead, and the sources are deleted. */
+export function mergeLabelsInto(
   householdId: string,
-  labelId: string,
+  targetId: string,
+  sourceIds: string[],
   ingredients: WithId<Ingredient>[],
   lists: WithId<List>[],
 ): void {
-  const batch = writeBatch(db);
-  for (const ingredient of ingredients) {
-    if (!ingredient.labelIds.includes(labelId)) continue;
-    batch.update(doc(ingredientsCollection(householdId), ingredient.id), { labelIds: arrayRemove(labelId) });
-  }
-  for (const list of lists) {
-    if (!list.labelIds.includes(labelId)) continue;
-    batch.update(doc(listsCollection(householdId), list.id), { labelIds: arrayRemove(labelId) });
-  }
-  batch.delete(doc(labelsCollection(householdId), labelId));
-  fireAndForget(batch.commit());
+  const has = (entry: { labelIds: string[] }) => entry.labelIds.some((id) => sourceIds.includes(id));
+  writeAll([
+    ...ingredients.filter(has).flatMap((ingredient) => {
+      const ref = doc(ingredientsCollection(householdId), ingredient.id);
+      return [
+        (batch: Batch) => void batch.update(ref, { labelIds: arrayUnion(targetId) }),
+        (batch: Batch) => void batch.update(ref, { labelIds: arrayRemove(...sourceIds) }),
+      ];
+    }),
+    ...lists.filter(has).map((list) => (batch: Batch) => {
+      batch.update(doc(listsCollection(householdId), list.id), {
+        labelIds: replacedLabelIds(list.labelIds, sourceIds, targetId),
+      });
+    }),
+    // Last, so that an interrupted sync does not leave items without any of the labels.
+    ...sourceIds.map((id) => (batch: Batch) => void batch.delete(doc(labelsCollection(householdId), id))),
+  ]);
+}
+
+/** Deletes the labels and removes them from all items and lists. */
+export function deleteLabels(
+  householdId: string,
+  labels: WithId<Label>[],
+  ingredients: WithId<Ingredient>[],
+  lists: WithId<List>[],
+): Undo {
+  const ids = labels.map((label) => label.id);
+  const has = (entry: { labelIds: string[] }) => entry.labelIds.some((id) => ids.includes(id));
+  const affected = ingredients.filter(has);
+  const affectedLists = lists.filter(has);
+  writeAll([
+    ...affected.map((ingredient) => (batch: Batch) => {
+      batch.update(doc(ingredientsCollection(householdId), ingredient.id), { labelIds: arrayRemove(...ids) });
+    }),
+    ...affectedLists.map((list) => (batch: Batch) => {
+      batch.update(doc(listsCollection(householdId), list.id), { labelIds: arrayRemove(...ids) });
+    }),
+    ...ids.map((id) => (batch: Batch) => void batch.delete(doc(labelsCollection(householdId), id))),
+  ]);
+  return () => {
+    writeAll(labels.map((label) => (batch) => void batch.set(doc(labelsCollection(householdId), label.id), withoutId(label))));
+    for (const ingredient of affected) {
+      const own = ingredient.labelIds.filter((id) => ids.includes(id));
+      fireAndForget(updateDoc(doc(ingredientsCollection(householdId), ingredient.id), { labelIds: arrayUnion(...own) }));
+    }
+    affectedLists.forEach((list) => fireAndForget(restoreListLabels(householdId, list, ids)));
+  };
+}
+
+/** Puts deleted labels back in their place in the list. */
+async function restoreListLabels(householdId: string, before: WithId<List>, removed: string[]): Promise<void> {
+  const ref = doc(listsCollection(householdId), before.id);
+  // From the cache, so that it also works offline. The list was just shown, so it is there.
+  const current = List.safeParse((await getDocFromCache(ref)).data());
+  if (!current.success) return;
+  await updateDoc(ref, { labelIds: reinsertedIds(current.data.labelIds, before.labelIds, removed) });
 }
 
 // ---------------------------------------------------------------------------
@@ -164,7 +257,14 @@ export function setListLabels(householdId: string, listId: string, labelIds: str
   }
 }
 
-export function deleteList(householdId: string, listId: string): void {
-  if (listId === ALL_LIST_ID) return;
-  fireAndForget(deleteDoc(doc(listsCollection(householdId), listId)));
+/** Sets the order of the household's own lists. Each list only stores its place. */
+export function setListOrder(householdId: string, listIds: string[]): void {
+  writeAll(listIds.map((id, position) => (batch) => void batch.update(doc(listsCollection(householdId), id), { position })));
+}
+
+export function deleteLists(householdId: string, lists: WithId<List>[]): Undo {
+  const own = lists.filter((list) => list.id !== ALL_LIST_ID);
+  const col = listsCollection(householdId);
+  writeAll(own.map((list) => (batch) => void batch.delete(doc(col, list.id))));
+  return () => writeAll(own.map((list) => (batch) => void batch.set(doc(col, list.id), withoutId(list))));
 }

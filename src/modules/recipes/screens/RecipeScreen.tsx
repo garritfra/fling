@@ -9,9 +9,12 @@ import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { useI18n } from '../../../i18n';
+import { offerUndo } from '../../../lib/undo';
 import { Button, Centered, Section, Stepper } from '../../../ui/components';
+import { confirm } from '../../../ui/confirm';
+import { MenuSheet, MoreButton } from '../../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { useRecipes } from '../api';
+import { deleteRecipes, useRecipes } from '../api';
 import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
 import { resolveIngredient } from '../resolve';
@@ -45,27 +48,48 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
   // Only the display is scaled, the base servings of the recipe stay unchanged.
   const [servings, setServings] = useState(recipe.ext.servings);
   const [openedArticle, setOpenedArticle] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const factor = scaleFactor(servings, recipe.ext.servings);
   const source = recipe.isBasedOn;
   // The source is the address of a recipe page or free text ("Cookbook, p. 84").
   const sourceIsLink = source !== undefined && /^https?:\/\//i.test(source);
   const minutes = parseDuration(recipe.totalTime);
 
-  // Editing (and deleting, from there) is in the header, no matter how long the recipe is.
+  function edit() {
+    router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } });
+  }
+
+  function confirmDelete() {
+    confirm({
+      title: t('recipe.deleteTitle'),
+      text: t('recipe.deleteText', { name: recipe.name }),
+      action: t('common.delete'),
+      onConfirm: () => {
+        const undo = deleteRecipes(householdId, [recipe]);
+        router.back();
+        offerUndo(t('undo.deleted', { name: recipe.name }), undo);
+      },
+    });
+  }
+
+  // Editing and deleting are in the header, no matter how long the recipe is.
   const headerOptions = useMemo(
     () => ({
       headerRight: () => (
-        <Pressable
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel={t('recipe.edit')}
-          onPress={() => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } })}
-        >
-          <Ionicons name="pencil" size={22} color={colors.primary} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            style={styles.headerIcon}
+            accessibilityRole="button"
+            accessibilityLabel={t('recipe.edit')}
+            onPress={() => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } })}
+          >
+            <Ionicons name="pencil" size={22} color={colors.primary} />
+          </Pressable>
+          <MoreButton label={t('common.more', { name: recipe.name })} onPress={() => setMenuOpen(true)} />
+        </View>
       ),
     }),
-    [recipe.id, t, colors],
+    [recipe.id, recipe.name, t, colors, styles],
   );
 
   return (
@@ -142,6 +166,16 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
         />
       </View>
 
+      {menuOpen && (
+        <MenuSheet
+          title={recipe.name}
+          onClose={() => setMenuOpen(false)}
+          actions={[
+            { title: t('recipe.edit'), icon: 'pencil-outline', onPress: edit },
+            { title: t('recipe.delete'), icon: 'trash-outline', danger: true, onPress: confirmDelete },
+          ]}
+        />
+      )}
       {openedArticle && (
         <ArticleSheet householdId={householdId} ingredientId={openedArticle} onClose={() => setOpenedArticle(null)} />
       )}
@@ -151,6 +185,8 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
 
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
+  headerActions: { flexDirection: 'row' },
+  headerIcon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   content: { paddingBottom: spacing.xl },
   image: { width: '100%', height: 220, backgroundColor: colors.border },
   body: { padding: spacing.l },

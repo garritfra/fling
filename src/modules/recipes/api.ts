@@ -1,10 +1,11 @@
-import { Timestamp, deleteDoc, doc, query, setDoc, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
+import { Timestamp, doc, query, setDoc, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import { Recipe, RecipeDraft, type RecipeDraftSource, type WithId } from '../../../schema';
 import { createIngredient } from '../../catalog/api';
-import { db, fireAndForget } from '../../core/firebase';
+import { db, fireAndForget, writeAll } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
 import { useQuery } from '../../core/useQuery';
 import { normalizeName } from '../../lib/catalog';
+import type { Undo } from '../../lib/undo';
 import { addShoppingItems } from '../shopping/api';
 import type { ShoppingCandidate } from './shopping';
 
@@ -38,8 +39,11 @@ export function createDraft(householdId: string, recipe: RecipeDraft['recipe'], 
   return ref.id;
 }
 
-export function discardDraft(householdId: string, draftId: string): void {
-  fireAndForget(updateDoc(doc(draftsCollection(householdId), draftId), { status: 'discarded' }));
+export function discardDrafts(householdId: string, draftIds: string[]): Undo {
+  const setStatus = (status: RecipeDraft['status']) =>
+    draftIds.forEach((id) => fireAndForget(updateDoc(doc(draftsCollection(householdId), id), { status })));
+  setStatus('discarded');
+  return () => setStatus('pending');
 }
 
 /**
@@ -70,8 +74,15 @@ export function updateRecipe(householdId: string, existing: WithId<Recipe>, reci
   fireAndForget(setDoc(doc(recipesCollection(householdId), existing.id), entry));
 }
 
-export function deleteRecipe(householdId: string, recipeId: string): void {
-  fireAndForget(deleteDoc(doc(recipesCollection(householdId), recipeId)));
+export function deleteRecipes(householdId: string, recipes: WithId<Recipe>[]): Undo {
+  const col = recipesCollection(householdId);
+  writeAll(recipes.map((recipe) => (batch) => void batch.delete(doc(col, recipe.id))));
+  return () =>
+    writeAll(
+      recipes.map(({ id, ...recipe }) => (batch) => {
+        batch.set(doc(col, id), recipe);
+      }),
+    );
 }
 
 /**
@@ -103,14 +114,14 @@ export function addCandidatesToShoppingList(
   });
 }
 
-/** When merging catalog items: moves recipes to the remaining item. */
-export function reassignRecipeIngredient(householdId: string, recipes: WithId<Recipe>[], from: string, to: string): void {
-  const affected = recipes.filter((recipe) => recipe.ext.ingredients.some((i) => i.ingredientId === from));
-  if (affected.length === 0) return;
-  const batch = writeBatch(db);
-  for (const recipe of affected) {
-    const ingredients = recipe.ext.ingredients.map((i) => (i.ingredientId === from ? { ...i, ingredientId: to } : i));
-    batch.update(doc(recipesCollection(householdId), recipe.id), { 'ext.ingredients': ingredients });
-  }
-  fireAndForget(batch.commit());
+/** When merging catalog items: moves recipes from the merged items (`from`) to the remaining one. */
+export function reassignRecipeIngredients(householdId: string, recipes: WithId<Recipe>[], from: string[], to: string): void {
+  writeAll(
+    recipes
+      .filter((recipe) => recipe.ext.ingredients.some((i) => from.includes(i.ingredientId)))
+      .map((recipe) => (batch) => {
+        const ingredients = recipe.ext.ingredients.map((i) => (from.includes(i.ingredientId) ? { ...i, ingredientId: to } : i));
+        batch.update(doc(recipesCollection(householdId), recipe.id), { 'ext.ingredients': ingredients });
+      }),
+  );
 }

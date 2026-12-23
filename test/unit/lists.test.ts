@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Label, List, WithId } from '../../schema';
 import { languages, translators } from '../../src/i18n/core';
-import { ALL_LIST_ID, customLists, labelsInDefaultOrder, listLabelIds, placement } from '../../src/lib/lists';
+import { ALL_LIST_ID, customLists, labelsInDefaultOrder, listLabelIds, movedId, placement, reinsertedIds, replacedLabelIds } from '../../src/lib/lists';
 import { legacyCategoryLabelIds, seedLabels, seedList } from '../../src/lib/seed';
 
 const ts = (ms: number) => ({ toMillis: () => ms });
@@ -76,5 +76,28 @@ describe('Starter content', () => {
     expect(legacyCategoryLabelIds('Vorrat')).toEqual(['trockenwaren']);
     expect(legacyCategoryLabelIds('Sonstiges')).toEqual([]);
     expect(legacyCategoryLabelIds(undefined)).toEqual([]);
+  });
+});
+
+describe('Order of lists and labels', () => {
+  it('puts lists in the chosen order, new ones last', () => {
+    const all = [list('new', 'New', [], 1), { ...list('a', 'A', [], 2), position: 1 }, { ...list('b', 'B', [], 3), position: 0 }];
+    expect(customLists(all).map((l) => l.id)).toEqual(['b', 'a', 'new']);
+  });
+
+  it('moves by one place and stops at the ends', () => {
+    expect(movedId(['a', 'b', 'c'], 'c', -1)).toEqual(['a', 'c', 'b']);
+    expect(movedId(['a', 'b'], 'a', -1)).toEqual(['a', 'b']);
+    expect(movedId(['a', 'b'], 'b', 1)).toEqual(['a', 'b']);
+  });
+
+  it('puts removed labels back in their place and keeps later changes', () => {
+    expect(reinsertedIds(['a', 'd'], ['a', 'b', 'c', 'd'], ['b', 'c'])).toEqual(['a', 'b', 'c', 'd']);
+    expect(reinsertedIds(['d', 'a', 'new'], ['a', 'b', 'd'], ['b'])).toEqual(['d', 'a', 'b', 'new']);
+    expect(reinsertedIds(['b'], ['a', 'b'], ['a'])).toEqual(['a', 'b']);
+  });
+
+  it('replaces merged labels in the first place that any of them has', () => {
+    expect(replacedLabelIds(['x', 'a', 'b', 't'], ['a', 'b'], 't')).toEqual(['x', 't']);
   });
 });

@@ -4,6 +4,7 @@ import {
   findIngredient,
   mergedAliases,
   mergedLabelIds,
+  nameOwner,
   newIngredient,
   normalizeName,
   suggestIngredients,
@@ -116,5 +117,16 @@ describe('Suggestions while typing', () => {
     expect(ids(' ')).toEqual([]);
     expect(ids('butter')).toEqual([]);
     expect(ids('milch', 2)).toEqual(['milk', 'rice']);
+  });
+});
+
+describe('nameOwner', () => {
+  const catalog = [ing('milk', 'Milk'), ing('egg', 'Egg', ['free-range eggs'])];
+
+  it('finds another item by its exact name or alias, but not the item itself', () => {
+    expect(nameOwner(' MILK ', catalog, 'egg')?.id).toBe('milk');
+    expect(nameOwner('Free-range eggs', catalog, 'milk')?.id).toBe('egg');
+    expect(nameOwner('Milk', catalog, 'milk')).toBeUndefined();
+    expect(nameOwner('Mil', catalog, 'egg')).toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
@@ -11,10 +11,11 @@ import { useReadySession } from '../../core/session';
 import { useI18n } from '../../i18n';
 import { normalizeName } from '../../lib/catalog';
 import { useLast } from '../../core/useLast';
-import { ALL_LIST_ID, listLabelIds } from '../../lib/lists';
+import { ALL_LIST_ID, listLabelIds, movedId } from '../../lib/lists';
+import { offerUndo } from '../../lib/undo';
 import { Button, Centered, CommitInput, Input, KeyboardAvoid, Section } from '../../ui/components';
 import { createStyles, spacing, useColors } from '../../ui/theme';
-import { createLabel, deleteList, renameList, setListLabels, useLabels, useLists } from '../api';
+import { createLabel, deleteLists, renameList, setListLabels, useLabels, useLists } from '../api';
 
 export function ListEditScreen() {
   const { t } = useI18n();
@@ -96,12 +97,33 @@ function ListEditor({
     [householdId, listId, labelIds],
   );
 
+  const reorder = useCallback(
+    (ids: string[]) => {
+      setDragged({ ids, base: storedIds });
+      setListLabels(householdId, listId, ids);
+    },
+    [householdId, listId, storedIds],
+  );
+
   const renderItem = useCallback<SortableGridRenderItem<WithId<Label>>>(
     ({ item }) => (
       <View style={styles.row}>
         {/* Dragging only works here, the rest of the row stays free for scrolling and tapping. */}
         <Sortable.Handle style={styles.handle}>
-          <Ionicons name="reorder-three" size={26} color={colors.muted} />
+          {/* Screen readers cannot drag, they move the label step by step. */}
+          <View
+            accessible
+            accessibilityLabel={t('lists.move', { name: item.name })}
+            accessibilityActions={[
+              { name: 'up', label: t('common.moveUp') },
+              { name: 'down', label: t('common.moveDown') },
+            ]}
+            onAccessibilityAction={({ nativeEvent }) =>
+              reorder(movedId(labelIds, item.id, nativeEvent.actionName === 'up' ? -1 : 1))
+            }
+          >
+            <Ionicons name="reorder-three" size={26} color={colors.muted} />
+          </View>
         </Sortable.Handle>
         <Text style={styles.rowName} numberOfLines={1}>
           {item.name}
@@ -118,14 +140,12 @@ function ListEditor({
         )}
       </View>
     ),
-    [builtIn, remove, t, colors, styles],
+    [builtIn, remove, reorder, labelIds, t, colors, styles],
   );
 
   function reordered({ fromIndex, toIndex, data }: SortableGridDragEndParams<WithId<Label>>) {
     if (fromIndex === toIndex) return;
-    const ids = data.map((label) => label.id);
-    setDragged({ ids, base: storedIds });
-    setListLabels(householdId, listId, ids);
+    reorder(data.map((label) => label.id));
   }
 
   /** Creates a label and adds it to the list. An existing label is only added. */
@@ -139,22 +159,11 @@ function ListEditor({
     if (!builtIn && !labelIds.includes(labelId)) setListLabels(householdId, listId, [...labelIds, labelId]);
   }
 
-  function confirmDelete() {
-    Alert.alert(
-      t('lists.deleteTitle'),
-      t('lists.deleteText', { name: storedName }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('common.delete'),
-          style: 'destructive',
-          onPress: () => {
-            deleteList(householdId, listId);
-            router.back();
-          },
-        },
-      ],
-    );
+  function deleteThis() {
+    if (!list) return;
+    const undo = deleteLists(householdId, [list]);
+    router.back();
+    offerUndo(t('undo.deleted', { name: list.name }), undo);
   }
 
   return (
@@ -235,7 +244,7 @@ function ListEditor({
             />
           </Section>
 
-          {!builtIn && <Button title={t('lists.delete')} variant="danger" onPress={confirmDelete} />}
+          {!builtIn && <Button title={t('lists.delete')} variant="danger" onPress={deleteThis} />}
         </Animated.ScrollView>
       </KeyboardAvoid>
     </SafeAreaView>

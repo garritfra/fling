@@ -27,11 +27,46 @@ export function labelsInDefaultOrder(labels: WithId<Label>[], lists: WithId<List
   return listLabelIds(ALL_LIST_ID, all, labels).flatMap((id) => byId.get(id) ?? []);
 }
 
-/** User-created lists in order of creation, without the built-in one. */
+/** User-created lists without the built-in one: in the chosen order, lists that were never sorted last, by creation. */
 export function customLists(lists: WithId<List>[]): WithId<List>[] {
+  const position = (list: List) => list.position ?? Number.MAX_SAFE_INTEGER;
   return lists
     .filter((list) => list.id !== ALL_LIST_ID)
-    .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis() || a.name.localeCompare(b.name, currentLanguage()));
+    .sort(
+      (a, b) =>
+        position(a) - position(b) ||
+        a.createdAt.toMillis() - b.createdAt.toMillis() ||
+        a.name.localeCompare(b.name, currentLanguage()),
+    );
+}
+
+/** Moves an id by one place. At the end of the list, nothing changes. */
+export function movedId(ids: string[], id: string, by: -1 | 1): string[] {
+  const from = ids.indexOf(id);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= ids.length) return ids;
+  const result = [...ids];
+  [result[from], result[to]] = [result[to], result[from]];
+  return result;
+}
+
+/**
+ * Undoing a removal: puts `removed` back into the current order, each after the id it used to follow.
+ * What has changed in the meantime is kept.
+ */
+export function reinsertedIds(current: string[], before: string[], removed: string[]): string[] {
+  const result = [...current];
+  before.forEach((id, index) => {
+    if (!removed.includes(id) || result.includes(id)) return;
+    const previous = before.slice(0, index).reverse().find((other) => result.includes(other));
+    result.splice(previous === undefined ? 0 : result.indexOf(previous) + 1, 0, id);
+  });
+  return result;
+}
+
+/** Merging labels: `target` takes the first place that any of them has. */
+export function replacedLabelIds(labelIds: string[], sources: string[], target: string): string[] {
+  return [...new Set(labelIds.map((id) => (sources.includes(id) ? target : id)))];
 }
 
 export type Placement = { type: 'label'; labelId: string } | { type: 'unlabeled' } | { type: 'hidden' };

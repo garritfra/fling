@@ -2,28 +2,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Label, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
-import { useI18n, type Translate } from '../../i18n';
+import { useI18n } from '../../i18n';
 import { normalizeName } from '../../lib/catalog';
-import { ALL_LIST_ID, labelsInDefaultOrder } from '../../lib/lists';
-import { CommitInput, Input, KeyboardAvoid, Section } from '../../ui/components';
+import { labelsInDefaultOrder } from '../../lib/lists';
+import { Input, KeyboardAvoid, Section } from '../../ui/components';
+import { afterClosing } from '../../ui/sheets';
+import { Inert, SelectButton, SelectionActions, SelectionHeader, SelectionMark, useSelection } from '../../ui/selection';
 import { createStyles, spacing, useColors } from '../../ui/theme';
-import { createLabel, deleteLabel, renameLabel, useIngredients, useLabels, useLists } from '../api';
+import { useLabelActions } from '../actions';
+import { KeepSheet, LabelMenu } from '../CatalogSheets';
+import { createLabel, useIngredients, useLabels, useLists } from '../api';
 
-/** What deleting a label entails, for the confirmation. */
-function consequences(t: Translate, articleCount: number, listCount: number): string {
-  const places: string[] = [];
-  if (articleCount > 0) places.push(t('labels.fromItems', { count: articleCount }));
-  if (listCount > 0) places.push(t('labels.fromLists', { count: listCount }));
-  if (places.length === 0) return t('labels.unused');
-  const removed = t('labels.removedFrom', { places: places.join(t('common.and')) });
-  return articleCount > 0 ? `${removed} ${t('labels.itemsKept')}` : removed;
-}
-
-/** Create, rename and delete the household's labels. */
+/** Create, rename, merge and delete the household's labels. */
 export function LabelsScreen() {
   const { t } = useI18n();
   const colors = useColors();
@@ -35,6 +29,9 @@ export function LabelsScreen() {
   const ingredients = useIngredients(hid);
   const lists = useLists(hid);
   const [newName, setNewName] = useState('');
+  const actions = useLabelActions(hid);
+  const [menuFor, setMenuFor] = useState<WithId<Label> | null>(null);
+  const [merging, setMerging] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   /** After creating a label, scroll to it (at the end) as soon as it is in the list. */
   const scrollToNew = useRef(false);
@@ -42,24 +39,16 @@ export function LabelsScreen() {
   // Labels in the order of the list "All".
   const orderedLabels = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
 
+  const existing = useMemo(() => (labels.loaded ? new Set(labels.data.map((l) => l.id)) : undefined), [labels.loaded, labels.data]);
+  const selection = useSelection(existing);
+
   // Also wait for items and lists: deleting only cleans up what is known here.
   if (!labels.loaded || !ingredients.loaded || !lists.loaded) return null;
 
   const articleCount = (labelId: string) =>
     ingredients.data.filter((ingredient) => ingredient.labelIds.includes(labelId)).length;
 
-  function confirmDelete(label: WithId<Label>) {
-    // "All" contains every label anyway and does not count as a list here.
-    const listCount = lists.data.filter((list) => list.id !== ALL_LIST_ID && list.labelIds.includes(label.id)).length;
-    Alert.alert(t('common.deleteTitle', { name: label.name }), consequences(t, articleCount(label.id), listCount), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => deleteLabel(hid, label.id, ingredients.data, lists.data),
-      },
-    ]);
-  }
+  const selected = orderedLabels.filter((label) => selection.ids?.includes(label.id));
 
   function addLabel() {
     const wanted = newName.trim();
@@ -73,6 +62,15 @@ export function LabelsScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
+      {orderedLabels.length > 0 && (
+        <View style={styles.toolbar}>
+          {selection.active ? (
+            <SelectionHeader selection={selection} visible={orderedLabels.map((label) => label.id)} />
+          ) : (
+            <SelectButton onPress={() => selection.start()} />
+          )}
+        </View>
+      )}
       <KeyboardAvoid offset={headerHeight}>
         <ScrollView
           ref={scroll}
@@ -85,13 +83,13 @@ export function LabelsScreen() {
             scroll.current?.scrollToEnd();
           }}
         >
-          <Text style={styles.hint}>
-            {t('labels.hint')}
-          </Text>
-          <Pressable style={styles.link} hitSlop={8} accessibilityRole="link" onPress={() => router.push('/lists')}>
-            <Text style={styles.linkText}>{t('labels.toLists')}</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
-          </Pressable>
+          <Inert when={selection.active}>
+            <Text style={styles.hint}>{t('labels.hint')}</Text>
+            <Pressable style={styles.link} hitSlop={8} accessibilityRole="link" onPress={() => router.push('/lists')}>
+              <Text style={styles.linkText}>{t('labels.toLists')}</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+            </Pressable>
+          </Inert>
 
           <Section title={t('nav.labels')}>
             {orderedLabels.length === 0 && (
@@ -102,24 +100,67 @@ export function LabelsScreen() {
                 key={label.id}
                 name={label.name}
                 articleCount={articleCount(label.id)}
-                onRename={(name) => renameLabel(hid, label.id, name)}
-                onShowArticles={() =>
-                  router.navigate({ pathname: '/articles', params: { label: label.id, at: String(Date.now()) } })
-                }
-                onDelete={() => confirmDelete(label)}
+                selected={selection.active ? selected.includes(label) : undefined}
+                onPress={() => (selection.active ? selection.toggle(label.id) : setMenuFor(label))}
+                onLongPress={() => (selection.active ? selection.toggle(label.id) : selection.start(label.id))}
               />
             ))}
-            <Input
-              value={newName}
-              onChangeText={setNewName}
-              placeholder={t('labels.new')}
-              returnKeyType="done"
-              submitBehavior="submit"
-              onSubmitEditing={addLabel}
-            />
+            {!selection.active && (
+              <Input
+                value={newName}
+                onChangeText={setNewName}
+                placeholder={t('labels.new')}
+                returnKeyType="done"
+                submitBehavior="submit"
+                onSubmitEditing={addLabel}
+              />
+            )}
           </Section>
         </ScrollView>
       </KeyboardAvoid>
+      {selection.active && (
+        <SelectionActions
+          inset={false}
+          actions={[
+            { title: t('common.merge'), icon: 'git-merge-outline', disabled: selected.length < 2, onPress: () => setMerging(true) },
+            {
+              title: t('common.delete'),
+              icon: 'trash-outline',
+              danger: true,
+              disabled: selected.length === 0,
+              onPress: () => actions.remove(selected, selection.stop),
+            },
+          ]}
+        />
+      )}
+      {menuFor && (
+        <LabelMenu
+          householdId={hid}
+          label={menuFor}
+          actions={[
+            {
+              title: t('labels.show'),
+              detail: t('labels.itemCount', { count: articleCount(menuFor.id) }),
+              icon: 'list-outline',
+              disabled: articleCount(menuFor.id) === 0,
+              onPress: () => router.navigate({ pathname: '/articles', params: { label: menuFor.id, at: String(Date.now()) } }),
+            },
+          ]}
+          onClose={() => setMenuFor(null)}
+        />
+      )}
+      {merging && (
+        <KeepSheet
+          title={t('common.keepTitle')}
+          hint={t('labels.keepHint')}
+          options={selected}
+          onChoose={(kept) => {
+            setMerging(false);
+            afterClosing(() => actions.merge(kept, selected.filter((label) => label.id !== kept.id), selection.stop));
+          }}
+          onClose={() => setMerging(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -127,40 +168,36 @@ export function LabelsScreen() {
 function LabelRow({
   name,
   articleCount,
-  onRename,
-  onShowArticles,
-  onDelete,
+  selected,
+  onPress,
+  onLongPress,
 }: {
   name: string;
   articleCount: number;
-  onRename: (name: string) => void;
-  /** To the items tab, filtered by this label. */
-  onShowArticles: () => void;
-  onDelete: () => void;
+  /** `undefined` while nothing is being selected. */
+  selected: boolean | undefined;
+  onPress: () => void;
+  onLongPress: () => void;
 }) {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
+  const selecting = selected !== undefined;
   return (
-    <View style={styles.row}>
-      <CommitInput
-        style={styles.name}
-        value={name}
-        onCommit={onRename}
-        accessibilityLabel={t('labels.nameOf', { name })}
-      />
-      <Text
-        style={[styles.count, articleCount > 0 && styles.countLink]}
-        accessibilityRole="link"
-        accessibilityLabel={t('labels.showItems', { name })}
-        onPress={articleCount > 0 ? onShowArticles : undefined}
-      >
-        {t('labels.itemCount', { count: articleCount })}
+    <Pressable
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: selected } : undefined}
+      onPress={onPress}
+      onLongPress={onLongPress}
+    >
+      {selecting && <SelectionMark selected={selected} />}
+      <Text style={styles.name} numberOfLines={1}>
+        {name}
       </Text>
-      <Pressable hitSlop={12} accessibilityLabel={t('labels.delete', { name })} onPress={onDelete}>
-        <Ionicons name="trash-outline" size={22} color={colors.danger} />
-      </Pressable>
-    </View>
+      <Text style={styles.count}>{t('labels.itemCount', { count: articleCount })}</Text>
+      {!selecting && <Ionicons name="ellipsis-vertical" size={20} color={colors.muted} />}
+    </Pressable>
   );
 }
 
@@ -177,8 +214,17 @@ const useStyles = createStyles((colors) => ({
     marginBottom: spacing.xl,
   },
   linkText: { color: colors.primary, fontWeight: '600' },
-  countLink: { color: colors.primary },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
-  name: { flex: 1 },
-  count: { color: colors.muted, minWidth: 72, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  toolbar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: spacing.l },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.m,
+    minHeight: 48,
+    paddingHorizontal: spacing.m,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+  },
+  pressed: { opacity: 0.6 },
+  name: { flex: 1, fontSize: 16, color: colors.text },
+  count: { color: colors.muted, fontVariant: ['tabular-nums'] },
 }));

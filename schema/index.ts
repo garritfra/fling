@@ -86,6 +86,8 @@ export const List = z.object({
   name: z.string(),
   /** Labels of this list in walking order. */
   labelIds: z.array(z.string()),
+  /** Place among the household's own lists. Missing until they are sorted by hand for the first time. */
+  position: z.number().optional(),
   createdAt: timestamp,
 });
 export type List = z.infer<typeof List>;

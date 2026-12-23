@@ -1,15 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { List, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
 import { useI18n } from '../../i18n';
-import { ALL_LIST_ID, customLists, listLabelIds } from '../../lib/lists';
+import { ALL_LIST_ID, customLists, listLabelIds, movedId } from '../../lib/lists';
+import { offerUndo } from '../../lib/undo';
 import { Input, KeyboardAvoid } from '../../ui/components';
+import { Inert, SelectButton, SelectionActions, SelectionHeader, SelectionMark, useSelection } from '../../ui/selection';
+import { MenuSheet, MoreButton, NameSheet } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
-import { createList, useLabels, useLists } from '../api';
+import { createList, deleteLists, renameList, setListOrder, useLabels, useLists } from '../api';
 
 export function ListsScreen() {
   const { t } = useI18n();
@@ -20,6 +24,12 @@ export function ListsScreen() {
   const lists = useLists(hid);
   const labels = useLabels(hid);
   const [newName, setNewName] = useState('');
+  const [menuFor, setMenuFor] = useState<WithId<List> | null>(null);
+  const [renaming, setRenaming] = useState<WithId<List> | null>(null);
+  const own = useMemo(() => customLists(lists.data), [lists.data]);
+  const ownIds = useMemo(() => own.map((list) => list.id), [own]);
+  const existing = useMemo(() => (lists.loaded ? new Set(ownIds) : undefined), [lists.loaded, ownIds]);
+  const selection = useSelection(existing);
 
   if (!lists.loaded || !labels.loaded) return null;
 
@@ -27,6 +37,20 @@ export function ListsScreen() {
 
   function open(id: string) {
     router.push({ pathname: '/list/[id]', params: { id } });
+  }
+
+  // Lists only filter and sort, no entries are lost with them. Undo is enough.
+  function remove(targets: WithId<List>[]) {
+    const undo = deleteLists(hid, targets);
+    selection.stop();
+    offerUndo(
+      targets.length === 1 ? t('undo.deleted', { name: targets[0].name }) : t('lists.deleted', { count: targets.length }),
+      undo,
+    );
+  }
+
+  function move(list: WithId<List>, by: -1 | 1) {
+    setListOrder(hid, movedId(ownIds, list.id, by));
   }
 
   function create() {
@@ -39,6 +63,15 @@ export function ListsScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
+      {own.length > 0 && (
+        <View style={styles.toolbar}>
+          {selection.active ? (
+            <SelectionHeader selection={selection} visible={ownIds} />
+          ) : (
+            <SelectButton onPress={() => selection.start()} />
+          )}
+        </View>
+      )}
       <KeyboardAvoid offset={headerHeight}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.intro}>
@@ -46,52 +79,137 @@ export function ListsScreen() {
           </Text>
 
           <View style={styles.rows}>
-            <ListRow name={t('list.all')} detail={t('lists.builtIn')} onPress={() => open(ALL_LIST_ID)} />
-            {customLists(lists.data).map((list) => {
+            <Inert when={selection.active}>
+              <ListRow name={t('list.all')} detail={t('lists.builtIn')} onPress={() => open(ALL_LIST_ID)} />
+            </Inert>
+            {own.map((list) => {
               const names = listLabelIds(list.id, list, labels.data).map((id) => labelNames.get(id) ?? '');
               return (
                 <ListRow
                   key={list.id}
                   name={list.name}
                   detail={names.length > 0 ? names.join(' → ') : t('lists.noLabels')}
-                  onPress={() => open(list.id)}
+                  selected={selection.active ? selection.ids?.includes(list.id) : undefined}
+                  onPress={() => (selection.active ? selection.toggle(list.id) : open(list.id))}
+                  onLongPress={() => (selection.active ? selection.toggle(list.id) : selection.start(list.id))}
+                  onMore={() => setMenuFor(list)}
                 />
               );
             })}
           </View>
 
-          <Input
-            value={newName}
-            onChangeText={setNewName}
-            placeholder={t('lists.newPlaceholder')}
-            returnKeyType="done"
-            onSubmitEditing={create}
-          />
+          {!selection.active && (
+            <>
+              <Input
+                value={newName}
+                onChangeText={setNewName}
+                placeholder={t('lists.newPlaceholder')}
+                returnKeyType="done"
+                onSubmitEditing={create}
+              />
 
-          <Text style={styles.link} onPress={() => router.push('/labels')}>
-            {t('labels.manage')}
-          </Text>
+              <Text style={styles.link} onPress={() => router.push('/labels')}>
+                {t('labels.manage')}
+              </Text>
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoid>
+      {selection.active && (
+        <SelectionActions
+          inset={false}
+          actions={[
+            {
+              title: t('common.delete'),
+              icon: 'trash-outline',
+              danger: true,
+              disabled: selection.ids?.length === 0,
+              onPress: () => remove(own.filter((list) => selection.ids?.includes(list.id))),
+            },
+          ]}
+        />
+      )}
+      {menuFor && (
+        <MenuSheet
+          title={menuFor.name}
+          onClose={() => setMenuFor(null)}
+          actions={[
+            { title: t('common.rename'), icon: 'pencil-outline', onPress: () => setRenaming(menuFor) },
+            {
+              title: t('common.moveUp'),
+              icon: 'arrow-up',
+              disabled: ownIds[0] === menuFor.id,
+              // Moving by several places without opening the menu again.
+              staysOpen: true,
+              onPress: () => move(menuFor, -1),
+            },
+            {
+              title: t('common.moveDown'),
+              icon: 'arrow-down',
+              disabled: ownIds.at(-1) === menuFor.id,
+              // Moving by several places without opening the menu again.
+              staysOpen: true,
+              onPress: () => move(menuFor, 1),
+            },
+            { title: t('common.delete'), detail: t('lists.deleteDetail'), icon: 'trash-outline', danger: true, onPress: () => remove([menuFor]) },
+          ]}
+        />
+      )}
+      {renaming && (
+        <NameSheet
+          title={t('lists.rename')}
+          value={renaming.name}
+          onSave={(name) => renameList(hid, renaming.id, name)}
+          onClose={() => setRenaming(null)}
+        />
+      )}
     </SafeAreaView>
   );
 }
 
-function ListRow({ name, detail, onPress }: { name: string; detail: string; onPress: () => void }) {
+function ListRow({
+  name,
+  detail,
+  selected,
+  onPress,
+  onLongPress,
+  onMore,
+}: {
+  name: string;
+  detail: string;
+  /** `undefined` while nothing is being selected. */
+  selected?: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+  /** Missing for the built-in list, which can neither be renamed nor deleted. */
+  onMore?: () => void;
+}) {
+  const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
+  const selecting = selected !== undefined;
   return (
-    <Pressable style={styles.row} onPress={onPress}>
-      <View style={styles.rowText}>
-        <Text style={styles.name} numberOfLines={1}>
-          {name}
-        </Text>
-        <Text style={styles.detail} numberOfLines={2}>
-          {detail}
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={20} color={colors.muted} />
-    </Pressable>
+    <View style={styles.row}>
+      <Pressable
+        style={({ pressed }) => [styles.main, pressed && styles.pressed]}
+        accessibilityRole={selecting ? 'checkbox' : 'button'}
+        accessibilityState={selecting ? { checked: selected } : undefined}
+        onPress={onPress}
+        onLongPress={onLongPress}
+      >
+        {selecting && <SelectionMark selected={selected} />}
+        <View style={styles.rowText}>
+          <Text style={styles.name} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={styles.detail} numberOfLines={2}>
+            {detail}
+          </Text>
+        </View>
+        {!onMore && <Ionicons name="chevron-forward" size={20} color={colors.muted} />}
+      </Pressable>
+      {onMore && !selecting && <MoreButton label={t('common.more', { name })} onPress={onMore} />}
+    </View>
   );
 }
 
@@ -100,15 +218,10 @@ const useStyles = createStyles((colors) => ({
   content: { padding: spacing.l, paddingBottom: 80 },
   intro: { color: colors.muted, lineHeight: 20, marginBottom: spacing.l },
   rows: { gap: spacing.xs, marginBottom: spacing.l },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.m,
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    paddingHorizontal: spacing.m,
-    paddingVertical: spacing.m,
-  },
+  toolbar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: spacing.l },
+  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10 },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.m, padding: spacing.m },
+  pressed: { opacity: 0.6 },
   rowText: { flex: 1 },
   name: { fontSize: 17, color: colors.text },
   detail: { fontSize: 13, color: colors.muted, marginTop: 2 },

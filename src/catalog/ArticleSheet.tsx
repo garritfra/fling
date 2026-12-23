@@ -1,23 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, Text, View } from 'react-native';
 import type { Ingredient, WithId } from '../../schema';
 import { useInstant } from '../core/useInstant';
 import { compareText, useI18n } from '../i18n';
 import { normalizeName } from '../lib/catalog';
 import { labelsInDefaultOrder } from '../lib/lists';
-import { reassignRecipeIngredient, useRecipes } from '../modules/recipes/api';
+import { useRecipes } from '../modules/recipes/api';
 import { recipesUsing } from '../modules/recipes/resolve';
-import { deleteShoppingItems, reassignIngredient, useShoppingItems } from '../modules/shopping/api';
-import { Button, Chip, CommitInput, Input, KeyboardAvoid, Section } from '../ui/components';
+import { Button, Chip, CommitInput, Input, Section } from '../ui/components';
+import { Sheet } from '../ui/sheets';
 import { createStyles, spacing, useColors } from '../ui/theme';
+import { useArticleActions } from './actions';
 import {
   addAlias,
   createLabel,
-  deleteIngredient,
-  mergeIngredientInto,
   removeAlias,
   setIngredientLabel,
   updateIngredient,
@@ -31,7 +29,8 @@ import {
  * used, merging and deleting. The shopping list, items tab and recipes all open the same sheet.
  * Changes apply immediately, there is no save button.
  *
- * `children` appear below the main fields (e.g. the item's entries on the shopping list).
+ * `children` is what the sheet was opened for, e.g. the item's entries on the shopping list. It comes
+ * first. The item itself, which the whole household shares, is then one tap away under "Edit item".
  */
 export function ArticleSheet({
   householdId,
@@ -55,7 +54,8 @@ export function ArticleSheet({
   const labels = useLabels(householdId);
   const lists = useLists(householdId);
   const ingredient = ingredients.data.find((i) => i.id === ingredientId);
-  const insets = useSafeAreaInsets();
+  const [expanded, setExpanded] = useState(false);
+  const showItem = !children || expanded;
 
   // Labels in the order of the list "All".
   const orderedLabels = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
@@ -67,41 +67,46 @@ export function ArticleSheet({
   }
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoid style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            {ingredient ? (
-              <>
-                <ArticleFields
-                  // Fresh state per item, e.g. when moving on in a sorting run.
-                  key={ingredient.id}
-                  householdId={householdId}
-                  ingredient={ingredient}
-                  labels={orderedLabels}
-                  onManageLabels={() => leaveTo(() => router.push('/labels'))}
-                />
-                {children}
-                <ArticleManagement
-                  key={`manage:${ingredient.id}`}
-                  householdId={householdId}
-                  ingredient={ingredient}
-                  catalog={ingredients.data}
-                  onGone={onClose}
-                  onOpenRecipe={(id) => leaveTo(() => router.push({ pathname: '/recipe/[id]', params: { id } }))}
-                />
-              </>
-            ) : (
-              ingredients.loaded && <Text style={styles.hint}>{t('item.gone')}</Text>
-            )}
-          </ScrollView>
-          {/* The button stays in place however long the sheet is, and is not covered by the system bar. */}
-          <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>
-            <Button title={doneTitle ?? t('common.done')} onPress={onDone ?? onClose} />
-          </View>
-        </View>
-      </KeyboardAvoid>
-    </Modal>
+    <Sheet
+      title={ingredient?.name ?? t('item.title')}
+      onClose={onClose}
+      footer={<Button title={doneTitle ?? t('common.done')} onPress={onDone ?? onClose} />}
+    >
+      {ingredient ? (
+        <>
+          {children}
+          {!showItem && (
+            <>
+              <Button title={t('item.edit')} variant="secondary" onPress={() => setExpanded(true)} />
+              <Text style={styles.below}>{t('item.editHint')}</Text>
+            </>
+          )}
+          {showItem && (
+            <>
+              <ArticleFields
+                // Fresh state per item, e.g. when moving on in a sorting run.
+                key={ingredient.id}
+                householdId={householdId}
+                ingredient={ingredient}
+                labels={orderedLabels}
+                onManageLabels={() => leaveTo(() => router.push('/labels'))}
+                onGone={onClose}
+              />
+              <ArticleManagement
+                key={`manage:${ingredient.id}`}
+                householdId={householdId}
+                ingredient={ingredient}
+                catalog={ingredients.data}
+                onGone={onClose}
+                onOpenRecipe={(id) => leaveTo(() => router.push({ pathname: '/recipe/[id]', params: { id } }))}
+              />
+            </>
+          )}
+        </>
+      ) : (
+        ingredients.loaded && <Text style={styles.hint}>{t('item.gone')}</Text>
+      )}
+    </Sheet>
   );
 }
 
@@ -110,16 +115,20 @@ function ArticleFields({
   ingredient,
   labels,
   onManageLabels,
+  onGone,
 }: {
   householdId: string;
   ingredient: WithId<Ingredient>;
   labels: { id: string; name: string }[];
   onManageLabels: () => void;
+  /** The item was merged into another one. */
+  onGone: () => void;
 }) {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { id, name, labelIds, pantryStaple, aliases } = ingredient;
+  const actions = useArticleActions(householdId);
   const [newLabel, setNewLabel] = useState('');
   const [newAlias, setNewAlias] = useState('');
 
@@ -142,7 +151,7 @@ function ArticleFields({
       <Section title={t('item.title')}>
         <CommitInput
           value={name}
-          onCommit={(text) => updateIngredient(householdId, id, { name: text })}
+          onCommit={(text) => actions.rename(ingredient, text, onGone)}
           placeholder={t('common.name')}
         />
       </Section>
@@ -190,6 +199,8 @@ function ArticleFields({
               <Pressable
                 key={alias}
                 style={styles.alias}
+                hitSlop={{ top: 6, bottom: 6 }}
+                accessibilityRole="button"
                 accessibilityLabel={t('item.removeAlias', { name: alias })}
                 onPress={() => removeAlias(householdId, id, alias)}
               >
@@ -253,17 +264,15 @@ function ArticleManagement({
   const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const items = useShoppingItems(householdId);
+  const actions = useArticleActions(householdId);
   const recipes = useRecipes(householdId);
   const [filter, setFilter] = useState('');
 
-  // Without the complete shopping list and recipes, moving or deleting would leave references behind.
-  const ready = items.loaded && recipes.loaded;
+  const { ready } = actions;
   const usedIn = useMemo(
     () => recipesUsing(recipes.data, ingredient.id).sort((a, b) => compareText(a.name, b.name, language)),
     [recipes.data, ingredient.id, language],
   );
-  const ownItems = items.data.filter((item) => item.ingredientId === ingredient.id);
 
   const candidates = useMemo(() => {
     const query = normalizeName(filter);
@@ -273,33 +282,6 @@ function ArticleManagement({
       .sort((a, b) => compareText(a.name, b.name, language))
       .slice(0, 6);
   }, [catalog, filter, ready, ingredient.id, language]);
-
-  function mergeInto(target: WithId<Ingredient>) {
-    // First move the modules' references (through their interfaces), then merge.
-    reassignIngredient(householdId, items.data, ingredient.id, target.id);
-    reassignRecipeIngredient(householdId, recipes.data, ingredient.id, target.id);
-    mergeIngredientInto(householdId, target, ingredient);
-    onGone();
-  }
-
-  function confirmDelete() {
-    const consequences = [
-      ownItems.length > 0 ? t('item.entriesRemoved', { count: ownItems.length }) : '',
-      usedIn.length > 0 ? t('item.usedInRecipes', { count: usedIn.length }) : '',
-    ].filter(Boolean);
-    Alert.alert(t('common.deleteTitle', { name: ingredient.name }), consequences.join('\n\n') || t('item.unused'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => {
-          deleteShoppingItems(householdId, ownItems);
-          deleteIngredient(householdId, ingredient.id);
-          onGone();
-        },
-      },
-    ]);
-  }
 
   return (
     <>
@@ -324,14 +306,14 @@ function ArticleManagement({
             key={candidate.id}
             style={styles.row}
             accessibilityLabel={t('item.mergeWith', { name: candidate.name })}
-            onPress={() => mergeInto(candidate)}
+            onPress={() => actions.merge(candidate, [ingredient], onGone)}
           >
             <Text style={styles.rowText}>{candidate.name}</Text>
           </Pressable>
         ))}
       </Section>
 
-      <Button title={t('item.delete')} variant="danger" disabled={!ready} onPress={confirmDelete} />
+      <Button title={t('item.delete')} variant="danger" disabled={!ready} onPress={() => actions.remove([ingredient], onGone)} />
     </>
   );
 }
@@ -367,18 +349,9 @@ export function ArticleSortingRun({
 }
 
 const useStyles = createStyles((colors) => ({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: { maxHeight: '90%', backgroundColor: colors.sheet, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  scroll: { flexShrink: 1 },
-  content: { padding: spacing.xl, paddingBottom: spacing.l },
-  footer: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.m,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   hint: { color: colors.muted },
+  below: { color: colors.muted, fontSize: 13, marginTop: spacing.s, textAlign: 'center' },
   link: { color: colors.primary, fontWeight: '600', paddingVertical: spacing.xs },
   alias: {
     flexDirection: 'row',

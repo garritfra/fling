@@ -11,6 +11,8 @@ const lightColors = {
   primary: '#2F7D4F',
   primaryText: '#FFFFFF',
   danger: '#C0392B',
+  /** Actions on an inverted surface (background in the text color). */
+  onInverse: '#6CC68E',
 };
 
 export type Colors = typeof lightColors;
@@ -27,6 +29,7 @@ const darkColors: Colors = {
   primary: '#6CC68E',
   primaryText: '#0D2417',
   danger: '#FF8578',
+  onInverse: '#2F7D4F',
 };
 
 export const spacing = { xs: 4, s: 8, m: 12, l: 16, xl: 24 };

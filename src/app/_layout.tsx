@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SessionProvider, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
 import { useColors, useIsDark } from '../ui/theme';
+import { UndoBar } from '../ui/UndoBar';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -54,6 +55,7 @@ function RootNavigator() {
           <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
+      <UndoBar />
     </ThemeProvider>
   );
 }

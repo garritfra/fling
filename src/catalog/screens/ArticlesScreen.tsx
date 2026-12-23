@@ -9,8 +9,20 @@ import { compareText, useI18n, type Translate } from '../../i18n';
 import { findIngredient, normalizeName } from '../../lib/catalog';
 import { labelsInDefaultOrder } from '../../lib/lists';
 import { Button, Chip, Input } from '../../ui/components';
+import { afterClosing } from '../../ui/sheets';
+import {
+  SelectButton,
+  SelectionActions,
+  SelectionHeader,
+  SelectionMark,
+  useHiddenTabBar,
+  useSelection,
+  type Selection,
+} from '../../ui/selection';
 import { createStyles, spacing, useColors } from '../../ui/theme';
+import { useArticleActions } from '../actions';
 import { ArticleSheet, ArticleSortingRun } from '../ArticleSheet';
+import { BulkEditSheet, KeepSheet } from '../CatalogSheets';
 import { createIngredient, useIngredients, useLabels, useLists } from '../api';
 
 type Filter = { type: 'all' } | { type: 'unlabeled' } | { type: 'label'; labelId: string };
@@ -32,30 +44,44 @@ function matchesQuery(ingredient: Ingredient, query: string): boolean {
   return [ingredient.nameNormalized, ...ingredient.aliases].some((name) => name.includes(query));
 }
 
-/** The catalog: all items of the household, filtered by label. Editing happens in the item sheet. */
-export function ArticlesScreen() {
-  const { t, language } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  const { household } = useReadySession();
-  const hid = household.id;
-  const ingredients = useIngredients(hid);
-  const labels = useLabels(hid);
-  const lists = useLists(hid);
+function inFilter(article: Article, filter: Filter): boolean {
+  if (filter.type === 'all') return true;
+  if (filter.type === 'unlabeled') return article.labels.length === 0;
+  return article.labels.some((label) => label.id === filter.labelId);
+}
 
-  const [text, setText] = useState('');
-  const [filter, setFilter] = useState<Filter>(ALL);
-  // Filter preselected from elsewhere (e.g. label management). `at` tells apart two visits with the same label.
-  const params = useLocalSearchParams<{ label?: string; at?: string }>();
-  const request = params.label ? `${params.label}:${params.at ?? ''}` : null;
-  const [applied, setApplied] = useState<string | null>(null);
-  if (request && request !== applied) {
-    setApplied(request);
-    setFilter({ type: 'label', labelId: params.label as string });
-  }
-  const [openId, setOpenId] = useState<string | null>(null);
-  /** Items of the current sorting run; `null` means no run. */
-  const [sortingIds, setSortingIds] = useState<string[] | null>(null);
+/** `undefined` for "All". */
+function filterName(t: Translate, filter: Filter, labels: WithId<Label>[]): string | undefined {
+  if (filter.type === 'all') return undefined;
+  if (filter.type === 'unlabeled') return t('labels.none');
+  return labels.find((label) => label.id === filter.labelId)?.name;
+}
+
+/** Why no item is visible, and what to do about it. Empty while there are some. */
+function emptyText(
+  t: Translate,
+  { total, found, visible, query, canCreate, filterName }: {
+    total: number;
+    found: number;
+    visible: number;
+    query: string;
+    canCreate: boolean;
+    filterName?: string;
+  },
+): string {
+  if (visible > 0) return '';
+  if (total === 0) return t('items.empty');
+  if (!query) return t('items.emptyLabel', { name: filterName ?? '' });
+  if (filterName && found > 0) return t('items.matchesInAll', { name: filterName });
+  return canCreate ? t('items.canCreate') : t('common.noMatches');
+}
+
+/** All items by name, with their labels in the order of the list "All". */
+function useArticles(householdId: string) {
+  const { language } = useI18n();
+  const ingredients = useIngredients(householdId);
+  const labels = useLabels(householdId);
+  const lists = useLists(householdId);
 
   // Without labels and lists, everything would briefly look unlabeled.
   const loaded = ingredients.loaded && labels.loaded && lists.loaded;
@@ -74,14 +100,50 @@ export function ArticlesScreen() {
     [ingredients.data, orderedLabels, language],
   );
 
-  const unlabeledCount = articles.filter((article) => article.labels.length === 0).length;
+  return { ingredients, orderedLabels, articles, loaded };
+}
 
-  // The selected filter is gone (label deleted, everything sorted): back to "All".
-  const filterGone =
-    (filter.type === 'label' && !orderedLabels.some((label) => label.id === filter.labelId)) ||
+/** The selected filter. Falls back to "All" once it is gone (label deleted, everything sorted). */
+function useFilter(labels: WithId<Label>[], unlabeledCount: number, loaded: boolean): [Filter, (filter: Filter) => void] {
+  const [filter, setFilter] = useState<Filter>(ALL);
+  // Filter preselected from elsewhere (e.g. label management). `at` tells apart two visits with the same label.
+  const params = useLocalSearchParams<{ label?: string; at?: string }>();
+  const request = params.label ? `${params.label}:${params.at ?? ''}` : null;
+  const [applied, setApplied] = useState<string | null>(null);
+  if (request && request !== applied) {
+    setApplied(request);
+    setFilter({ type: 'label', labelId: params.label as string });
+  }
+
+  const gone =
+    (filter.type === 'label' && !labels.some((label) => label.id === filter.labelId)) ||
     (filter.type === 'unlabeled' && unlabeledCount === 0);
-  if (loaded && filterGone) setFilter(ALL);
-  const selected = filterGone ? ALL : filter;
+  if (loaded && gone) setFilter(ALL);
+  return [gone ? ALL : filter, setFilter];
+}
+
+/** The catalog: all items of the household, filtered by label. Editing happens in the item sheet. */
+export function ArticlesScreen() {
+  const { t } = useI18n();
+  const styles = useStyles();
+  const { household } = useReadySession();
+  const hid = household.id;
+  const { ingredients, orderedLabels, articles, loaded } = useArticles(hid);
+
+  const [text, setText] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+  /** Items of the current sorting run; `null` means no run. */
+  const [sortingIds, setSortingIds] = useState<string[] | null>(null);
+
+  const existing = useMemo(
+    () => (ingredients.loaded ? new Set(ingredients.data.map((i) => i.id)) : undefined),
+    [ingredients.loaded, ingredients.data],
+  );
+  const selection = useSelection(existing);
+  useHiddenTabBar(selection.active);
+
+  const unlabeledCount = articles.filter((article) => article.labels.length === 0).length;
+  const [selected, setFilter] = useFilter(orderedLabels, unlabeledCount, loaded);
 
   // The input and the chips react first, the list below follows.
   const searchText = useDeferredValue(text);
@@ -100,17 +162,9 @@ export function ArticlesScreen() {
       ),
     [articles, query, match?.id],
   );
-  const visible = useMemo(
-    () =>
-      found.filter(
-        (article) =>
-          active.type === 'all' ||
-          (active.type === 'unlabeled'
-            ? article.labels.length === 0
-            : article.labels.some((label) => label.id === active.labelId)),
-      ),
-    [found, active],
-  );
+  const visible = useMemo(() => found.filter((article) => inFilter(article, active)), [found, active]);
+  const visibleIds = useMemo(() => visible.map((article) => article.ingredient.id), [visible]);
+  const chosen = articles.map((article) => article.ingredient).filter((i) => selection.ids?.includes(i.id));
   const open = articles.find((article) => article.ingredient.id === openId);
 
   const openArticle = useCallback((id: string) => {
@@ -124,63 +178,175 @@ export function ArticlesScreen() {
     openArticle(id);
   }
 
-  function emptyText(): string {
-    if (articles.length === 0) return t('items.empty');
-    const filterName =
-      active.type === 'label'
-        ? orderedLabels.find((label) => label.id === active.labelId)?.name
-        : active.type === 'unlabeled'
-          ? t('labels.none')
-          : undefined;
-    if (!query) return t('items.emptyLabel', { name: filterName ?? '' });
-    if (filterName && found.length > 0) return t('items.matchesInAll', { name: filterName });
-    return canCreate ? t('items.canCreate') : t('common.noMatches');
-  }
+  const noItemsText = emptyText(t, {
+    total: articles.length,
+    found: found.length,
+    visible: visible.length,
+    query,
+    canCreate,
+    filterName: filterName(t, active, orderedLabels),
+  });
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{t('nav.articles')}</Text>
-        <Pressable hitSlop={12} accessibilityLabel={t('labels.manage')} onPress={() => router.push('/labels')}>
-          <Ionicons name="pricetags-outline" size={26} color={colors.primary} />
-        </Pressable>
-      </View>
+      <Header selection={selection} visible={visibleIds} canSelect={articles.length > 0} />
 
-      <View style={styles.search}>
-        <Input
-          value={text}
-          onChangeText={setText}
-          placeholder={t('items.searchOrCreate')}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-        />
-        {canCreate && (
-          <Pressable style={styles.create} accessibilityRole="button" onPress={create}>
-            <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
-            <Text style={styles.createText}>{t('items.create', { name: searchText.trim() })}</Text>
-          </Pressable>
-        )}
-      </View>
+      <Search
+        text={text}
+        onChange={setText}
+        newName={canCreate && !selection.active ? searchText.trim() : undefined}
+        onCreate={create}
+      />
 
       {loaded && (
         <>
           <FilterBar labels={orderedLabels} unlabeledCount={unlabeledCount} selected={selected} onSelect={setFilter} />
 
-          {active.type === 'unlabeled' && visible.length > 0 && (
+          {active.type === 'unlabeled' && visible.length > 0 && !selection.active && (
             <View style={styles.sorting}>
               <Button title={t('items.sort')} onPress={() => setSortingIds(visible.map((article) => article.ingredient.id))} />
             </View>
           )}
 
-          <ArticleList articles={visible} emptyText={visible.length === 0 ? emptyText() : ''} onOpen={openArticle} />
+          <ArticleList
+            articles={visible}
+            emptyText={noItemsText}
+            selected={selection.ids}
+            onPress={selection.active ? selection.toggle : openArticle}
+            onLongPress={selection.active ? selection.toggle : selection.start}
+          />
         </>
       )}
+
+      <ArticleSelection householdId={hid} selection={selection} chosen={chosen} />
 
       {/* Only open once the item is there: one that was just created arrives with the next snapshot. */}
       {open && <ArticleSheet householdId={hid} ingredientId={open.ingredient.id} onClose={() => setOpenId(null)} />}
 
       {sortingIds && <ArticleSortingRun householdId={hid} ingredientIds={sortingIds} onClose={() => setSortingIds(null)} />}
     </SafeAreaView>
+  );
+}
+
+function Header({ selection, visible, canSelect }: { selection: Selection; visible: string[]; canSelect: boolean }) {
+  const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <View style={styles.header}>
+      {selection.active ? (
+        <SelectionHeader selection={selection} visible={visible} />
+      ) : (
+        <>
+          <Text style={styles.title}>{t('nav.articles')}</Text>
+          {canSelect && <SelectButton onPress={() => selection.start()} />}
+          <Pressable
+            style={styles.icon}
+            accessibilityRole="button"
+            accessibilityLabel={t('labels.manage')}
+            onPress={() => router.push('/labels')}
+          >
+            <Ionicons name="pricetags-outline" size={26} color={colors.primary} />
+          </Pressable>
+        </>
+      )}
+    </View>
+  );
+}
+
+function Search({
+  text,
+  onChange,
+  newName,
+  onCreate,
+}: {
+  text: string;
+  onChange: (text: string) => void;
+  /** Offered for creating, if there is no such item yet. */
+  newName?: string;
+  onCreate: () => void;
+}) {
+  const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <View style={styles.search}>
+      <Input
+        value={text}
+        onChangeText={onChange}
+        placeholder={t('items.searchOrCreate')}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+      />
+      {newName !== undefined && (
+        <Pressable style={styles.create} accessibilityRole="button" onPress={onCreate}>
+          <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
+          <Text style={styles.createText}>{t('items.create', { name: newName })}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** What can be done with the selected items, and the sheets for it. */
+function ArticleSelection({
+  householdId,
+  selection,
+  chosen,
+}: {
+  householdId: string;
+  selection: Selection;
+  chosen: WithId<Ingredient>[];
+}) {
+  const { t } = useI18n();
+  const actions = useArticleActions(householdId);
+  const [sheet, setSheet] = useState<'edit' | 'merge' | null>(null);
+  return (
+    <>
+      {selection.active && (
+        <SelectionActions
+          actions={[
+            { title: t('common.edit'), icon: 'pricetags-outline', disabled: chosen.length === 0, onPress: () => setSheet('edit') },
+            {
+              title: t('common.merge'),
+              icon: 'git-merge-outline',
+              disabled: chosen.length < 2 || !actions.ready,
+              onPress: () => setSheet('merge'),
+            },
+            {
+              title: t('common.delete'),
+              icon: 'trash-outline',
+              danger: true,
+              disabled: chosen.length === 0 || !actions.ready,
+              onPress: () => actions.remove(chosen, selection.stop),
+            },
+          ]}
+        />
+      )}
+      {sheet === 'edit' && (
+        <BulkEditSheet
+          householdId={householdId}
+          ingredients={chosen}
+          onClose={() => setSheet(null)}
+          onApplied={() => {
+            setSheet(null);
+            selection.stop();
+          }}
+        />
+      )}
+      {sheet === 'merge' && (
+        <KeepSheet
+          title={t('common.keepTitle')}
+          hint={t('items.keepHint')}
+          options={chosen}
+          onChoose={(kept) => {
+            setSheet(null);
+            afterClosing(() => actions.merge(kept, chosen.filter((i) => i.id !== kept.id), selection.stop));
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -229,17 +395,23 @@ const FilterBar = memo(function FilterBar({
 const ArticleList = memo(function ArticleList({
   articles,
   emptyText,
-  onOpen,
+  selected,
+  onPress,
+  onLongPress,
 }: {
   articles: Article[];
   emptyText: string;
-  onOpen: (id: string) => void;
+  /** `null` while nothing is being selected. */
+  selected: readonly string[] | null;
+  onPress: (id: string) => void;
+  onLongPress: (id: string) => void;
 }) {
   const { t } = useI18n();
   const styles = useStyles();
   return (
     <FlatList
       data={articles}
+      extraData={selected}
       keyExtractor={(article) => article.ingredient.id}
       contentContainerStyle={styles.list}
       keyboardShouldPersistTaps="handled"
@@ -251,7 +423,9 @@ const ArticleList = memo(function ArticleList({
           name={item.ingredient.name}
           labels={labelText(t, item)}
           pantryStaple={item.ingredient.pantryStaple}
-          onOpen={onOpen}
+          selected={selected?.includes(item.ingredient.id)}
+          onPress={onPress}
+          onLongPress={onLongPress}
         />
       )}
     />
@@ -264,18 +438,29 @@ const ArticleRow = memo(function ArticleRow({
   name,
   labels,
   pantryStaple,
-  onOpen,
+  selected,
+  onPress,
+  onLongPress,
 }: {
   id: string;
   name: string;
   labels: string;
   pantryStaple: boolean;
-  onOpen: (id: string) => void;
+  selected?: boolean;
+  onPress: (id: string) => void;
+  onLongPress: (id: string) => void;
 }) {
   const { t } = useI18n();
   const styles = useStyles();
   return (
-    <Pressable style={styles.row} onPress={() => onOpen(id)}>
+    <Pressable
+      style={styles.row}
+      accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
+      onPress={() => onPress(id)}
+      onLongPress={() => onLongPress(id)}
+    >
+      {selected !== undefined && <SelectionMark selected={selected} />}
       <View style={styles.rowText}>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.detail}>{labels}</Text>
@@ -290,11 +475,12 @@ const useStyles = createStyles((colors) => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    minHeight: 60,
     paddingHorizontal: spacing.l,
     paddingTop: spacing.m,
   },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text },
+  icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.s },
+  title: { flex: 1, fontSize: 28, fontWeight: '700', color: colors.text },
   search: { paddingHorizontal: spacing.l, paddingTop: spacing.l, gap: spacing.s },
   create: {
     flexDirection: 'row',
