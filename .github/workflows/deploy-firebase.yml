@@ -9,6 +9,10 @@ on:
         description: Alias of the Firebase project in .firebaserc and name of the GitHub environment (dev or prod)
         required: true
         type: string
+      functions:
+        description: Whether to deploy the Cloud Functions too. They need the Blaze plan.
+        default: true
+        type: boolean
 
 permissions: {}
 
@@ -31,12 +35,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit
-      - run: npm --prefix functions ci --no-audit
+      - if: inputs.functions
+        run: npm --prefix functions ci --no-audit
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
       # Without --force, a deploy that would delete a function fails instead of deleting it.
-      - run: npx firebase deploy --only firestore,functions:notifications --project "$STAGE" --non-interactive
+      - run: npx firebase deploy --only "$TARGETS" --project "$STAGE" --non-interactive
         env:
           STAGE: ${{ inputs.stage }}
+          TARGETS: ${{ inputs.functions && 'firestore,functions:notifications' || 'firestore' }}
