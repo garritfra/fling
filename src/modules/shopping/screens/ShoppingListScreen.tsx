@@ -16,7 +16,7 @@ import { ALL_LIST_ID, customLists, listLabelIds, placement } from '../../../lib/
 import { parseAmount, parseIngredientLine } from '../../../lib/parseIngredientLine';
 import { formatAmount } from '../../../lib/units';
 import { offerUndo } from '../../../lib/undo';
-import { Button, Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
+import { Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
 import { afterClosing } from '../../../ui/sheets';
 import {
   Inert,
@@ -150,6 +150,13 @@ export function ShoppingListScreen() {
     [hid, t],
   );
   const clear = useCallback((done: WithId<ShoppingItem>[]) => remove(done), [remove]);
+
+  /** From the item sheet: checks the opened entries off, or puts them back on the list. */
+  function checkOpened(entries: WithId<ShoppingItem>[], checked: boolean) {
+    setOpened(null);
+    setChecked(hid, entries, checked, me.id);
+    offerUndo(t(checked ? 'shopping.checked' : 'shopping.unchecked', { count: 1 }), () => setChecked(hid, entries, !checked, me.id));
+  }
   const showAll = useCallback(() => setListId(ALL_LIST_ID), [setListId]);
 
   /** `picked` is the suggestion that was tapped. Returns `false` if there is nothing to add. */
@@ -246,14 +253,43 @@ export function ShoppingListScreen() {
       )}
 
       {opened && (
-        <ArticleSheet householdId={hid} ingredientId={opened.ingredientId} onClose={() => setOpened(null)}>
+        <ArticleSheet
+          householdId={hid}
+          ingredientId={opened.ingredientId}
+          onClose={() => setOpened(null)}
+          // Without entries, e.g. after someone else removed them, the sheet is only about the item.
+          {...(openedGroup && {
+            summary: formatTotals(openedGroup.totals),
+            doneTitle: t(opened.done ? 'shopping.uncheck' : 'shopping.check'),
+            onDone: () => checkOpened(openedGroup.items, !opened.done),
+            actions: [
+              {
+                title: t('shopping.changeItem'),
+                detail: t('shopping.changeItemDetail'),
+                icon: 'swap-horizontal-outline',
+                onPress: () => {
+                  setOpened(null);
+                  afterClosing(() => setMoving(openedGroup.items));
+                },
+              },
+              {
+                title: t('shopping.removeFromList'),
+                icon: 'trash-outline',
+                danger: true,
+                onPress: () => {
+                  setOpened(null);
+                  remove(openedGroup.items, openedGroup.name);
+                },
+              },
+            ],
+          })}
+        >
           {openedGroup && (
             <OpenedEntries
               group={openedGroup}
               done={opened.done}
               recipes={recipes.data}
               onClose={() => setOpened(null)}
-              onMove={setMoving}
               onRemove={remove}
             />
           )}
@@ -363,31 +399,32 @@ function EntrySelection({
   );
 }
 
-/** The entries of an item in its sheet: amounts, where they come from, moving and removing them. */
+/** The entries of an item in its sheet: amounts, where they come from, removing single ones. */
 function OpenedEntries({
   group,
   done,
   recipes,
   onClose,
-  onMove,
   onRemove,
 }: {
   group: ShoppingGroup;
   done: boolean;
   recipes: WithId<Recipe>[];
   onClose: () => void;
-  onMove: (entries: WithId<ShoppingItem>[]) => void;
   onRemove: (entries: WithId<ShoppingItem>[], name?: string) => void;
 }) {
   const { t } = useI18n();
   const { household, people } = useReadySession();
 
-  const personName = (personId: string) => people.find((p) => p.id === personId)?.displayName ?? t('shopping.unknownPerson');
-
-  function sourceLabel(source: ShoppingSource): string {
-    if (source.type === 'manual') return t('shopping.manual');
-    if (source.type === 'mealPlan') return t('shopping.mealPlan');
-    return recipes.find((r) => r.id === source.recipeId)?.name ?? t('nav.recipe');
+  /** Entries someone typed in say who did. Those from a recipe name it, and say who added it below. */
+  function origin(source: ShoppingSource, personId: string): { title: string; detail?: string } {
+    const name = people.find((p) => p.id === personId)?.displayName ?? t('shopping.unknownPerson');
+    if (source.type === 'manual') return { title: t('shopping.addedBy', { name }) };
+    const fromPlan = source.type === 'mealPlan';
+    return {
+      title: recipes.find((r) => r.id === source.recipeId)?.name ?? t(fromPlan ? 'shopping.mealPlan' : 'nav.recipe'),
+      detail: t(fromPlan ? 'shopping.fromMealPlan' : 'shopping.fromRecipe', { name }),
+    };
   }
 
   return (
@@ -399,7 +436,7 @@ function OpenedEntries({
           <EntryRow
             key={item.id}
             item={item}
-            detail={`${sourceLabel(item.source)} · ${personName(item.createdBy)}`}
+            {...origin(item.source, item.createdBy)}
             onChangeAmount={(amount, unit) => setShoppingItemAmount(household.id, item.id, amount, unit)}
             onOpenRecipe={
               recipeId && recipeExists
@@ -414,22 +451,6 @@ function OpenedEntries({
           />
         );
       })}
-      <Button
-        title={t('shopping.changeItem')}
-        variant="secondary"
-        onPress={() => {
-          onClose();
-          afterClosing(() => onMove(group.items));
-        }}
-      />
-      <Button
-        title={t('shopping.removeFromList')}
-        variant="danger"
-        onPress={() => {
-          onClose();
-          onRemove(group.items, group.name);
-        }}
-      />
     </FormSection>
   );
 }
@@ -659,16 +680,18 @@ const GroupRow = memo(function GroupRow({
   );
 });
 
-/** An entry of the item: editable amount, source (a link for recipes), delete. */
+/** An entry of the item: editable amount, where it comes from (a link for recipes), delete. */
 function EntryRow({
   item,
+  title,
   detail,
   onChangeAmount,
   onOpenRecipe,
   onDelete,
 }: {
   item: WithId<ShoppingItem>;
-  detail: string;
+  title: string;
+  detail?: string;
   onChangeAmount: (amount?: number, unit?: Unit) => void;
   onOpenRecipe?: () => void;
   onDelete?: () => void;
@@ -695,9 +718,20 @@ function EntryRow({
         placeholder={t('shopping.amount')}
         accessibilityLabel={t('shopping.amountOf')}
       />
-      <Text style={[styles.sourceText, onOpenRecipe && styles.sourceLink]} onPress={onOpenRecipe}>
-        {detail}
-      </Text>
+      <Pressable
+        style={styles.origin}
+        accessibilityRole={onOpenRecipe ? 'link' : undefined}
+        disabled={!onOpenRecipe}
+        onPress={onOpenRecipe}
+      >
+        <View style={styles.originText}>
+          <Text style={styles.originTitle} numberOfLines={1}>
+            {title}
+          </Text>
+          {detail && <Text style={styles.originDetail}>{detail}</Text>}
+        </View>
+        {onOpenRecipe && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
+      </Pressable>
       {onDelete && (
         <Pressable
           style={styles.entryDelete}
@@ -705,7 +739,8 @@ function EntryRow({
           accessibilityLabel={t('shopping.deleteEntry')}
           onPress={onDelete}
         >
-          <Ionicons name="trash-outline" size={20} color={colors.danger} />
+          {/* Muted: red is for removing the item from the list as a whole. */}
+          <Ionicons name="trash-outline" size={20} color={colors.muted} />
         </Pressable>
       )}
     </View>
@@ -792,6 +827,8 @@ const useStyles = createStyles((colors) => ({
   amount: { fontSize: 15, color: colors.muted, marginLeft: spacing.s },
   source: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
   entryAmount: { width: 104, paddingVertical: spacing.s },
-  sourceText: { flex: 1, color: colors.text },
-  sourceLink: { color: colors.primary },
+  origin: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.s, minHeight: 48 },
+  originText: { flex: 1 },
+  originTitle: { fontSize: 16, color: colors.text },
+  originDetail: { fontSize: 13, color: colors.muted, marginTop: 2 },
 }));

@@ -25,7 +25,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Tapping an entry on the shopping list shows its amounts first. The item's own settings are behind “Edit item”
+- Tapping an entry on the shopping list shows its amounts first, then the item's labels, where a new label can be created too. “Check off” replaces “Done”, and the actions say what they do: “Change item” is now “Assign to a different item”, and the item's other settings are a step away under “Item details”
 
 ### Fixed
 

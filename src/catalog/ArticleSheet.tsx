@@ -10,7 +10,7 @@ import { labelsInDefaultOrder } from '../lib/lists';
 import { useRecipes } from '../modules/recipes/api';
 import { recipesUsing } from '../modules/recipes/resolve';
 import { Button, Chip, CommitInput, Input, Section } from '../ui/components';
-import { Sheet } from '../ui/sheets';
+import { ActionRows, Sheet, type MenuAction } from '../ui/sheets';
 import { createStyles, spacing, useColors } from '../ui/theme';
 import { useArticleActions } from './actions';
 import {
@@ -30,7 +30,8 @@ import {
  * Changes apply immediately, there is no save button.
  *
  * `children` is what the sheet was opened for, e.g. the item's entries on the shopping list. It comes
- * first. The item itself, which the whole household shares, is then one tap away under "Edit item".
+ * first, followed by the item's labels and `actions`. The rest of the item, which the whole household
+ * shares, is then a step away under "Item details".
  */
 export function ArticleSheet({
   householdId,
@@ -38,6 +39,8 @@ export function ArticleSheet({
   onClose,
   doneTitle,
   onDone,
+  summary,
+  actions = [],
   children,
 }: {
   householdId: string;
@@ -46,6 +49,10 @@ export function ArticleSheet({
   doneTitle?: string;
   /** Default: close. In a sorting run this moves on to the next item. */
   onDone?: () => void;
+  /** With `children`: shown below the name, before the item's labels, e.g. the amount on the list. */
+  summary?: string;
+  /** With `children`: what can be done with them. */
+  actions?: MenuAction[];
   children?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -54,8 +61,8 @@ export function ArticleSheet({
   const labels = useLabels(householdId);
   const lists = useLists(householdId);
   const ingredient = ingredients.data.find((i) => i.id === ingredientId);
-  const [expanded, setExpanded] = useState(false);
-  const showItem = !children || expanded;
+  /** The item's details as a step of their own. Without `children`, the sheet shows the whole item at once. */
+  const [details, setDetails] = useState(false);
 
   // Labels in the order of the list "All".
   const orderedLabels = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
@@ -66,80 +73,178 @@ export function ArticleSheet({
     navigate();
   }
 
+  if (!ingredient) {
+    return (
+      <Sheet title={t('item.title')} onClose={onClose} footer={<Button title={t('common.done')} onPress={onClose} />}>
+        {ingredients.loaded && <Text style={styles.hint}>{t('item.gone')}</Text>}
+      </Sheet>
+    );
+  }
+
+  const done = <Button title={doneTitle ?? t('common.done')} onPress={onDone ?? onClose} />;
+  const item = (labelSection?: ReactNode) => (
+    <>
+      <ArticleFields
+        // Fresh state per item, e.g. when moving on in a sorting run.
+        key={ingredient.id}
+        householdId={householdId}
+        ingredient={ingredient}
+        labelSection={labelSection}
+        onGone={onClose}
+      />
+      <ArticleManagement
+        key={`manage:${ingredient.id}`}
+        householdId={householdId}
+        ingredient={ingredient}
+        catalog={ingredients.data}
+        onGone={onClose}
+        onOpenRecipe={(id) => leaveTo(() => router.push({ pathname: '/recipe/[id]', params: { id } }))}
+      />
+    </>
+  );
+
+  if (!children) {
+    return (
+      <Sheet title={ingredient.name} onClose={onClose} footer={done}>
+        {item(
+          <ArticleLabels
+            key={`labels:${ingredient.id}`}
+            householdId={householdId}
+            ingredient={ingredient}
+            labels={orderedLabels}
+            onManage={() => leaveTo(() => router.push('/labels'))}
+          />,
+        )}
+      </Sheet>
+    );
+  }
+
+  if (details) {
+    // The labels stay on the first step, so that they are in one place only.
+    return (
+      <Sheet
+        title={t('item.details')}
+        subtitle={t('item.detailsFor', { name: ingredient.name })}
+        onBack={() => setDetails(false)}
+        onClose={onClose}
+      >
+        {item()}
+      </Sheet>
+    );
+  }
+
+  const labelNames = orderedLabels.filter((label) => ingredient.labelIds.includes(label.id)).map((label) => label.name);
   return (
     <Sheet
-      title={ingredient?.name ?? t('item.title')}
+      title={ingredient.name}
+      subtitle={[summary, labelNames.join(', ') || t('labels.none')].filter(Boolean).join(' · ')}
       onClose={onClose}
-      footer={<Button title={doneTitle ?? t('common.done')} onPress={onDone ?? onClose} />}
+      footer={done}
     >
-      {ingredient ? (
-        <>
-          {children}
-          {!showItem && (
-            <>
-              <Button title={t('item.edit')} variant="secondary" onPress={() => setExpanded(true)} />
-              <Text style={styles.below}>{t('item.editHint')}</Text>
-            </>
-          )}
-          {showItem && (
-            <>
-              <ArticleFields
-                // Fresh state per item, e.g. when moving on in a sorting run.
-                key={ingredient.id}
-                householdId={householdId}
-                ingredient={ingredient}
-                labels={orderedLabels}
-                onManageLabels={() => leaveTo(() => router.push('/labels'))}
-                onGone={onClose}
-              />
-              <ArticleManagement
-                key={`manage:${ingredient.id}`}
-                householdId={householdId}
-                ingredient={ingredient}
-                catalog={ingredients.data}
-                onGone={onClose}
-                onOpenRecipe={(id) => leaveTo(() => router.push({ pathname: '/recipe/[id]', params: { id } }))}
-              />
-            </>
-          )}
-        </>
-      ) : (
-        ingredients.loaded && <Text style={styles.hint}>{t('item.gone')}</Text>
-      )}
+      {children}
+      <ArticleLabels householdId={householdId} ingredient={ingredient} labels={orderedLabels} />
+      <View style={styles.actions}>
+        <ActionRows
+          actions={[
+            ...actions,
+            {
+              title: t('item.details'),
+              detail: t('item.detailsHint'),
+              icon: 'create-outline',
+              chevron: true,
+              onPress: () => setDetails(true),
+            },
+          ]}
+        />
+      </View>
     </Sheet>
+  );
+}
+
+/** The item's labels as chips. The last chip creates a new label. */
+function ArticleLabels({
+  householdId,
+  ingredient,
+  labels,
+  onManage,
+}: {
+  householdId: string;
+  ingredient: WithId<Ingredient>;
+  labels: { id: string; name: string }[];
+  /** Leads to the page on which labels are renamed and deleted. */
+  onManage?: () => void;
+}) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  const { id, labelIds } = ingredient;
+  /** The text of the new label, `null` while none is being created. */
+  const [newLabel, setNewLabel] = useState<string | null>(null);
+
+  function addLabel() {
+    const wanted = newLabel?.trim();
+    setNewLabel(null);
+    if (!wanted) return;
+    // An existing label is selected instead of created twice.
+    const existing = labels.find((label) => normalizeName(label.name) === normalizeName(wanted));
+    setIngredientLabel(householdId, id, existing?.id ?? createLabel(householdId, wanted), true);
+  }
+
+  return (
+    <Section title={t('nav.labels')}>
+      <View style={styles.chips}>
+        {labels.map((label) => (
+          <ToggleChip
+            key={label.id}
+            label={label.name}
+            selected={labelIds.includes(label.id)}
+            onChange={(selected) => setIngredientLabel(householdId, id, label.id, selected)}
+          />
+        ))}
+        {newLabel === null && (
+          <Chip label={`+ ${t('labels.new')}`} accessibilityLabel={t('labels.new')} onPress={() => setNewLabel('')} />
+        )}
+      </View>
+      {newLabel !== null && (
+        <Input
+          value={newLabel}
+          onChangeText={setNewLabel}
+          autoFocus
+          placeholder={t('labels.new')}
+          accessibilityLabel={t('labels.new')}
+          returnKeyType="done"
+          onSubmitEditing={addLabel}
+          // Left without typing anything: the chip comes back.
+          onBlur={() => !newLabel.trim() && setNewLabel(null)}
+        />
+      )}
+      {onManage && (
+        <Text style={styles.link} onPress={onManage}>
+          {t('item.editLabels')}
+        </Text>
+      )}
+    </Section>
   );
 }
 
 function ArticleFields({
   householdId,
   ingredient,
-  labels,
-  onManageLabels,
+  labelSection,
   onGone,
 }: {
   householdId: string;
   ingredient: WithId<Ingredient>;
-  labels: { id: string; name: string }[];
-  onManageLabels: () => void;
+  /** Shown below the name, where the labels are part of this form. */
+  labelSection?: ReactNode;
   /** The item was merged into another one. */
   onGone: () => void;
 }) {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const { id, name, labelIds, pantryStaple, aliases } = ingredient;
+  const { id, name, pantryStaple, aliases } = ingredient;
   const actions = useArticleActions(householdId);
-  const [newLabel, setNewLabel] = useState('');
   const [newAlias, setNewAlias] = useState('');
-
-  function addLabel() {
-    const wanted = newLabel.trim();
-    if (!wanted) return;
-    // An existing label is selected instead of created twice.
-    const existing = labels.find((label) => normalizeName(label.name) === normalizeName(wanted));
-    setIngredientLabel(householdId, id, existing?.id ?? createLabel(householdId, wanted), true);
-    setNewLabel('');
-  }
 
   function addAliasFromInput() {
     if (normalizeName(newAlias) && normalizeName(newAlias) !== normalizeName(name)) addAlias(householdId, id, newAlias);
@@ -156,29 +261,7 @@ function ArticleFields({
         />
       </Section>
 
-      <Section title={t('nav.labels')}>
-        <View style={styles.chips}>
-          {labels.map((label) => (
-            <ToggleChip
-              key={label.id}
-              label={label.name}
-              selected={labelIds.includes(label.id)}
-              onChange={(selected) => setIngredientLabel(householdId, id, label.id, selected)}
-            />
-          ))}
-        </View>
-        <Input
-          value={newLabel}
-          onChangeText={setNewLabel}
-          placeholder={t('labels.new')}
-          returnKeyType="done"
-          submitBehavior="submit"
-          onSubmitEditing={addLabel}
-        />
-        <Text style={styles.link} onPress={onManageLabels}>
-          {t('item.editLabels')}
-        </Text>
-      </Section>
+      {labelSection}
 
       <Section title={t('items.pantry')}>
         <View style={styles.chips}>
@@ -351,7 +434,7 @@ export function ArticleSortingRun({
 const useStyles = createStyles((colors) => ({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   hint: { color: colors.muted },
-  below: { color: colors.muted, fontSize: 13, marginTop: spacing.s, textAlign: 'center' },
+  actions: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.s },
   link: { color: colors.primary, fontWeight: '600', paddingVertical: spacing.xs },
   alias: {
     flexDirection: 'row',
