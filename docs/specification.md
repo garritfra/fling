@@ -213,6 +213,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - There is **one shared shopping need** per household (`shoppingItems`). Lists are views of it (see “Lists”); you never choose a list when adding something.
 - Input is free text, e.g. “2 l milk”. A **shared parser** splits it into amount, unit and name. The same parser is used for the ingredient lines of recipes.
 - The name is looked up in the item catalog via `nameNormalized` and `aliases` (see 6.5). If there is no match, a new item without a label is created without asking.
+- While typing, up to five matching items of the household appear below the input, found by name or alias. Tapping one adds it right away with the amount typed so far (“2 l mi” → “Milk”, 2 l). Submitting the text still adds exactly what was typed.
 - Tapping an entry opens its item sheet (see 6.5). It also shows the sources of the entry.
 - **One entry is stored per source. Entries are only combined for display:**
   - Grouped by `ingredientId`, with a total per dimension within each group.

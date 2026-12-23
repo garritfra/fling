@@ -3,14 +3,14 @@ import { router } from 'expo-router';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, SectionList, Text, ToastAndroid, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
+import type { Ingredient, ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
 import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
 import { createIngredient, useIngredients, useLabels, useLists } from '../../../catalog/api';
 import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
 import { useInstant } from '../../../core/useInstant';
 import { useI18n } from '../../../i18n';
-import { findIngredient } from '../../../lib/catalog';
+import { findIngredient, suggestIngredients } from '../../../lib/catalog';
 import { ALL_LIST_ID, customLists, listLabelIds, placement } from '../../../lib/lists';
 import { parseAmount, parseIngredientLine } from '../../../lib/parseIngredientLine';
 import { formatAmount } from '../../../lib/units';
@@ -99,11 +99,11 @@ export function ShoppingListScreen() {
   const clear = useCallback((done: WithId<ShoppingItem>[]) => deleteShoppingItems(hid, done), [hid]);
   const showAll = useCallback(() => setListId(ALL_LIST_ID), [setListId]);
 
-  /** Returns `false` if there is nothing to add. */
-  function add(text: string): boolean {
+  /** `picked` is the suggestion that was tapped. Returns `false` if there is nothing to add. */
+  function add(text: string, picked?: WithId<Ingredient>): boolean {
     const parsed = parseIngredientLine(text);
     if (!parsed.name) return false;
-    const match = findIngredient(parsed.name, ingredients.data);
+    const match = picked ?? findIngredient(parsed.name, ingredients.data);
     // New items are created without asking and without a label, so they appear under "No label".
     const ingredientId = match?.id ?? createIngredient(hid, parsed.name);
     addShoppingItems(hid, [{ ingredientId, amount: parsed.amount, unit: parsed.unit }], { type: 'manual' }, me.id);
@@ -162,7 +162,7 @@ export function ShoppingListScreen() {
       </ScrollView>
 
       <View style={styles.inputRow}>
-        <AddInput onAdd={add} />
+        <AddInput catalog={ingredients.data} onAdd={add} />
       </View>
 
       {/* Only show once the remembered list is known, otherwise the view jumps on start. */}
@@ -214,23 +214,61 @@ export function ShoppingListScreen() {
   );
 }
 
-/** Keeps the text to itself, so that typing does not render the whole list. */
-function AddInput({ onAdd }: { onAdd: (text: string) => boolean }) {
-  const { t } = useI18n();
+/**
+ * Keeps the text to itself, so that typing does not render the whole list. While typing, it suggests
+ * items of the household. Tapping one adds it with the amount typed so far.
+ */
+function AddInput({
+  catalog,
+  onAdd,
+}: {
+  catalog: WithId<Ingredient>[];
+  onAdd: (text: string, picked?: WithId<Ingredient>) => boolean;
+}) {
+  const { t, language } = useI18n();
+  const colors = useColors();
   const styles = useStyles();
   const [text, setText] = useState('');
+  const { name, amount, unit } = useMemo(() => parseIngredientLine(text), [text]);
+  const suggestions = useMemo(() => suggestIngredients(name, catalog), [name, catalog]);
+
+  function submit(picked?: WithId<Ingredient>) {
+    if (onAdd(text, picked)) setText('');
+  }
+
   return (
-    <Input
-      style={styles.input}
-      value={text}
-      onChangeText={setText}
-      placeholder={t('shopping.placeholder')}
-      returnKeyType="done"
-      submitBehavior="submit"
-      onSubmitEditing={() => {
-        if (onAdd(text)) setText('');
-      }}
-    />
+    <>
+      <Input
+        style={styles.input}
+        value={text}
+        onChangeText={setText}
+        placeholder={t('shopping.placeholder')}
+        returnKeyType="done"
+        submitBehavior="submit"
+        onSubmitEditing={() => submit()}
+      />
+      {suggestions.length > 0 && (
+        <View style={styles.suggestions}>
+          {suggestions.map((ingredient) => (
+            <Pressable
+              key={ingredient.id}
+              style={styles.suggestion}
+              accessibilityRole="button"
+              accessibilityLabel={t('shopping.addSuggestion', { name: ingredient.name })}
+              onPress={() => submit(ingredient)}
+            >
+              <Ionicons name="add" size={20} color={colors.primary} />
+              <Text style={styles.suggestionName} numberOfLines={1}>
+                {ingredient.name}
+              </Text>
+              {amount !== undefined && (
+                <Text style={styles.amount}>{formatAmount(amount, unit ?? 'stk', language)}</Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </>
   );
 }
 
@@ -415,6 +453,15 @@ const useStyles = createStyles((colors) => ({
   editListsText: { color: colors.primary, fontWeight: '600' },
   inputRow: { padding: spacing.l },
   input: { fontSize: 17 },
+  suggestions: { marginTop: spacing.xs, backgroundColor: colors.surface, borderRadius: 10 },
+  suggestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.s,
+    paddingHorizontal: spacing.m,
+    paddingVertical: spacing.m,
+  },
+  suggestionName: { flex: 1, fontSize: 17, color: colors.text },
   list: { paddingHorizontal: spacing.l, paddingBottom: 120 },
   empty: { textAlign: 'center', color: colors.muted, marginTop: spacing.xl },
   sectionHeader: {

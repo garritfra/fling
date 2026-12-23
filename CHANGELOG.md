@@ -8,6 +8,10 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Added
+
+- The shopping list suggests items of the household while you type. Tap one to add it, including the amount typed so far (#691)
+
 ### Fixed
 
 - Signing in with a method that is turned off shows a clear message in the app's language instead of a technical error

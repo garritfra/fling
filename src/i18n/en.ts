@@ -208,6 +208,7 @@ export const en = {
   'shopping.addedElsewhere': 'Added “{name}”. It is in another list.',
   'shopping.editLists': 'Edit lists',
   'shopping.placeholder': 'What is missing? e.g. 2 l milk',
+  'shopping.addSuggestion': 'Add {name} to the shopping list',
   'shopping.empty': 'The list is empty.',
   'shopping.hidden': { one: '{count} more entry in other lists', other: '{count} more entries in other lists' },
   'shopping.clearDone': 'Clear done',
