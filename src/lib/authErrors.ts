@@ -7,6 +7,8 @@ const messages: Record<string, TranslationKey> = {
   'auth/user-not-found': 'signIn.wrongCredentials',
   'auth/invalid-email': 'signIn.invalidEmail',
   'auth/user-disabled': 'signIn.disabled',
+  // The sign-in provider is turned off in the Firebase project.
+  'auth/operation-not-allowed': 'signIn.unavailable',
   'auth/too-many-requests': 'signIn.tooManyRequests',
   'auth/network-request-failed': 'signIn.offline',
   // Google sign-in with an address that belongs to an email account and that Firebase does not link on its own.
