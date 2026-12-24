@@ -26,8 +26,9 @@ export function formatDuration(minutes: number): string {
   return [hours > 0 ? `${hours} h` : '', rest > 0 || hours === 0 ? `${rest} min` : ''].filter(Boolean).join(' ');
 }
 
-/** Input in the form: whole minutes. Empty or unreadable means "not specified". */
+/** Input in the form: minutes ("75") or hours and minutes ("1:15", "1 h 15"). Unreadable means "not specified". */
 export function minutesFromText(text: string): number | undefined {
-  const value = /^\d+$/.test(text.trim()) ? Number(text.trim()) : 0;
+  const match = text.trim().match(/^(?:(\d*)\s*[:h\s]\s*)?(\d*)$/i);
+  const value = match ? Number(match[1] ?? 0) * 60 + Number(match[2]) : 0;
   return value > 0 ? value : undefined;
 }

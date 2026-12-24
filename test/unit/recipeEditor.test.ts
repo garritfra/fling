@@ -5,15 +5,15 @@ import {
   aliasesToLearn,
   buildRecipe,
   editedLine,
-  emptyLine,
   emptyRecipe,
   initialFields,
   initialLines,
+  isObvious,
   lineFromText,
   newIngredients,
+  recognizedText,
   similarIngredients,
-  stepsFromText,
-  stepsToText,
+  splitLines,
   targetForName,
   type EditorLine,
 } from '../../src/modules/recipes/editor';
@@ -99,9 +99,10 @@ describe('Recipe form', () => {
     expect(targetForName('garlic cloves', catalog)).toEqual({ type: 'existing', ingredientId: 'garlic' });
   });
 
-  it('splits the instructions at paragraphs', () => {
-    expect(stepsFromText(' Mix.\n\n\nBake. \n')).toEqual(['Mix.', 'Bake.']);
-    expect(stepsFromText(stepsToText(draft.recipeInstructions))).toEqual(['Mix.', 'Bake.']);
+  it('splits pasted text at paragraphs', () => {
+    expect(splitLines(' Mix.\n\n\nBake. \n')).toEqual(['Mix.', 'Bake.']);
+    expect(splitLines('200 g flour\n2 eggs')).toEqual(['200 g flour', '2 eggs']);
+    expect(splitLines(' \n ')).toEqual([]);
   });
 
   const ids = new Map([
@@ -218,7 +219,7 @@ describe('Changing a line in the form', () => {
     expect(editedLine(line, '250 g flour', plain)).toEqual({ ...line, raw: '250 g flour', amount: 250 });
     expect(editedLine(line, '250 g wheat flour', plain).target).toEqual({ type: 'existing', ingredientId: 'wheat' });
     expect(editedLine(line, '1 pinch of cinnamon', plain).target).toEqual({ type: 'new', name: 'cinnamon' });
-    expect(editedLine(emptyLine, '200 g flour', plain)).toEqual(lineFromText('200 g flour', plain));
+    expect(editedLine(lineFromText('', plain), '200 g flour', plain)).toEqual(lineFromText('200 g flour', plain));
   });
 
   it('keeps a manual assignment as long as only the amount changes', () => {
@@ -242,6 +243,45 @@ describe('Changing a line in the form', () => {
     const withoutGarlic = plain.filter((i) => i.id !== 'garlic');
     expect(editedLine(byHand, '2 garlic cloves', withoutGarlic).target).toEqual({ type: 'new', name: 'garlic cloves' });
     expect(editedLine(byHand, '3 garlic cloves', withoutGarlic).target).toEqual({ type: 'new', name: 'garlic cloves' });
+  });
+});
+
+describe('What the form says about a line', () => {
+  const plain: WithId<Ingredient>[] = [
+    { id: 'onion', ...newIngredient('Onion') },
+    { id: 'tomato', ...newIngredient('Tomatoes') },
+    { id: 'broth', ...newIngredient('Vegetable broth'), aliases: ['vegetable stock'] },
+  ];
+  const obvious = (line: EditorLine, itemName: string, language: 'en' | 'de' = 'en') => isObvious(line, itemName, language);
+
+  it('shows amount and item', () => {
+    expect(recognizedText(lineFromText('1.5 kg tomatoes', plain), 'Tomatoes', 'en')).toBe('1.5 kg · Tomatoes');
+    expect(recognizedText(lineFromText('some cinnamon', plain), 'cinnamon', 'en')).toBe('cinnamon');
+  });
+
+  it('says nothing if that only repeats the line', () => {
+    expect(obvious(lineFromText('500 g potatoes', plain), 'potatoes')).toBe(true);
+    expect(obvious(lineFromText('500g potatoes', plain), 'potatoes')).toBe(true);
+    expect(obvious(lineFromText('1 onion, finely chopped', plain), 'Onion')).toBe(true);
+    expect(obvious(lineFromText('2 onions', plain), 'Onion')).toBe(true);
+    expect(obvious(lineFromText('1 tomato', plain), 'Tomatoes')).toBe(true);
+    expect(obvious(lineFromText('some cinnamon', plain), 'cinnamon')).toBe(true);
+    expect(obvious(lineFromText('1,5 kg Mehl', plain), 'Mehl', 'de')).toBe(true);
+  });
+
+  it('speaks up if the item has another name than the line', () => {
+    expect(obvious(lineFromText('750 ml vegetable stock', plain), 'Vegetable broth')).toBe(false);
+    expect(obvious(lineFromText('3 tbsp tomato paste', plain), 'Tomatoes')).toBe(false);
+    expect(obvious(lineFromText('200 g wheat flour', plain), 'Flour')).toBe(false);
+  });
+
+  it('speaks up if the amount was read differently or not at all', () => {
+    const line = lineFromText('200 g onion', plain);
+    expect(obvious({ ...line, amount: 125 }, 'Onion')).toBe(false);
+    expect(obvious({ ...line, amount: undefined, unit: undefined }, 'Onion')).toBe(false);
+    // From an import: the page said "1 cup", the recipe calculates in grams.
+    const imported: EditorLine = { raw: '1 cup flour', amount: 125, unit: 'g', target: { type: 'new', name: 'flour' } };
+    expect(obvious(imported, 'flour')).toBe(false);
   });
 });
 
