@@ -149,13 +149,23 @@ also with the dev Firebase project. One-time setup:
 
 The Android app reports crashes to Firebase Crashlytics, in the project of its variant: see the
 [Firebase console](https://console.firebase.google.com/project/fling-list/crashlytics) for production. This covers
-native crashes and uncaught JavaScript errors. Reports contain no user ID. Most are only
+native crashes and uncaught JavaScript errors. Errors while rendering show a screen instead of closing the app, so
+Crashlytics lists them as non-fatal. Reports contain no user ID. Most are only
 sent the next time the app starts. Debug builds, including the development build, and the web app report nothing.
 
-- `src/core/crashReporting.ts` installs the JavaScript error handler. Errors while rendering reach it through the
+- `src/core/crashReporting.ts` installs the JavaScript error handler. Errors while rendering are reported by the
   `ErrorBoundary` in `src/app/_layout.tsx`.
 - To try it out, build with `APP_VARIANT=development` and `npx expo run:android --variant release`, and throw an
   error outside of a `try`.
+
+## Feedback
+
+What users send from the app is in the collection `feedback` of the
+[Firebase console](https://console.firebase.google.com/project/fling-list/firestore) for production.
+
+To be notified about new feedback, create an empty document `maintainers/{uid}` there, with the `uid` of your account
+from Authentication. The notification goes to every device on which you are signed in and have allowed notifications in
+Fling's settings.
 
 ## Notes
 

@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { memo, useMemo } from 'react';
 import { Pressable, SectionList, Text, View } from 'react-native';
 import type { ShoppingItem, WithId } from '../../../../schema';
+import { FeedbackLink } from '../../../core/screens/FeedbackLink';
 import { useInstant } from '../../../core/useInstant';
 import { useI18n } from '../../../i18n';
 import { SelectionMark } from '../../../ui/selection';
@@ -61,6 +62,7 @@ export const GroupList = memo(function GroupList({
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
       ListEmptyComponent={loaded ? <Text style={styles.empty}>{t('shopping.empty')}</Text> : undefined}
+      ListFooterComponent={loaded && !selected ? <FeedbackLink /> : undefined}
       renderSectionHeader={({ section }) => {
         if (section.kind === 'hidden') {
           return (

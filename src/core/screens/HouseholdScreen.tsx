@@ -26,6 +26,7 @@ import {
 } from '../household';
 import { useReadySession } from '../session';
 import { useNow } from '../useNow';
+import { FeedbackLink } from './FeedbackLink';
 import { PersonSheet } from './PersonSheet';
 
 /** What is open above the screen. Only one at a time. */
@@ -245,6 +246,7 @@ export function HouseholdScreen() {
             onPress={() => nextHousehold && confirmLeave(nextHousehold)}
           />
         </Card>
+        <FeedbackLink />
       </ScrollView>
 
       {open?.sheet === 'households' && (
