@@ -6,7 +6,7 @@ import { Dimensions, Image, Keyboard, Pressable, Text, View } from 'react-native
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
-import type { Ingredient, Recipe, WithId } from '../../../../schema';
+import type { Ingredient, Recipe, RecipeDraft, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/ArticleSheet';
 import { addAlias, createIngredient } from '../../../catalog/api';
 import { useI18n } from '../../../i18n';
@@ -60,6 +60,7 @@ export function RecipeForm({
   onSave,
   danger,
   onImport,
+  leftOut,
   autoFocusName,
 }: {
   householdId: string;
@@ -68,8 +69,10 @@ export function RecipeForm({
   saveTitle: string;
   onSave: (recipe: Omit<Recipe, 'createdAt'>) => void;
   danger?: DangerAction;
-  /** Only when creating: as long as nothing is typed, the form offers the import from a link. */
+  /** Only when creating: as long as nothing is typed, the form offers the import. */
   onImport?: () => void;
+  /** Only for a draft: what was in the source but cannot be saved. */
+  leftOut?: RecipeDraft['leftOut'];
   autoFocusName?: boolean;
 }) {
   const { t } = useI18n();
@@ -354,9 +357,26 @@ export function RecipeForm({
             <View style={styles.body}>
               {onImport && !dirty && (
                 <Pressable style={styles.importLink} hitSlop={8} accessibilityRole="link" onPress={onImport}>
-                  <Ionicons name="link-outline" size={18} color={colors.primary} />
+                  <Ionicons name="download-outline" size={18} color={colors.primary} />
                   <Text style={styles.importText}>{t('import.title')}</Text>
                 </Pressable>
+              )}
+
+              {leftOut && leftOut.tags.length + leftOut.headings.length > 0 && (
+                <View style={styles.leftOut}>
+                  <Ionicons name="information-circle-outline" size={20} color={colors.muted} />
+                  <View style={styles.leftOutText}>
+                    <Text style={styles.leftOutTitle}>{t('leftOut.title')}</Text>
+                    {leftOut.tags.length > 0 && (
+                      <Text style={styles.muted}>{t('leftOut.tags', { names: leftOut.tags.join(', ') })}</Text>
+                    )}
+                    {leftOut.headings.length > 0 && (
+                      <Text style={styles.muted}>
+                        {t('leftOut.headings', { names: [...new Set(leftOut.headings)].join(', ') })}
+                      </Text>
+                    )}
+                  </View>
+                </View>
               )}
 
               <Section title={t('common.name')}>
@@ -526,6 +546,16 @@ const useStyles = createStyles((colors) => ({
     marginBottom: spacing.l,
   },
   importText: { color: colors.primary, fontWeight: '600' },
+  leftOut: {
+    flexDirection: 'row',
+    gap: spacing.m,
+    padding: spacing.m,
+    marginBottom: spacing.xl,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+  },
+  leftOutText: { flex: 1, gap: 2 },
+  leftOutTitle: { fontWeight: '600', color: colors.text },
   facts: { gap: spacing.m, marginBottom: spacing.xl },
   fact: { flexDirection: 'row', alignItems: 'center' },
   factText: { flex: 1, marginRight: spacing.m },

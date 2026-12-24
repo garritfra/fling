@@ -91,6 +91,7 @@ function RootNavigator() {
             <Stack.Screen name="list/[id]" options={{ title: t('nav.editList') }} />
             <Stack.Screen name="recipe/[id]" options={{ title: t('nav.recipe') }} />
             <Stack.Screen name="recipe-draft/[id]" options={{ title: t('nav.reviewRecipe') }} />
+            <Stack.Screen name="recipe-import" options={{ title: t('nav.importRecipes') }} />
             <Stack.Screen name="recipe-new" options={{ title: t('nav.newRecipe') }} />
             <Stack.Screen name="recipe-edit/[id]" options={{ title: t('nav.editRecipe') }} />
             <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />

@@ -1,70 +1,110 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
-import type { SchemaOrgRecipe } from '../../../../schema';
+import { Platform, Text, View } from 'react-native';
 import { useI18n } from '../../../i18n';
-import { Button, Input } from '../../../ui/components';
-import { SheetFrame } from '../../../ui/sheets';
+import { Button, Card, Input, Row } from '../../../ui/components';
+import { pickFile } from '../../../ui/files';
+import { Sheet } from '../../../ui/sheets';
 import { createStyles, spacing } from '../../../ui/theme';
 import { ImportError, fetchRecipe, normalizeUrl } from '../importRecipe';
+import { recipesFromFile, recipesFromText, type ImportResult } from '../recipeFiles';
 
-/** Fetches a recipe from a recipe page. The secondary way to create one, reached from the empty form. */
+/** Browsers do not let one website read the pages of another. */
+const readsLinks = Platform.OS !== 'web';
+
+/** One way in for everything: a link, a recipe as text or a file. What it is, the app finds out. */
 export function ImportSheet({
   onClose,
   onImported,
 }: {
   onClose: () => void;
-  onImported: (recipe: SchemaOrgRecipe, url: string) => void;
+  onImported: (result: ImportResult, url?: string) => void;
 }) {
   const { t } = useI18n();
   const styles = useStyles();
-  const [url, setUrl] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [text, setText] = useState('');
+  const [loading, setLoading] = useState<'text' | 'file' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit() {
-    const normalized = normalizeUrl(url);
-    if (!normalized) {
-      setError(t('import.invalidUrl'));
-      return;
-    }
-    setLoading(true);
+  async function run(source: 'text' | 'file', load: () => Promise<void>) {
+    setLoading(source);
     setError(null);
     try {
-      onImported(await fetchRecipe(normalized), normalized);
+      await load();
     } catch (e) {
       setError(e instanceof ImportError ? e.message : t('import.failed'));
-      setLoading(false);
     }
+    setLoading(null);
   }
 
+  const submit = () =>
+    run('text', async () => {
+      const url = normalizeUrl(text);
+      if (url) {
+        if (!readsLinks) throw new ImportError(t('import.noLinks'));
+        onImported({ recipes: [{ recipe: await fetchRecipe(url), leftOut: { tags: [], headings: [] } }], unreadable: [] }, url);
+        return;
+      }
+      const recipes = recipesFromText(text);
+      if (recipes.length === 0) throw new ImportError(t('import.unknownText'));
+      onImported({ recipes, unreadable: [] });
+    });
+
+  const chooseFile = () =>
+    run('file', async () => {
+      const file = await pickFile();
+      if (!file) return;
+      const result = recipesFromFile(file.name, file.bytes);
+      if (result.recipes.length === 0) throw new ImportError(t('import.unknownFile', { name: file.name }));
+      onImported(result);
+    });
+
   return (
-    <SheetFrame onClose={onClose}>
+    <Sheet
+      title={t('import.title')}
+      onClose={onClose}
+      footer={<Button title={t('import.submit')} loading={loading === 'text'} disabled={!text.trim()} onPress={submit} />}
+    >
       <View style={styles.content}>
-        <Text style={styles.title}>{t('import.title')}</Text>
-        <Text style={styles.text}>{t('import.text')}</Text>
+        <Text style={styles.text}>{t(readsLinks ? 'import.text' : 'import.textWeb')}</Text>
         <Input
-          value={url}
-          onChangeText={setUrl}
-          placeholder="https://…"
+          style={styles.input}
+          value={text}
+          onChangeText={(value) => {
+            setText(value);
+            setError(null);
+          }}
+          placeholder={t(readsLinks ? 'import.placeholder' : 'import.placeholderWeb')}
+          accessibilityLabel={t('import.title')}
           autoFocus
           autoCapitalize="none"
           autoCorrect={false}
-          keyboardType="url"
-          returnKeyType="go"
+          multiline
+          textAlignVertical="top"
           editable={!loading}
-          onSubmitEditing={submit}
         />
-        {error && <Text style={styles.error}>{error}</Text>}
-        <Button title={t('import.submit')} loading={loading} disabled={!url.trim()} onPress={submit} />
-        <Button title={t('common.cancel')} variant="secondary" onPress={onClose} />
+        {error && (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        )}
+        <Card>
+          <Row
+            title={t('import.chooseFile')}
+            detail={t('import.chooseFileDetail')}
+            icon="document-outline"
+            chevron
+            loading={loading === 'file'}
+            onPress={chooseFile}
+          />
+        </Card>
       </View>
-    </SheetFrame>
+    </Sheet>
   );
 }
 
 const useStyles = createStyles((colors) => ({
-  content: { padding: spacing.xl, gap: spacing.l },
-  title: { fontSize: 20, fontWeight: '700', color: colors.text },
+  content: { gap: spacing.l },
   text: { color: colors.muted },
+  input: { height: 132 },
   error: { color: colors.danger },
 }));
