@@ -23,8 +23,6 @@ import { resolveIngredient } from '../resolve';
 import { displayIngredient, scaleFactor, type DisplayIngredient } from '../scaling';
 import { ingredientsByStep } from '../stepIngredients';
 
-/** Room for ingredients and steps next to each other. */
-const WIDE_CONTENT = 1040;
 /** Width of the back button, edit and the menu in the header, including margins. */
 const HEADER_BUTTONS = 176;
 
@@ -121,7 +119,8 @@ function RecipeHeader({ recipe, showName, onMenu }: { recipe: WithId<Recipe>; sh
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const { wide } = useLayout();
+  const { wide, twoColumns } = useLayout();
+  const { paddingHorizontal } = twoColumns;
   const { width } = useWindowDimensions();
   const { id, name } = recipe;
 
@@ -149,11 +148,9 @@ function RecipeHeader({ recipe, showName, onMenu }: { recipe: WithId<Recipe>; sh
           <MoreButton label={t('common.more', { name })} onPress={onMenu} />
         </View>
       ),
-      ...(wide && {
-        contentStyle: { backgroundColor: colors.background, paddingHorizontal: Math.max(0, (width - WIDE_CONTENT) / 2) },
-      }),
+      ...(wide && { contentStyle: { backgroundColor: colors.background, paddingHorizontal } }),
     };
-  }, [id, name, showName, onMenu, t, wide, width, colors, styles]);
+  }, [id, name, showName, onMenu, t, wide, paddingHorizontal, width, colors, styles]);
 
   return <Stack.Screen options={options} />;
 }

@@ -35,6 +35,10 @@
       :focus-visible {
         outline: 2px solid #2f7d4f;
       }
+      /* These fields show the focus themselves. */
+      [data-plain]:focus-visible {
+        outline: none;
+      }
       @media (hover: hover) {
         :is([role='button'], [role='tab'], [role='checkbox'], [role='radio']):not([aria-disabled='true']):hover {
           filter: brightness(0.94);
