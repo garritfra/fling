@@ -4,6 +4,7 @@ import { useCallback, useDeferredValue, useMemo, useState, type ReactNode } from
 import { Keyboard, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Label, WithId } from '../../../schema';
+import { FeedbackLink } from '../../core/screens/FeedbackLink';
 import { useReadySession } from '../../core/session';
 import { useHandler } from '../../core/useHandler';
 import { compareText, useI18n, type Translate } from '../../i18n';
@@ -204,7 +205,10 @@ export function ArticlesScreen() {
       ) : undefined,
     [showSorting, selection.active, unlabeled],
   );
-  const footer = useMemo(() => (newName ? <CreateRow name={newName} onCreate={create} /> : undefined), [newName, create]);
+  const footer = useMemo(() => {
+    if (newName) return <CreateRow name={newName} onCreate={create} />;
+    return selection.active ? undefined : <FeedbackLink />;
+  }, [newName, create, selection.active]);
 
   // Only open once the item is there: one that was just created arrives with the next snapshot.
   const sheet = open && (

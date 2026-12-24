@@ -396,3 +396,62 @@ describe('Legacy: data of the previous Flutter app', () => {
     await assertFails(updateDoc(doc(as('anna'), 'households/old1'), { memberUids: ['anna'] }));
   });
 });
+
+describe('Feedback', () => {
+  const message = { type: 'message', text: 'Sort recipes', app: 'Fling 1.3.0', device: 'Pixel 7', createdAt: Timestamp.now() };
+  const page = { type: 'import', url: 'https://example.com', error: 'No recipe', app: 'Fling 1.3.0', createdAt: Timestamp.now() };
+  const lia = () => env.authenticatedContext('lia', { email: 'lia@example.com' }).firestore();
+  const replyTo = { uid: 'lia', email: 'lia@example.com' };
+  const send = (data: object, db = lia()) => setDoc(doc(collection(db, 'feedback')), data);
+
+  it('can be sent by anyone with an account', async () => {
+    await assertSucceeds(send(message));
+    await assertSucceeds(send({ ...message, type: 'crash', error: 'x is undefined' }));
+    await assertSucceeds(send(page));
+    await assertFails(send(message, env.unauthenticatedContext().firestore()));
+  });
+
+  it('only contains what the app sends', async () => {
+    const { text: _text, ...withoutText } = message;
+    const { app: _app, ...withoutApp } = message;
+    await assertFails(send(withoutText));
+    await assertFails(send(withoutApp));
+    await assertFails(send({ ...message, type: 'import' }));
+    await assertFails(send({ ...message, type: 'other' }));
+    await assertFails(send({ ...message, text: '' }));
+    await assertFails(send({ ...message, text: 5 }));
+    await assertFails(send({ ...message, extra: true }));
+    await assertFails(send({ ...message, createdAt: 'today' }));
+    await assertSucceeds(send({ ...message, text: 'x'.repeat(5000) }));
+    await assertFails(send({ ...message, text: 'x'.repeat(5001) }));
+  });
+
+  it('names nobody else to reply to', async () => {
+    await assertSucceeds(send({ ...message, ...replyTo }));
+    await assertFails(send({ ...message, uid: 'lia' }));
+    await assertFails(send({ ...message, email: 'lia@example.com' }));
+    await assertFails(send({ ...message, uid: 'garrit', email: 'lia@example.com' }));
+    await assertFails(send({ ...message, uid: 'lia', email: 'garrit@example.com' }));
+  });
+
+  it('can only be found and deleted by whoever left their address, and changed by nobody', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'feedback/mine'), { ...message, ...replyTo });
+      await setDoc(doc(ctx.firestore(), 'feedback/anonymous'), message);
+    });
+    const own = (db: ReturnType<typeof as>, uid: string) => getDocs(query(collection(db, 'feedback'), where('uid', '==', uid)));
+    await assertSucceeds(own(lia(), 'lia'));
+    await assertFails(own(as('mallory'), 'lia'));
+    await assertFails(getDocs(collection(lia(), 'feedback')));
+    await assertFails(getDoc(doc(lia(), 'feedback/anonymous')));
+    await assertFails(deleteDoc(doc(lia(), 'feedback/anonymous')));
+    await assertFails(updateDoc(doc(lia(), 'feedback/mine'), { text: 'Changed' }));
+    await assertFails(deleteDoc(doc(as('mallory'), 'feedback/mine')));
+    await assertSucceeds(deleteDoc(doc(lia(), 'feedback/mine')));
+  });
+
+  it('does not let anyone make themselves a maintainer', async () => {
+    await assertFails(setDoc(doc(lia(), 'maintainers/lia'), {}));
+    await assertFails(getDocs(collection(lia(), 'maintainers')));
+  });
+});

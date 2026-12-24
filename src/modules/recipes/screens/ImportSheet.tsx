@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
+import { sendFeedback } from '../../../core/feedback';
 import { useI18n } from '../../../i18n';
 import { Button, Card, Input, Row } from '../../../ui/components';
 import { pickFile } from '../../../ui/files';
+import { Alert } from '../../../ui/messages';
 import { Sheet } from '../../../ui/sheets';
 import { createStyles, spacing } from '../../../ui/theme';
 import { ImportError, fetchRecipe, normalizeUrl } from '../importRecipe';
@@ -24,10 +26,19 @@ export function ImportSheet({
   const [text, setText] = useState('');
   const [loading, setLoading] = useState<'text' | 'file' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The page the error is about, if it can be reported. */
+  const [failedPage, setFailedPage] = useState<string | null>(null);
+  const [reported, setReported] = useState(false);
+
+  function clearError() {
+    setError(null);
+    setFailedPage(null);
+    setReported(false);
+  }
 
   async function run(source: 'text' | 'file', load: () => Promise<void>) {
     setLoading(source);
-    setError(null);
+    clearError();
     try {
       await load();
     } catch (e) {
@@ -41,7 +52,10 @@ export function ImportSheet({
       const url = normalizeUrl(text);
       if (url) {
         if (!readsLinks) throw new ImportError(t('import.noLinks'));
-        const recipe = await fetchRecipe(url);
+        const recipe = await fetchRecipe(url).catch((e) => {
+          if (!(e instanceof ImportError) || e.pageLoaded) setFailedPage(url);
+          throw e;
+        });
         onImported({ fromFile: false, recipes: [{ recipe, leftOut: { tags: [], headings: [] } }], unreadable: [] }, url);
         return;
       }
@@ -61,6 +75,15 @@ export function ImportSheet({
       onImported(result);
     });
 
+  function report(page: string) {
+    setReported(true);
+    sendFeedback({ type: 'import', url: page, error: error ?? '' }).catch((e) => {
+      console.warn('Page was not reported', e);
+      setReported(false);
+      Alert.alert(t('import.notReported'));
+    });
+  }
+
   return (
     <Sheet
       title={t('import.title')}
@@ -74,7 +97,7 @@ export function ImportSheet({
           value={text}
           onChangeText={(value) => {
             setText(value);
-            setError(null);
+            clearError();
           }}
           placeholder={t(readsLinks ? 'import.placeholder' : 'import.placeholderWeb')}
           accessibilityLabel={t('import.title')}
@@ -90,6 +113,14 @@ export function ImportSheet({
             {error}
           </Text>
         )}
+        {failedPage &&
+          (reported ? (
+            <Text style={styles.reported}>{t('import.reported')}</Text>
+          ) : (
+            <Pressable accessibilityRole="button" style={styles.report} onPress={() => report(failedPage)}>
+              <Text style={styles.reportText}>{t('import.report')}</Text>
+            </Pressable>
+          ))}
         <Card>
           <Row
             title={t('import.chooseFile')}
@@ -110,4 +141,8 @@ const useStyles = createStyles((colors) => ({
   text: { color: colors.muted },
   input: { height: 132 },
   error: { color: colors.danger },
+  // As high as the button it replaces, so that nothing moves.
+  report: { minHeight: 48, justifyContent: 'center', marginVertical: -spacing.s },
+  reportText: { fontSize: 15, fontWeight: '600', color: colors.primary },
+  reported: { minHeight: 48, lineHeight: 48, marginVertical: -spacing.s, color: colors.muted },
 }));

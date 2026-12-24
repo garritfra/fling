@@ -1,4 +1,4 @@
-import { getCrashlytics } from '@react-native-firebase/crashlytics';
+import { getCrashlytics, recordError } from '@react-native-firebase/crashlytics';
 
 // Native crashes are reported without any code. JavaScript errors only are once Crashlytics has been loaded, which
 // installs its global error handler. Debug builds report nothing.
@@ -9,8 +9,8 @@ getCrashlytics();
 
 /**
  * For errors while rendering: React Native does not pass them to the global error handler, so they would not be
- * reported.
+ * reported. They are not reported as fatal, because that handler may close the app, and with it the crash screen.
  */
-export function reportFatalError(error: Error): void {
-  ErrorUtils.getGlobalHandler()(error, true);
+export function reportRenderError(error: Error): void {
+  recordError(getCrashlytics(), error);
 }

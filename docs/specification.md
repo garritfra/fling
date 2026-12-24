@@ -55,7 +55,8 @@ Deliberately not part of the project (until further notice):
 
 These rules apply to the core and every module:
 
-1. **Everything lives under `households/{householdId}/`.** No data across households except invitations.
+1. **Everything lives under `households/{householdId}/`.** No data across households except invitations and feedback to the developers.
+   Feedback contains nothing from the household.
 2. **Entries are appended, totals and states are computed.** Amounts on the shopping list, balances and progress are never stored as a jointly edited field. New documents never collide offline.
 3. **Modules refer to people (`personId`), never directly to accounts (`uid`).**
 4. **Modules do not change data of other modules.** The only exception: the shopping list provides a defined function for adding entries, which recipes and the meal plan use (see 6.2).
@@ -78,6 +79,8 @@ households/{householdId}
   mealPlanEntries/{entryId}
   private/integration
 invites/{code}
+feedback/{id}                    // feedback to the developers (see 6.1)
+maintainers/{uid}                // who is notified about feedback, created by hand, only for the Cloud Functions
 users/{uid}/devices/{token}      // devices for push notifications: language, updatedAt
 shoppingBursts/{householdId}     // additions not reported yet, only for the Cloud Functions
 ```
@@ -167,6 +170,18 @@ interface Invite {
   expiresAt: Timestamp;        // a few hours
   usedAt?: Timestamp;
 }
+
+interface Feedback {
+  type: 'message' | 'crash' | 'import';
+  text?: string;               // what the user wrote
+  url?: string;                // the page, for a failed import
+  error?: string;              // for a crash or a failed import
+  uid?: string;                // both only if the user allows a reply
+  email?: string;
+  app: string;                 // version and update status
+  device?: string;
+  createdAt: Timestamp;
+}
 ```
 
 Recipes and recipe drafts: see section 7.
@@ -215,7 +230,12 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - **Settings:** What belongs to the device or the account rather than to a household is on its own screen, opened with the gear icon in the Household tab: language, notifications, signing out, feedback, the import from the old app and deleting the account.
 - **Deleting the account:** The settings offer it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
 - **Language:** The UI is available in English and German, switchable in the settings. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.
-- **Feedback:** A row in the settings opens a new GitHub issue in the app's repository in the browser, prefilled with app version, update status and device, and tagged with the `feedback` label. It is submitted there with the user's own GitHub account; screenshots are attached by hand. Because the repository is public, the prefilled text contains nothing from the household. It is always in English. Conceivable later: feedback without a GitHub account and with an automatic screenshot (e.g. via Sentry).
+- **Feedback:** The app offers it where something is missing or broken, and never asks for it on its own: no pop-ups, no ratings, no floating button.
+  - A quiet line at the end of each tab (“An idea or a problem? Tell us”) and a row in the settings open a sheet with a text field. The line scrolls with the content and is hidden while selecting several entries. App version, update status and device are sent along, nothing from the household, and the sheet says so. No GitHub account is needed, and it can be sent offline. Text that was not sent is kept until the app is closed.
+  - Feedback is anonymous. Only if the user allows a reply by email are their address and `uid` stored with it; deleting the account deletes this feedback too.
+  - After an error while rendering, a screen offers to try again first. Those who are signed in can also say what led to the error; its message is sent along.
+  - It is stored in Firestore under `feedback/{id}`, where the app can only create it. The maintainers get a push notification and read it in the Firebase console.
+  - Those who prefer GitHub can open a prefilled issue in the public repository from the sheet, always in English. It has no label, because GitHub only accepts one from people who may set it.
 
 ### 6.2 Shopping list (MVP)
 
@@ -301,6 +321,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   5. One `ShoppingItem` with `source: { type: 'recipe', recipeId }` is created per item and recipe, using the shopping list's function (see 6.2).
 - **Cooking mode:** one step per screen, large type, the display stays on, swipe to the next step. The ingredients of the step are at the top. If the recipe lacks this link, it is determined by matching names in the step text; if several ingredients match the same words, the closest one counts (“canned tomatoes”, not “tomato paste”).
 - Image: link from the schema.org data. The user's own photos only later (requires an image picker, Storage and a new native build).
+- If a page can be loaded but not imported, a tap sends its link as feedback (see 6.1), so that the import can be improved. Without a connection, this is not offered.
 - Conceivable later: passing links and files from other apps to Fling via “Share”.
 
 ### 6.4 Meal plan

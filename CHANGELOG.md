@@ -15,6 +15,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Tap an ingredient of a recipe to tick it off while you cook
 - Each step of a recipe shows the ingredients it needs with their amounts, for the chosen number of servings
 - A recipe without steps offers to add them
+- Give feedback directly in the app, at the end of each tab or in the settings, without a GitHub account and also offline. It is anonymous unless you allow a reply by email
+- When a recipe page cannot be imported, send its link with one tap so that we can support it
 - Put items on the shopping list right from the “Items” tab with “+”. Items that are already on it have a check mark
 - The search in “Items” recognizes typing mistakes and says under which other name it found an item
 
@@ -33,6 +35,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- After an unexpected error, the app offers to try again instead of showing an empty screen
 - Opening the items of a label from “Labels” shows which filter is active
 - Cooking mode no longer lists ingredients that only sound similar, e.g. tomato paste in the step with the canned tomatoes
 

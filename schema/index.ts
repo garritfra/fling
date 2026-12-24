@@ -1,7 +1,7 @@
 /**
  * Data model of the household app, the single source of truth.
  *
- * All documents live under `households/{householdId}/` (exception: `invites/{code}`).
+ * All documents live under `households/{householdId}/` (exceptions: `invites/{code}`, `feedback/{id}`).
  * Firestore timestamps are checked structurally so that the schema stays independent of the
  * Firebase SDK (app, tests, later n8n).
  */
@@ -63,6 +63,30 @@ export const Invite = z.object({
   usedAt: timestamp.optional(),
 });
 export type Invite = z.infer<typeof Invite>;
+
+// ---------------------------------------------------------------------------
+// Feedback to the developers. The app only writes it, see `firestore.rules`.
+// ---------------------------------------------------------------------------
+
+export const Feedback = z.object({
+  /** `message` from the settings, `crash` from the crash screen, `import` for a page no recipe could be read from. */
+  type: z.enum(['message', 'crash', 'import']),
+  /** What the user wrote. */
+  text: z.string().optional(),
+  /** The page, for `import`. */
+  url: z.string().optional(),
+  /** What went wrong, for `crash` and `import`. */
+  error: z.string().optional(),
+  /** Both only if the user allows a reply, otherwise feedback is anonymous. */
+  uid: z.string().optional(),
+  email: z.string().optional(),
+  /** e.g. "Fling 1.3.0 (production), embedded build" */
+  app: z.string(),
+  /** e.g. "Google Pixel 7, Android 17" */
+  device: z.string().optional(),
+  createdAt: timestamp,
+});
+export type Feedback = z.infer<typeof Feedback>;
 
 // ---------------------------------------------------------------------------
 // Catalog (shared by all modules): items, labels, lists

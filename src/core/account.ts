@@ -2,6 +2,7 @@ import { deleteUser, type User } from '@react-native-firebase/auth';
 import { arrayRemove, collection, getDocsFromServer, query, where } from '@react-native-firebase/firestore';
 import { forgetGoogleAccount, reauthenticate, signOut } from './auth';
 import { deleteDevices } from './devices';
+import { deleteFeedback } from './feedback';
 import { commitInBatches, db, type Batch } from './firebase';
 import { contentCollections, householdCollection, householdRef } from './paths';
 
@@ -32,6 +33,7 @@ async function deleteUserData(uid: string, deleteLegacyData: (uid: string) => Pr
   const invites = await getDocsFromServer(query(collection(db, 'invites'), where('createdBy', '==', uid)));
   await commitInBatches(invites.docs.map((d) => (batch) => void batch.delete(d.ref)));
   await deleteDevices(uid);
+  await deleteFeedback(uid);
   await deleteLegacyData(uid);
   // Last, because the app has nothing to show without a household.
   const households = await getDocsFromServer(

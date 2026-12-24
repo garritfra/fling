@@ -5,9 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useIngredients, useLabels, useLists } from '../catalog/api';
-import { reportFatalError } from '../core/crashReporting';
+import { reportRenderError } from '../core/crashReporting';
 import { EmulatorBadge } from '../core/EmulatorBadge';
 import { NotificationSetup } from '../core/notifications';
+import { CrashScreen } from '../core/screens/CrashScreen';
 import { SessionProvider, usePeople, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
 import { LegacyImportProvider } from '../legacy/LegacyImport';
@@ -112,9 +113,13 @@ function RootNavigator() {
 }
 
 /** Expo Router shows this instead of the app after an error while rendering. */
-export function ErrorBoundary({ error }: ErrorBoundaryProps) {
-  useEffect(() => reportFatalError(error), [error]);
-  return null;
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    reportRenderError(error);
+    // The error may have happened before the first screen.
+    SplashScreen.hide();
+  }, [error]);
+  return <CrashScreen error={error} onRetry={() => void retry()} />;
 }
 
 export default function RootLayout() {

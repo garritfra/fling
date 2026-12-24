@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RecipeDraft, type Ingredient, type WithId } from '../../schema';
 import { newIngredient } from '../../src/lib/catalog';
 import {
   ImportError,
+  fetchRecipe,
   buildDraftRecipe,
   cleanText,
   normalizeUrl,
@@ -132,6 +133,20 @@ describe('Reading JSON-LD', () => {
     expect(() => recipeFromHtml(page({ '@type': 'Article', name: 'No recipe' }))).toThrow(ImportError);
     expect(() => recipeFromHtml('<html><script type="application/ld+json">{broken</script></html>')).toThrow(ImportError);
     expect(() => recipeFromHtml(page({ '@type': 'Recipe', name: 'Empty' }))).toThrow(ImportError);
+  });
+});
+
+describe('Loading a page', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tells apart whether the page or the connection failed', async () => {
+    const url = 'https://example.com/soup';
+    vi.stubGlobal('fetch', async () => new Response('', { status: 403 }));
+    await expect(fetchRecipe(url)).rejects.toMatchObject({ pageLoaded: true });
+    vi.stubGlobal('fetch', async () => new Response('<html></html>'));
+    await expect(fetchRecipe(url)).rejects.toMatchObject({ pageLoaded: true });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Network request failed')));
+    await expect(fetchRecipe(url)).rejects.toMatchObject({ pageLoaded: false });
   });
 });
 

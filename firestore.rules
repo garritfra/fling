@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Ground rule: everything lives under households/{householdId}/. Whoever is in memberUids has access.
-// The only data across households: invites/{code}.
+// The only data across households: invites/{code} and feedback/{id}.
 //
 // For a transition period, the rules of the previous Flutter app (0.11.x) also apply, so that its
 // users can still get to their lists. Everything related is called "legacy" and only affects
@@ -146,6 +146,34 @@ service cloud.firestore {
       match /{collection}/{document=**} {
         allow read, write: if isMember(hid);
       }
+    }
+
+    // Optional text up to a maximum length.
+    function isText(data, key, max) {
+      return !(key in data) || (data[key] is string && data[key].size() > 0 && data[key].size() <= max);
+    }
+
+    // The limits match src/lib/feedback.ts.
+    function isFeedback(data) {
+      return data.keys().hasOnly(['type', 'text', 'url', 'error', 'uid', 'email', 'app', 'device', 'createdAt'])
+        && ((data.type in ['message', 'crash'] && 'text' in data) || (data.type == 'import' && 'url' in data))
+        && isText(data, 'text', 5000)
+        && isText(data, 'url', 2000)
+        && isText(data, 'error', 500)
+        && 'app' in data
+        && isText(data, 'app', 500)
+        && isText(data, 'device', 500)
+        && data.createdAt is timestamp
+        // Anonymous, or with the user's own address to reply to.
+        && (!data.keys().hasAny(['uid', 'email'])
+            || (data.uid == request.auth.uid && data.email == request.auth.token.email));
+    }
+
+    // Feedback to the developers, who read it in the Firebase console. Users only find what they left
+    // their address with, to delete it along with their account.
+    match /feedback/{id} {
+      allow create: if signedIn() && isFeedback(request.resource.data);
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     match /invites/{code} {
