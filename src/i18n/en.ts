@@ -101,6 +101,8 @@ export const en = {
   'feedback.failed': 'The page could not be opened. Is a browser installed?',
   'feedback.text': 'Is something missing or broken? Tell us.',
   'feedback.placeholder': 'What is missing, broken or annoying?',
+  'feedback.question': 'An idea or a problem?',
+  'feedback.tell': 'Tell us',
   'feedback.send': 'Send',
   'feedback.mayReply': 'Allow a reply by email',
   'feedback.included': 'Also sent: app version and device. Nothing from your household.',

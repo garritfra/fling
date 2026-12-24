@@ -13,7 +13,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Tap an ingredient of a recipe to tick it off while you cook
 - Each step of a recipe shows the ingredients it needs with their amounts, for the chosen number of servings
 - A recipe without steps offers to add them
-- Give feedback directly in the app, without a GitHub account and also offline. It is anonymous unless you allow a reply by email
+- Give feedback directly in the app, at the end of each tab or in the settings, without a GitHub account and also offline. It is anonymous unless you allow a reply by email
 - When a recipe page cannot be imported, send its link with one tap so that we can support it
 
 ### Changed

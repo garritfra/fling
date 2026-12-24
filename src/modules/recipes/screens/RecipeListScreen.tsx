@@ -4,6 +4,7 @@ import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Image, Pressable, SectionList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIngredients } from '../../../catalog/api';
+import { FeedbackLink } from '../../../core/screens/FeedbackLink';
 import { useReadySession } from '../../../core/session';
 import { compareText, useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
@@ -241,6 +242,7 @@ const RecipeList = memo(function RecipeList({
       stickySectionHeadersEnabled={false}
       keyboardShouldPersistTaps="handled"
       ListEmptyComponent={emptyText !== undefined ? <Text style={styles.empty}>{emptyText}</Text> : undefined}
+      ListFooterComponent={emptyText !== undefined && !selected ? <FeedbackLink /> : undefined}
       renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{section.title}</Text>}
       renderItem={({ item, section }) => (
         <Inert when={selected !== null && section.draft}>

@@ -102,6 +102,8 @@ export const de: Translations = {
   'feedback.failed': 'Die Seite konnte nicht geöffnet werden. Ist ein Browser installiert?',
   'feedback.text': 'Fehlt etwas oder funktioniert etwas nicht? Schreib uns.',
   'feedback.placeholder': 'Was fehlt, funktioniert nicht oder nervt?',
+  'feedback.question': 'Idee oder Problem?',
+  'feedback.tell': 'Schreib uns',
   'feedback.send': 'Senden',
   'feedback.mayReply': 'Antwort per E-Mail erlauben',
   'feedback.included': 'Wird mitgesendet: App-Version und Gerät. Nichts aus deinem Haushalt.',

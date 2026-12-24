@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import type { Ingredient, Label, WithId } from '../../../schema';
+import { FeedbackLink } from '../../core/screens/FeedbackLink';
 import { useI18n, type Translate } from '../../i18n';
 import { SelectionMark } from '../../ui/selection';
 import { createStyles, spacing } from '../../ui/theme';
@@ -43,6 +44,7 @@ export const ArticleList = memo(function ArticleList({
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       ListEmptyComponent={<Text style={styles.empty}>{emptyText}</Text>}
+      ListFooterComponent={selected ? undefined : <FeedbackLink />}
       renderItem={({ item }) => (
         <ArticleRow
           id={item.ingredient.id}
