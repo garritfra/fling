@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Recipe, WithId } from '../../../../schema';
+import type { Ingredient, Recipe, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/ArticleSheet';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
@@ -20,13 +20,15 @@ import { deleteRecipes, useRecipes } from '../api';
 import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
 import { resolveIngredient } from '../resolve';
-import { displayIngredient, scaleFactor } from '../scaling';
+import { displayIngredient, scaleFactor, type DisplayIngredient } from '../scaling';
 import { ingredientsByStep } from '../stepIngredients';
 
 /** Room for ingredients and steps next to each other. */
 const WIDE_CONTENT = 1040;
 /** Width of the back button, edit and the menu in the header, including margins. */
 const HEADER_BUTTONS = 176;
+
+type IngredientEntry = Recipe['ext']['ingredients'][number];
 
 export function RecipeScreen() {
   const { t } = useI18n();
@@ -49,41 +51,395 @@ export function RecipeScreen() {
 }
 
 function RecipeView({ householdId, recipe }: { householdId: string; recipe: WithId<Recipe> }) {
-  const { t, language } = useI18n();
+  const styles = useStyles();
+  const { wide } = useLayout();
+  const catalog = useIngredients(householdId);
+  // Only the display is scaled, the base servings of the recipe stay unchanged.
+  const [chosenServings, setChosenServings] = useState<number | null>(null);
+  const [openedArticle, setOpenedArticle] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const openMenu = useCallback(() => setMenuOpen(true), []);
+  const [titleBottom, setTitleBottom] = useState(Infinity);
+  const [titleGone, setTitleGone] = useState(false);
+
+  const servings = chosenServings ?? recipe.ext.servings;
+  const factor = scaleFactor(servings, recipe.ext.servings);
+  const lines = useMemo(() => recipe.ext.ingredients.map((entry) => displayIngredient(entry, factor)), [recipe, factor]);
+  const params = { id: recipe.id, servings: String(servings) };
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <RecipeHeader recipe={recipe} showName={titleGone} onMenu={openMenu} />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        scrollEventThrottle={32}
+        onScroll={(event) => setTitleGone(event.nativeEvent.contentOffset.y > titleBottom)}
+      >
+        <Intro recipe={recipe} onTitleBottom={setTitleBottom} />
+        <View style={wide ? styles.columns : styles.stacked}>
+          <Ingredients
+            recipe={recipe}
+            lines={lines}
+            servings={servings}
+            onServings={setChosenServings}
+            // If the item no longer exists, the name in the line counts.
+            onOpenItem={(entry) => setOpenedArticle(resolveIngredient(entry, catalog.data)?.id ?? entry.ingredientId)}
+          />
+          <Steps recipe={recipe} lines={lines} catalog={catalog.data} />
+        </View>
+      </ScrollView>
+
+      <Footer
+        onShop={
+          lines.length > 0
+            ? () => router.push({ pathname: '/recipe-shopping', params: { ids: recipe.id, servings: params.servings } })
+            : undefined
+        }
+        onCook={recipe.recipeInstructions.length > 0 ? () => router.push({ pathname: '/cook/[id]', params }) : undefined}
+      />
+
+      {menuOpen && (
+        <RecipeMenu
+          householdId={householdId}
+          recipe={recipe}
+          catalog={catalog.data}
+          onOpenItem={setOpenedArticle}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
+      {openedArticle && (
+        <ArticleSheet householdId={householdId} ingredientId={openedArticle} onClose={() => setOpenedArticle(null)} />
+      )}
+    </SafeAreaView>
+  );
+}
+
+const editRecipe = (id: string) => router.push({ pathname: '/recipe-edit/[id]', params: { id } });
+
+/** Edit and menu, no matter how long the recipe is. The name moves here once it has scrolled away. */
+function RecipeHeader({ recipe, showName, onMenu }: { recipe: WithId<Recipe>; showName: boolean; onMenu: () => void }) {
+  const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { wide } = useLayout();
   const { width } = useWindowDimensions();
-  const catalog = useIngredients(householdId);
-  // Only the display is scaled, the base servings of the recipe stay unchanged.
-  const [chosenServings, setChosenServings] = useState<number | null>(null);
+  const { id, name } = recipe;
+
+  const options = useMemo(() => {
+    const webTitle = () => (
+      <Text style={[styles.headerTitle, { maxWidth: width - HEADER_BUTTONS }]} numberOfLines={1}>
+        {name}
+      </Text>
+    );
+    const shownName = showName ? name : '';
+    return {
+      title: name,
+      // Browsers do not keep a long title clear of the two buttons.
+      headerTitle: showName && Platform.OS === 'web' ? webTitle : shownName,
+      headerRight: () => (
+        <View style={styles.headerActions}>
+          <Pressable
+            style={styles.headerIcon}
+            accessibilityRole="button"
+            accessibilityLabel={t('recipe.edit')}
+            onPress={() => editRecipe(id)}
+          >
+            <Ionicons name="pencil" size={22} color={colors.primary} />
+          </Pressable>
+          <MoreButton label={t('common.more', { name })} onPress={onMenu} />
+        </View>
+      ),
+      ...(wide && {
+        contentStyle: { backgroundColor: colors.background, paddingHorizontal: Math.max(0, (width - WIDE_CONTENT) / 2) },
+      }),
+    };
+  }, [id, name, showName, onMenu, t, wide, width, colors, styles]);
+
+  return <Stack.Screen options={options} />;
+}
+
+/** What helps to decide: image, name, time, source and description. */
+function Intro({ recipe, onTitleBottom }: { recipe: Recipe; onTitleBottom: (y: number) => void }) {
+  const styles = useStyles();
+  const { wide } = useLayout();
+  return (
+    <View style={wide && recipe.image ? styles.introWide : undefined}>
+      {recipe.image && <Image source={{ uri: recipe.image }} style={wide ? styles.imageWide : styles.image} />}
+      <View
+        style={[styles.intro, wide && styles.introText]}
+        onLayout={({ nativeEvent: { layout } }) => onTitleBottom(layout.y + 48)}
+      >
+        <Text style={styles.title} accessibilityRole="header">
+          {recipe.name}
+        </Text>
+        <Facts recipe={recipe} />
+        {recipe.description && <Description text={recipe.description} clamped={!wide} />}
+      </View>
+    </View>
+  );
+}
+
+function Facts({ recipe }: { recipe: Recipe }) {
+  const colors = useColors();
+  const styles = useStyles();
+  const minutes = parseDuration(recipe.totalTime);
+  if (minutes === undefined && !recipe.isBasedOn) return null;
+  return (
+    <View style={styles.facts}>
+      {minutes !== undefined && (
+        <View style={styles.fact}>
+          <Ionicons name="time-outline" size={18} color={colors.muted} />
+          <Text style={styles.factText}>{formatDuration(minutes)}</Text>
+        </View>
+      )}
+      {recipe.isBasedOn && <Source source={recipe.isBasedOn} />}
+    </View>
+  );
+}
+
+/** The address of a recipe page or free text ("Cookbook, p. 84"). */
+function Source({ source }: { source: string }) {
+  const colors = useColors();
+  const styles = useStyles();
+  if (!/^https?:\/\//i.test(source)) {
+    return (
+      <View style={styles.fact}>
+        <Ionicons name="book-outline" size={18} color={colors.muted} />
+        <Text style={styles.factText}>{source}</Text>
+      </View>
+    );
+  }
+  return (
+    <Pressable style={styles.fact} hitSlop={12} accessibilityRole="link" onPress={() => Linking.openURL(source)}>
+      <Ionicons name="open-outline" size={18} color={colors.primary} />
+      <Text style={styles.action}>{sourceHost(source) ?? source}</Text>
+    </Pressable>
+  );
+}
+
+/** `clamped`: two lines until it is tapped, so that the ingredients are not pushed down. */
+function Description({ text, clamped }: { text: string; clamped: boolean }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  const [expanded, setExpanded] = useState(false);
+  if (!clamped || expanded) return <Text style={styles.description}>{text}</Text>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityHint={t('recipe.showMore')} onPress={() => setExpanded(true)}>
+      <Text style={styles.description} numberOfLines={2}>
+        {text}
+      </Text>
+    </Pressable>
+  );
+}
+
+function PartHeader({ title, children }: { title: string; children?: ReactNode }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.partHeader}>
+      <Text style={styles.partTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+function Ingredients({
+  recipe,
+  lines,
+  servings,
+  onServings,
+  onOpenItem,
+}: {
+  recipe: Recipe;
+  lines: DisplayIngredient[];
+  servings: number;
+  /** `null`: back to the servings of the recipe. */
+  onServings: (servings: number | null) => void;
+  onOpenItem: (entry: IngredientEntry) => void;
+}) {
+  const { t, language } = useI18n();
+  const styles = useStyles();
+  const { wide } = useLayout();
   /** Lines of the ingredients that are ticked off. Only for this visit. */
   const [ticked, setTicked] = useState<string[]>([]);
-  const [openedArticle, setOpenedArticle] = useState<string | null>(null);
-  const [menu, setMenu] = useState<'actions' | 'items' | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [titleBottom, setTitleBottom] = useState(Infinity);
-  const [titleGone, setTitleGone] = useState(false);
-
   const base = recipe.ext.servings;
-  const servings = chosenServings ?? base;
-  const scaled = servings !== base;
-  const factor = scaleFactor(servings, base);
-  const lines = useMemo(() => recipe.ext.ingredients.map((entry) => displayIngredient(entry, factor)), [recipe, factor]);
-  const items = useMemo(() => {
-    const found = recipe.ext.ingredients.flatMap((entry) => resolveIngredient(entry, catalog.data) ?? []);
-    return [...new Map(found.map((item) => [item.id, item])).values()];
-  }, [recipe, catalog.data]);
-  const usedIn = useMemo(() => ingredientsByStep(recipe, catalog.data), [recipe, catalog.data]);
-  const steps = recipe.recipeInstructions;
-  const source = recipe.isBasedOn;
-  // The source is the address of a recipe page or free text ("Cookbook, p. 84").
-  const sourceIsLink = source !== undefined && /^https?:\/\//i.test(source);
-  const minutes = parseDuration(recipe.totalTime);
+  const baseText =
+    base === 1 ? t('recipe.oneServing') : t('recipe.servingsCount', { amount: formatNumber(base, language) });
 
-  const edit = () => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } });
-  const shop = () =>
-    router.push({ pathname: '/recipe-shopping', params: { ids: recipe.id, servings: String(servings) } });
+  if (lines.length === 0) {
+    return (
+      <View style={wide && styles.ingredientsColumn}>
+        <PartHeader title={t('recipe.ingredients')} />
+        <Text style={styles.muted}>{t('recipe.noIngredients')}</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={wide && styles.ingredientsColumn}>
+      <PartHeader title={t('recipe.ingredients')}>
+        <View style={styles.servings}>
+          <Text style={styles.muted}>{t('recipe.servings')}</Text>
+          <Stepper value={servings} onChange={onServings} />
+        </View>
+      </PartHeader>
+      {servings !== base && (
+        <View style={styles.scaled}>
+          <Text style={styles.scaledText}>{t('recipe.scaledFrom', { amount: baseText })}</Text>
+          <Pressable accessibilityRole="button" hitSlop={14} onPress={() => onServings(null)}>
+            <Text style={styles.action}>{t('recipe.resetServings')}</Text>
+          </Pressable>
+        </View>
+      )}
+      <Card>
+        {recipe.ext.ingredients.map((entry, index) => {
+          const done = ticked.includes(entry.raw);
+          return (
+            <IngredientRow
+              key={index}
+              line={lines[index]}
+              done={done}
+              onPress={() => setTicked(done ? ticked.filter((raw) => raw !== entry.raw) : [...ticked, entry.raw])}
+              onLongPress={() => onOpenItem(entry)}
+            />
+          );
+        })}
+      </Card>
+    </View>
+  );
+}
+
+function IngredientRow({
+  line: { amount, name, note },
+  done,
+  onPress,
+  onLongPress,
+}: {
+  line: DisplayIngredient;
+  done: boolean;
+  onPress: () => void;
+  /** A shortcut to the item, which is also in the menu. */
+  onLongPress: () => void;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.ingredient, pressed && styles.pressed]}
+      accessibilityRole="checkbox"
+      // Unlike `accessibilityState`, this also reaches screen readers in the browser.
+      aria-checked={done}
+      onPress={onPress}
+      onLongPress={onLongPress}
+    >
+      <Ionicons
+        name={done ? 'checkmark-circle' : 'ellipse-outline'}
+        size={22}
+        color={done ? colors.primary : colors.muted}
+      />
+      <Text style={[styles.ingredientText, done && styles.done]}>
+        {amount ? <Text style={styles.amount}>{amount} </Text> : null}
+        {name}
+        {note && <Text style={styles.muted}>, {note}</Text>}
+      </Text>
+    </Pressable>
+  );
+}
+
+function Steps({
+  recipe,
+  lines,
+  catalog,
+}: {
+  recipe: WithId<Recipe>;
+  lines: DisplayIngredient[];
+  catalog: WithId<Ingredient>[];
+}) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  const { wide } = useLayout();
+  const steps = recipe.recipeInstructions;
+  const usedIn = useMemo(() => ingredientsByStep(recipe, catalog), [recipe, catalog]);
+  return (
+    <View style={wide && styles.stepsColumn}>
+      <PartHeader title={t('recipe.steps')} />
+      {steps.length === 0 && (
+        <View style={styles.noSteps}>
+          <Text style={styles.muted}>{t('recipe.addStepsHint')}</Text>
+          <Button title={t('recipe.addSteps')} variant="secondary" onPress={() => editRecipe(recipe.id)} />
+        </View>
+      )}
+      {steps.map((step, index) => (
+        <View key={index} style={styles.step}>
+          <View style={styles.stepNumber}>
+            <Text style={styles.stepNumberText}>{index + 1}</Text>
+          </View>
+          <View style={styles.stepBody}>
+            <Text style={styles.stepText}>{step.text}</Text>
+            {/* A single step uses everything, so the list above says it all. */}
+            {steps.length > 1 && <StepIngredients lines={usedIn[index].map((i) => lines[i])} />}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function StepIngredients({ lines }: { lines: DisplayIngredient[] }) {
+  const styles = useStyles();
+  if (lines.length === 0) return null;
+  return (
+    <View style={styles.uses}>
+      {lines.map(({ amount, name }, index) => (
+        <Text key={index} style={styles.use}>
+          {amount ? <Text style={styles.useAmount}>{amount} </Text> : null}
+          {name}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/** Only offers what is possible: without steps there is nothing to cook, without ingredients nothing to buy. */
+function Footer({ onShop, onCook }: { onShop?: () => void; onCook?: () => void }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  if (!onShop && !onCook) return null;
+  return (
+    <View style={styles.footer}>
+      {onShop && (
+        <Button
+          title={t('recipe.shop')}
+          variant={onCook ? 'secondary' : 'primary'}
+          style={styles.footerButton}
+          onPress={onShop}
+        />
+      )}
+      {onCook && <Button title={t('cook.start')} style={styles.footerButton} onPress={onCook} />}
+    </View>
+  );
+}
+
+function RecipeMenu({
+  householdId,
+  recipe,
+  catalog,
+  onOpenItem,
+  onClose,
+}: {
+  householdId: string;
+  recipe: WithId<Recipe>;
+  catalog: WithId<Ingredient>[];
+  onOpenItem: (ingredientId: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  /** The items of the ingredients as a step of their own. */
+  const [choosingItem, setChoosingItem] = useState(false);
+  const items = useMemo(() => {
+    const found = recipe.ext.ingredients.flatMap((entry) => resolveIngredient(entry, catalog) ?? []);
+    return [...new Map(found.map((item) => [item.id, item])).values()];
+  }, [recipe, catalog]);
 
   function confirmDelete() {
     confirm({
@@ -98,262 +454,41 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
     });
   }
 
-  const screenOptions = useMemo(
-    () => ({
-      title: recipe.name,
-      // The name moves into the header once it has scrolled away.
-      headerTitle:
-        titleGone && Platform.OS === 'web'
-          ? // Browsers do not keep a long title clear of the two buttons.
-            () => (
-              <Text style={[styles.headerTitle, { maxWidth: width - HEADER_BUTTONS }]} numberOfLines={1}>
-                {recipe.name}
-              </Text>
-            )
-          : titleGone
-            ? recipe.name
-            : '',
-      headerRight: () => (
-        <View style={styles.headerActions}>
-          <Pressable
-            style={styles.headerIcon}
-            accessibilityRole="button"
-            accessibilityLabel={t('recipe.edit')}
-            onPress={() => router.push({ pathname: '/recipe-edit/[id]', params: { id: recipe.id } })}
-          >
-            <Ionicons name="pencil" size={22} color={colors.primary} />
-          </Pressable>
-          <MoreButton label={t('common.more', { name: recipe.name })} onPress={() => setMenu('actions')} />
-        </View>
-      ),
-      ...(wide && {
-        contentStyle: { backgroundColor: colors.background, paddingHorizontal: Math.max(0, (width - WIDE_CONTENT) / 2) },
-      }),
-    }),
-    [titleGone, recipe.id, recipe.name, t, wide, width, colors, styles],
-  );
-
-  const servingsText = (count: number) =>
-    count === 1 ? t('recipe.oneServing') : t('recipe.servingsCount', { amount: formatNumber(count, language) });
-
-  const ingredientsPart = (
-    <View style={wide && styles.ingredientsColumn}>
-      <View style={styles.partHeader}>
-        <Text style={styles.partTitle} accessibilityRole="header">
-          {t('recipe.ingredients')}
-        </Text>
-        {lines.length > 0 && (
-          <View style={styles.servings}>
-            <Text style={styles.muted}>{t('recipe.servings')}</Text>
-            <Stepper value={servings} onChange={setChosenServings} />
-          </View>
-        )}
-      </View>
-      {scaled && (
-        <View style={styles.scaled}>
-          <Text style={styles.scaledText}>{t('recipe.scaledFrom', { amount: servingsText(base) })}</Text>
-          <Pressable accessibilityRole="button" hitSlop={14} onPress={() => setChosenServings(null)}>
-            <Text style={styles.action}>{t('recipe.resetServings')}</Text>
-          </Pressable>
-        </View>
-      )}
-      {lines.length === 0 ? (
-        <Text style={styles.muted}>{t('recipe.noIngredients')}</Text>
-      ) : (
-        <Card>
-          {lines.map(({ amount, name, note }, index) => {
-            const entry = recipe.ext.ingredients[index];
-            const done = ticked.includes(entry.raw);
-            return (
-              <Pressable
-                key={index}
-                style={({ pressed }) => [styles.ingredient, pressed && styles.pressed]}
-                accessibilityRole="checkbox"
-                // Unlike `accessibilityState`, this also reaches screen readers in the browser.
-                aria-checked={done}
-                onPress={() => setTicked(done ? ticked.filter((raw) => raw !== entry.raw) : [...ticked, entry.raw])}
-                // A shortcut to the item, which is also in the menu. If it no longer exists, the name in the line counts.
-                onLongPress={() => setOpenedArticle(resolveIngredient(entry, catalog.data)?.id ?? entry.ingredientId)}
-              >
-                <Ionicons
-                  name={done ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={22}
-                  color={done ? colors.primary : colors.muted}
-                />
-                <Text style={[styles.ingredientText, done && styles.done]}>
-                  {amount ? <Text style={styles.amount}>{amount} </Text> : null}
-                  {name}
-                  {note && <Text style={styles.muted}>, {note}</Text>}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </Card>
-      )}
-    </View>
-  );
-
-  const stepsPart = (
-    <View style={wide && styles.stepsColumn}>
-      <View style={styles.partHeader}>
-        <Text style={styles.partTitle} accessibilityRole="header">
-          {t('recipe.steps')}
-        </Text>
-      </View>
-      {steps.length === 0 ? (
-        <View style={styles.noSteps}>
-          <Text style={styles.muted}>{t('recipe.addStepsHint')}</Text>
-          <Button title={t('recipe.addSteps')} variant="secondary" onPress={edit} />
-        </View>
-      ) : (
-        steps.map((step, index) => (
-          <View key={index} style={styles.step}>
-            <View style={styles.stepNumber}>
-              <Text style={styles.stepNumberText}>{index + 1}</Text>
-            </View>
-            <View style={styles.stepBody}>
-              <Text style={styles.stepText}>{step.text}</Text>
-              {/* A single step uses everything, so the list above says it all. */}
-              {steps.length > 1 && usedIn[index].length > 0 && (
-                <View style={styles.uses}>
-                  {usedIn[index].map((i) => (
-                    <Text key={i} style={styles.use}>
-                      {lines[i].amount ? <Text style={styles.useAmount}>{lines[i].amount} </Text> : null}
-                      {lines[i].name}
-                    </Text>
-                  ))}
-                </View>
-              )}
-            </View>
-          </View>
-        ))
-      )}
-    </View>
-  );
-
-  return (
-    <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <Stack.Screen options={screenOptions} />
-      <ScrollView
-        contentContainerStyle={styles.content}
-        scrollEventThrottle={32}
-        onScroll={(event) => setTitleGone(event.nativeEvent.contentOffset.y > titleBottom)}
-      >
-        <View style={wide && recipe.image ? styles.introWide : undefined}>
-          {recipe.image && <Image source={{ uri: recipe.image }} style={wide ? styles.imageWide : styles.image} />}
-          <View
-            style={[styles.intro, wide && styles.introText]}
-            onLayout={({ nativeEvent: { layout } }) => setTitleBottom(layout.y + 48)}
-          >
-            <Text style={styles.title} accessibilityRole="header">
-              {recipe.name}
-            </Text>
-            {(minutes !== undefined || source) && (
-              <View style={styles.facts}>
-                {minutes !== undefined && (
-                  <View style={styles.fact}>
-                    <Ionicons name="time-outline" size={18} color={colors.muted} />
-                    <Text style={styles.factText}>{formatDuration(minutes)}</Text>
-                  </View>
-                )}
-                {source && (
-                  <Pressable
-                    style={styles.fact}
-                    disabled={!sourceIsLink}
-                    hitSlop={12}
-                    accessibilityRole={sourceIsLink ? 'link' : undefined}
-                    onPress={() => Linking.openURL(source)}
-                  >
-                    <Ionicons
-                      name={sourceIsLink ? 'open-outline' : 'book-outline'}
-                      size={18}
-                      color={sourceIsLink ? colors.primary : colors.muted}
-                    />
-                    <Text style={sourceIsLink ? styles.action : styles.factText}>
-                      {sourceIsLink ? (sourceHost(source) ?? source) : source}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
-            {recipe.description && (
-              <Pressable
-                disabled={expanded || wide}
-                accessibilityRole={expanded || wide ? undefined : 'button'}
-                accessibilityHint={expanded || wide ? undefined : t('recipe.showMore')}
-                onPress={() => setExpanded(true)}
-              >
-                <Text style={styles.description} numberOfLines={expanded || wide ? undefined : 2}>
-                  {recipe.description}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
-        <View style={wide ? styles.columns : styles.stacked}>
-          {ingredientsPart}
-          {stepsPart}
-        </View>
-      </ScrollView>
-
-      {(lines.length > 0 || steps.length > 0) && (
-        <View style={styles.footer}>
-          {recipe.ext.ingredients.length > 0 && (
-            <Button
-              title={t('recipe.shop')}
-              variant={steps.length > 0 ? 'secondary' : 'primary'}
-              style={styles.footerButton}
-              onPress={shop}
-            />
-          )}
-          {steps.length > 0 && (
-            <Button
-              title={t('cook.start')}
-              style={styles.footerButton}
-              onPress={() => router.push({ pathname: '/cook/[id]', params: { id: recipe.id, servings: String(servings) } })}
-            />
-          )}
-        </View>
-      )}
-
-      {menu === 'actions' && (
-        <MenuSheet
-          title={recipe.name}
-          onClose={() => setMenu(null)}
-          actions={[
-            { title: t('recipe.edit'), icon: 'pencil-outline', onPress: edit },
-            {
-              title: t('recipe.items'),
-              detail: t('recipe.itemsDetail'),
-              icon: 'pricetags-outline',
-              chevron: true,
-              disabled: items.length === 0,
-              staysOpen: true,
-              onPress: () => setMenu('items'),
+  if (choosingItem) {
+    return (
+      <Sheet title={t('recipe.items')} subtitle={recipe.name} onBack={() => setChoosingItem(false)} onClose={onClose}>
+        <ActionRows
+          actions={items.map((item) => ({
+            title: item.name,
+            icon: 'pricetag-outline',
+            chevron: true,
+            onPress: () => {
+              onClose();
+              afterClosing(() => onOpenItem(item.id));
             },
-            { title: t('recipe.delete'), icon: 'trash-outline', danger: true, onPress: confirmDelete },
-          ]}
+          }))}
         />
-      )}
-      {menu === 'items' && (
-        <Sheet title={t('recipe.items')} subtitle={recipe.name} onBack={() => setMenu('actions')} onClose={() => setMenu(null)}>
-          <ActionRows
-            actions={items.map((item) => ({
-              title: item.name,
-              icon: 'pricetag-outline',
-              chevron: true,
-              onPress: () => {
-                setMenu(null);
-                afterClosing(() => setOpenedArticle(item.id));
-              },
-            }))}
-          />
-        </Sheet>
-      )}
-      {openedArticle && (
-        <ArticleSheet householdId={householdId} ingredientId={openedArticle} onClose={() => setOpenedArticle(null)} />
-      )}
-    </SafeAreaView>
+      </Sheet>
+    );
+  }
+  return (
+    <MenuSheet
+      title={recipe.name}
+      onClose={onClose}
+      actions={[
+        { title: t('recipe.edit'), icon: 'pencil-outline', onPress: () => editRecipe(recipe.id) },
+        {
+          title: t('recipe.items'),
+          detail: t('recipe.itemsDetail'),
+          icon: 'pricetags-outline',
+          chevron: true,
+          disabled: items.length === 0,
+          staysOpen: true,
+          onPress: () => setChoosingItem(true),
+        },
+        { title: t('recipe.delete'), icon: 'trash-outline', danger: true, onPress: confirmDelete },
+      ]}
+    />
   );
 }
 
