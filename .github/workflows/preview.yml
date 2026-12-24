@@ -1,7 +1,7 @@
 name: PR preview
 
 # Publishes the JavaScript of a pull request with EAS Update and comments a QR code that opens it in
-# the installed development build. Skipped until EAS is set up, see "Pull request previews" in the README.
+# the installed development build. Skipped until EAS is set up, see "Pull request previews" in docs/development.md.
 on: pull_request
 
 permissions:
