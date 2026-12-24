@@ -1,23 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { Pressable, ScrollView, SectionList, Text, View } from 'react-native';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Ingredient, Recipe, ShoppingItem, ShoppingSource, Unit, WithId } from '../../../../schema';
+import type { Ingredient, ShoppingItem, WithId } from '../../../../schema';
 import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
 import { createIngredient, useIngredients, useLabels, useLists } from '../../../catalog/api';
 import { BulkEditSheet, ChooseItemSheet } from '../../../catalog/CatalogSheets';
 import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
 import { useHandler } from '../../../core/useHandler';
-import { useInstant } from '../../../core/useInstant';
 import { useI18n } from '../../../i18n';
-import { findIngredient, suggestIngredients } from '../../../lib/catalog';
+import { findIngredient } from '../../../lib/catalog';
 import { ALL_LIST_ID, customLists, listLabelIds, placement } from '../../../lib/lists';
-import { parseAmount, parseIngredientLine } from '../../../lib/parseIngredientLine';
-import { formatAmount } from '../../../lib/units';
+import { parseIngredientLine } from '../../../lib/parseIngredientLine';
 import { offerUndo } from '../../../lib/undo';
-import { Chip, CommitInput, Input, Section as FormSection } from '../../../ui/components';
+import { Chip } from '../../../ui/components';
 import { showToast } from '../../../ui/messages';
 import { afterClosing } from '../../../ui/sheets';
 import {
@@ -25,33 +23,18 @@ import {
   SelectButton,
   SelectionActions,
   SelectionHeader,
-  SelectionMark,
   useHiddenTabBar,
   useSelection,
   type Selection,
 } from '../../../ui/selection';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useRecipes } from '../../recipes/api';
-import {
-  addShoppingItems,
-  deleteShoppingItems,
-  reassignShoppingItems,
-  setChecked,
-  setShoppingItemAmount,
-  useShoppingItems,
-} from '../api';
+import { addShoppingItems, deleteShoppingItems, reassignShoppingItems, setChecked, useShoppingItems } from '../api';
 import { useUnread } from '../useUnread';
-import { buildListView, formatTotals, type ShoppingGroup } from '../grouping';
-
-interface Section {
-  key: string;
-  kind: 'label' | 'unlabeled' | 'hidden' | 'done';
-  title: string;
-  data: ShoppingGroup[];
-}
-
-/** An item can be on the list twice: with open and with done entries. */
-const rowKey = (ingredientId: string, done: boolean) => `${done ? 'done' : 'open'}:${ingredientId}`;
+import { buildListView, formatTotals } from '../grouping';
+import { AddInput } from './AddInput';
+import { GroupList, rowKey, type Section } from './GroupList';
+import { OpenedEntries } from './OpenedEntries';
 
 export function ShoppingListScreen() {
   const { t } = useI18n();
@@ -400,363 +383,12 @@ function EntrySelection({
   );
 }
 
-/** The entries of an item in its sheet: amounts, where they come from, removing single ones. */
-function OpenedEntries({
-  group,
-  done,
-  recipes,
-  onClose,
-  onRemove,
-}: {
-  group: ShoppingGroup;
-  done: boolean;
-  recipes: WithId<Recipe>[];
-  onClose: () => void;
-  onRemove: (entries: WithId<ShoppingItem>[], name?: string) => void;
-}) {
-  const { t } = useI18n();
-  const { household, people } = useReadySession();
-
-  /** Entries someone typed in say who did. Those from a recipe name it, and say who added it below. */
-  function origin(source: ShoppingSource, personId: string): { title: string; detail?: string } {
-    const name = people.find((p) => p.id === personId)?.displayName ?? t('shopping.unknownPerson');
-    if (source.type === 'manual') return { title: t('shopping.addedBy', { name }) };
-    const fromPlan = source.type === 'mealPlan';
-    return {
-      title: recipes.find((r) => r.id === source.recipeId)?.name ?? t(fromPlan ? 'shopping.mealPlan' : 'nav.recipe'),
-      detail: t(fromPlan ? 'shopping.fromMealPlan' : 'shopping.fromRecipe', { name }),
-    };
-  }
-
-  return (
-    <FormSection title={done ? t('shopping.done') : t('shopping.onList')}>
-      {group.items.map((item) => {
-        const recipeId = item.source.type === 'manual' ? undefined : item.source.recipeId;
-        const recipeExists = recipes.some((r) => r.id === recipeId);
-        return (
-          <EntryRow
-            key={item.id}
-            item={item}
-            {...origin(item.source, item.createdBy)}
-            onChangeAmount={(amount, unit) => setShoppingItemAmount(household.id, item.id, amount, unit)}
-            onOpenRecipe={
-              recipeId && recipeExists
-                ? () => {
-                    onClose();
-                    router.push({ pathname: '/recipe/[id]', params: { id: recipeId } });
-                  }
-                : undefined
-            }
-            // With a single entry, "Remove from list" below does the same.
-            onDelete={group.items.length > 1 ? () => onRemove([item], group.name) : undefined}
-          />
-        );
-      })}
-    </FormSection>
-  );
-}
-
-/**
- * Keeps the text to itself, so that typing does not render the whole list. While typing, it suggests
- * items of the household. Tapping one adds it with the amount typed so far.
- */
-function AddInput({
-  catalog,
-  onAdd,
-}: {
-  catalog: WithId<Ingredient>[];
-  onAdd: (text: string, picked?: WithId<Ingredient>) => boolean;
-}) {
-  const { t, language } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  const [text, setText] = useState('');
-  const { name, amount, unit } = useMemo(() => parseIngredientLine(text), [text]);
-  // The input reacts first, the suggestions follow.
-  const wanted = useDeferredValue(name);
-  const suggestions = useMemo(() => suggestIngredients(wanted, catalog), [wanted, catalog]);
-
-  function submit(picked?: WithId<Ingredient>) {
-    if (onAdd(text, picked)) setText('');
-  }
-
-  return (
-    <>
-      <Input
-        style={styles.input}
-        value={text}
-        onChangeText={setText}
-        placeholder={t('shopping.placeholder')}
-        returnKeyType="done"
-        submitBehavior="submit"
-        onSubmitEditing={() => submit()}
-      />
-      {suggestions.length > 0 && (
-        <View style={styles.suggestions}>
-          {suggestions.map((ingredient) => (
-            <Pressable
-              key={ingredient.id}
-              style={styles.suggestion}
-              accessibilityRole="button"
-              accessibilityLabel={t('shopping.addSuggestion', { name: ingredient.name })}
-              onPress={() => submit(ingredient)}
-            >
-              <Ionicons name="add" size={20} color={colors.primary} />
-              <Text style={styles.suggestionName} numberOfLines={1}>
-                {ingredient.name}
-              </Text>
-              {amount !== undefined && (
-                <Text style={styles.amount}>{formatAmount(amount, unit ?? 'stk', language)}</Text>
-              )}
-            </Pressable>
-          ))}
-        </View>
-      )}
-    </>
-  );
-}
-
-/** Memoized so that the chips and the input do not have to wait for the list. */
-const GroupList = memo(function GroupList({
-  sections,
-  hiddenCount,
-  loaded,
-  unread,
-  onCheck,
-  onOpen,
-  onShowAll,
-  onSort,
-  onClear,
-  selected,
-  onToggle,
-  onStartSelection,
-}: {
-  sections: Section[];
-  hiddenCount: number;
-  loaded: boolean;
-  /** Ingredient IDs that others have added since the last visit. */
-  unread: Set<string>;
-  onCheck: (ingredientId: string, checked: boolean) => void;
-  onOpen: (ingredientId: string, done: boolean) => void;
-  onShowAll: () => void;
-  onSort: (ingredientIds: string[]) => void;
-  onClear: (done: WithId<ShoppingItem>[]) => void;
-  /** Row keys, `null` while nothing is being selected. */
-  selected: readonly string[] | null;
-  onToggle: (key: string) => void;
-  onStartSelection: (key: string) => void;
-}) {
-  const { t, language } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  const extraData = useMemo(() => ({ selected, unread }), [selected, unread]);
-  return (
-    <SectionList
-      sections={sections}
-      extraData={extraData}
-      keyExtractor={(group) => group.ingredientId}
-      contentContainerStyle={styles.list}
-      stickySectionHeadersEnabled={false}
-      keyboardShouldPersistTaps="handled"
-      ListEmptyComponent={loaded ? <Text style={styles.empty}>{t('shopping.empty')}</Text> : undefined}
-      renderSectionHeader={({ section }) => {
-        if (section.kind === 'hidden') {
-          return (
-            <Pressable style={styles.hidden} onPress={onShowAll}>
-              <Text style={styles.hiddenText}>{t('shopping.hidden', { count: hiddenCount })}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-            </Pressable>
-          );
-        }
-        return (
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>{section.title}</Text>
-            {!selected && section.kind === 'unlabeled' && (
-              <Pressable hitSlop={8} onPress={() => onSort(section.data.flatMap((g) => g.ingredient?.id ?? []))}>
-                <Text style={styles.action}>{t('items.sort')}</Text>
-              </Pressable>
-            )}
-            {!selected && section.kind === 'done' && (
-              <Pressable hitSlop={8} onPress={() => onClear(section.data.flatMap((g) => g.items))}>
-                <Text style={styles.action}>{t('shopping.clearDone')}</Text>
-              </Pressable>
-            )}
-          </View>
-        );
-      }}
-      renderItem={({ item: group, section }) => (
-        <GroupRow
-          ingredientId={group.ingredientId}
-          name={group.name}
-          amount={formatTotals(group.totals, language)}
-          done={section.kind === 'done'}
-          unread={section.kind !== 'done' && unread.has(group.ingredientId)}
-          onCheck={onCheck}
-          onOpen={onOpen}
-          selected={selected?.includes(rowKey(group.ingredientId, section.kind === 'done'))}
-          onToggle={onToggle}
-          onStartSelection={onStartSelection}
-        />
-      )}
-    />
-  );
-});
-
-/** Memoized with plain values: only rows that show something new render again. */
-const GroupRow = memo(function GroupRow({
-  ingredientId,
-  name,
-  amount,
-  done,
-  unread,
-  onCheck,
-  onOpen,
-  selected,
-  onToggle,
-  onStartSelection,
-}: {
-  ingredientId: string;
-  name: string;
-  amount: string;
-  done: boolean;
-  unread: boolean;
-  onCheck: (ingredientId: string, checked: boolean) => void;
-  onOpen: (ingredientId: string, done: boolean) => void;
-  /** `undefined` while nothing is being selected. */
-  selected?: boolean;
-  onToggle: (key: string) => void;
-  onStartSelection: (key: string) => void;
-}) {
-  const { t } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  // The check mark reacts to the tap itself. The row moves to its new section once the change is stored.
-  const [checked, setCheckedNow] = useInstant(done);
-  const key = rowKey(ingredientId, done);
-
-  if (selected !== undefined) {
-    return (
-      <Pressable
-        style={styles.row}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: selected }}
-        onPress={() => onToggle(key)}
-      >
-        <SelectionMark selected={selected} />
-        <View style={styles.rowText}>
-          <Text style={[styles.name, done && styles.doneText]}>{name}</Text>
-          <Text style={styles.amount}>{amount}</Text>
-        </View>
-      </Pressable>
-    );
-  }
-  return (
-    <View style={styles.row}>
-      <Pressable
-        hitSlop={8}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked }}
-        onPress={() => {
-          // Still on its way: a second tap would act on entries that are about to change.
-          if (checked !== done) return;
-          setCheckedNow(!checked);
-          onCheck(ingredientId, !checked);
-        }}
-      >
-        <Ionicons
-          name={checked ? 'checkmark-circle' : 'ellipse-outline'}
-          size={26}
-          color={checked ? colors.muted : colors.primary}
-        />
-      </Pressable>
-      <Pressable
-        style={styles.rowText}
-        accessibilityRole="button"
-        onPress={() => onOpen(ingredientId, done)}
-        onLongPress={() => onStartSelection(key)}
-      >
-        <Text style={[styles.name, checked && styles.doneText]}>{name}</Text>
-        {unread && !checked && <Text style={styles.new}>{t('shopping.new')}</Text>}
-        <Text style={styles.amount}>{amount}</Text>
-      </Pressable>
-    </View>
-  );
-});
-
-/** An entry of the item: editable amount, where it comes from (a link for recipes), delete. */
-function EntryRow({
-  item,
-  title,
-  detail,
-  onChangeAmount,
-  onOpenRecipe,
-  onDelete,
-}: {
-  item: WithId<ShoppingItem>;
-  title: string;
-  detail?: string;
-  onChangeAmount: (amount?: number, unit?: Unit) => void;
-  onOpenRecipe?: () => void;
-  onDelete?: () => void;
-}) {
-  const { t, language } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  const stored = item.amount !== undefined ? formatAmount(item.amount, item.unit ?? 'stk', language) : '';
-
-  function commit(text: string) {
-    const parsed = parseAmount(text);
-    // Not readable: the field shows the stored value again.
-    if (!parsed) return false;
-    if (parsed.amount !== item.amount || parsed.unit !== item.unit) onChangeAmount(parsed.amount, parsed.unit);
-  }
-
-  return (
-    <View style={styles.source}>
-      <CommitInput
-        style={styles.entryAmount}
-        value={stored}
-        onCommit={commit}
-        allowEmpty
-        placeholder={t('shopping.amount')}
-        accessibilityLabel={t('shopping.amountOf')}
-      />
-      <Pressable
-        style={styles.origin}
-        accessibilityRole={onOpenRecipe ? 'link' : undefined}
-        disabled={!onOpenRecipe}
-        onPress={onOpenRecipe}
-      >
-        <View style={styles.originText}>
-          <Text style={styles.originTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          {detail && <Text style={styles.originDetail}>{detail}</Text>}
-        </View>
-        {onOpenRecipe && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
-      </Pressable>
-      {onDelete && (
-        <Pressable
-          style={styles.entryDelete}
-          accessibilityRole="button"
-          accessibilityLabel={t('shopping.deleteEntry')}
-          onPress={onDelete}
-        >
-          {/* Muted: red is for removing the item from the list as a whole. */}
-          <Ionicons name="trash-outline" size={20} color={colors.muted} />
-        </Pressable>
-      )}
-    </View>
-  );
-}
-
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: spacing.l, paddingTop: spacing.m },
   titles: { flex: 1 },
   // Same height as with the household's name, so that the rows do not move when selecting.
   tall: { minHeight: 71 },
-  entryDelete: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 28, fontWeight: '700', color: colors.text },
   household: { fontSize: 15, color: colors.muted },
   // Do not shrink: otherwise a long list squeezes the chips.
@@ -771,67 +403,4 @@ const useStyles = createStyles((colors) => ({
   },
   editListsText: { color: colors.primary, fontWeight: '600' },
   inputRow: { padding: spacing.l },
-  input: { fontSize: 17 },
-  suggestions: { marginTop: spacing.xs, backgroundColor: colors.surface, borderRadius: 10 },
-  suggestion: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.s,
-    paddingHorizontal: spacing.m,
-    paddingVertical: spacing.m,
-  },
-  suggestionName: { flex: 1, fontSize: 17, color: colors.text },
-  list: { paddingHorizontal: spacing.l, paddingBottom: 120 },
-  empty: { textAlign: 'center', color: colors.muted, marginTop: spacing.xl },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: spacing.l,
-    marginBottom: spacing.s,
-  },
-  sectionTitle: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase' },
-  action: { color: colors.primary, fontWeight: '600' },
-  hidden: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.l,
-    paddingVertical: spacing.s,
-  },
-  hiddenText: { color: colors.muted },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.m,
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    marginBottom: spacing.xs,
-    paddingHorizontal: spacing.m,
-    paddingVertical: spacing.m,
-  },
-  rowText: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  name: { fontSize: 17, color: colors.text, flexShrink: 1 },
-  doneText: { color: colors.muted, textDecorationLine: 'line-through' },
-  // Pushes the amount to the end of the row.
-  new: {
-    marginLeft: spacing.s,
-    marginRight: 'auto',
-    paddingHorizontal: spacing.s,
-    borderRadius: 10,
-    overflow: 'hidden',
-    fontSize: 13,
-    lineHeight: 20,
-    fontWeight: '600',
-    color: colors.primaryText,
-    backgroundColor: colors.primary,
-  },
-  amount: { fontSize: 15, color: colors.muted, marginLeft: spacing.s },
-  source: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
-  entryAmount: { width: 104, paddingVertical: spacing.s },
-  origin: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.s, minHeight: 48 },
-  originText: { flex: 1 },
-  originTitle: { fontSize: 16, color: colors.text },
-  originDetail: { fontSize: 13, color: colors.muted, marginTop: 2 },
 }));

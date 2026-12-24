@@ -37,6 +37,9 @@ test/unit/               Unit tests (vitest)
 test/rules/              Security rules tests against the Firestore emulator
 ```
 
+Imports only go one way, and `npm run lint` checks it: `src/ui`, `src/lib` and `src/i18n` do not know the
+features. `src/core` only uses those, except for its screens. `src/catalog/api.ts` does not know the modules.
+
 Modules are turned on and off per household in the “Household” tab (`household.activeModules`).
 Existing households have to activate “Recipes” there once; new ones have it from the start.
 

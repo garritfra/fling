@@ -1,20 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePreventRemove } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { memo, useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Dimensions, Image, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Dimensions, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Sortable, { type SortableGridDragEndParams, type SortableGridRenderItem } from 'react-native-sortables';
 import type { Ingredient, Recipe, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/ArticleSheet';
 import { addAlias, createIngredient } from '../../../catalog/api';
 import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
-import { formatAmount } from '../../../lib/units';
 import { Button, Input, KeyboardAvoid, Section, Stepper, type InputRef } from '../../../ui/components';
 import { Alert } from '../../../ui/messages';
-import { SheetFrame } from '../../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { minutesFromText } from '../duration';
 import {
@@ -26,28 +24,17 @@ import {
   initialLines,
   lineFromText,
   newIngredients,
-  similarIngredients,
   stepsFromText,
   stepsToText,
-  targetForName,
   type EditorBase,
   type EditorLine,
   type EditorTarget,
 } from '../editor';
-
-/**
- * An ingredient line in the form. `line` is the state when the field was last left, `text` is what
- * the field contains right now. `editedLine` decides what becomes of it.
- */
-interface Row {
-  key: string;
-  text: string;
-  line: EditorLine;
-}
+import { AssignmentSheet } from './AssignmentSheet';
+import { IngredientRow, type Row } from './IngredientRow';
 
 /** Space below a field that is scrolled into view, for the text that says what was recognized. */
 const REVEAL_MARGIN = 40;
-
 
 /** Confirmation before an action that leaves the form without saving (discard, delete). */
 export interface DangerAction {
@@ -524,210 +511,6 @@ function rowKey(row: Row): string {
   return row.key;
 }
 
-/** An ingredient line: the text field and, in small text below, what was recognized. */
-const IngredientRow = memo(function IngredientRow({
-  row,
-  catalog,
-  register,
-  onChangeText,
-  onBlur,
-  onSubmit,
-  onAssign,
-  onPick,
-  onRemove,
-}: {
-  row: Row;
-  catalog: WithId<Ingredient>[];
-  register: (key: string, input: InputRef | null) => void;
-  onChangeText: (key: string, text: string) => void;
-  onBlur: (key: string) => void;
-  onSubmit: (key: string, empty: boolean) => void;
-  onAssign: (key: string) => void;
-  onPick: (key: string, ingredientId: string) => void;
-  onRemove: (key: string) => void;
-}) {
-  const { t, language } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  const { key, text } = row;
-  const line = useMemo(() => editedLine(row.line, row.text, catalog), [row, catalog]);
-  const { target } = line;
-  const ref = useCallback((input: InputRef | null) => register(key, input), [register, key]);
-
-  const articleName =
-    target.type === 'new' ? target.name : (catalog.find((i) => i.id === target.ingredientId)?.name ?? '');
-  // Only a suggestion: it is not assigned until the user taps it.
-  const suggestion = useMemo(
-    () => (target.type === 'new' && target.name ? similarIngredients(target.name, catalog)[0] : undefined),
-    [target, catalog],
-  );
-  const recognized = [
-    line.amount !== undefined ? formatAmount(line.amount, line.unit ?? 'stk', language) : undefined,
-    articleName,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  return (
-    <View style={styles.row}>
-      {/* Dragging only works on the handle, the text field stays free for typing. */}
-      <Sortable.Handle style={styles.handle}>
-        <Ionicons name="reorder-three" size={24} color={colors.muted} />
-      </Sortable.Handle>
-      <View style={styles.rowBody}>
-        <Input
-          ref={ref}
-          value={text}
-          onChangeText={(value) => onChangeText(key, value)}
-          onBlur={() => onBlur(key)}
-          placeholder={t('form.ingredientPlaceholder')}
-          multiline
-          returnKeyType="next"
-          submitBehavior="submit"
-          onSubmitEditing={() => onSubmit(key, text.trim() === '')}
-        />
-        {text.trim() !== '' && (
-          <View style={styles.info}>
-            <Pressable
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={t('form.changeItem', { line: line.raw })}
-              onPress={() => onAssign(key)}
-            >
-              <Text style={styles.recognized}>
-                {recognized}
-                {target.type === 'new' && <Text style={styles.newMark}>{recognized ? ' · ' : ''}{t('form.new')}</Text>}
-              </Text>
-            </Pressable>
-            {suggestion && (
-              <Pressable
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={t('form.assignItem', { line: line.raw, name: suggestion.name })}
-                onPress={() => onPick(key, suggestion.id)}
-              >
-                <Text style={styles.suggestion}>{t('form.suggestion', { name: suggestion.name })}</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-      </View>
-      <Pressable
-        style={styles.removeLine}
-        accessibilityRole="button"
-        accessibilityLabel={t('form.removeLineOf', { line: line.raw })}
-        onPress={() => onRemove(key)}
-      >
-        <Ionicons name="close" size={20} color={colors.muted} />
-      </Pressable>
-    </View>
-  );
-});
-
-/** The item a line belongs to. The text of the line is changed directly in the form. */
-function AssignmentSheet({
-  line,
-  catalog,
-  onClose,
-  onSave,
-  onOpenArticle,
-  onRemove,
-}: {
-  line: EditorLine;
-  catalog: WithId<Ingredient>[];
-  onClose: () => void;
-  onSave: (target: EditorTarget) => void;
-  /** Commits the assignment like "Done" and then opens the item sheet. */
-  onOpenArticle: (target: EditorTarget, ingredientId: string) => void;
-  onRemove: () => void;
-}) {
-  const { t } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  const lineTarget = line.target;
-  const insets = useSafeAreaInsets();
-  /** Item name changed by the user; `null` means: as in the line. */
-  const [nameOverride, setNameOverride] = useState<string | null>(null);
-  const [pickedId, setPickedId] = useState<string | null>(null);
-
-  const lineName =
-    lineTarget.type === 'new' ? lineTarget.name : (catalog.find((i) => i.id === lineTarget.ingredientId)?.name ?? '');
-  const name = nameOverride ?? lineName;
-  const target: EditorTarget = pickedId
-    ? { type: 'existing', ingredientId: pickedId }
-    : nameOverride === null
-      ? lineTarget
-      : targetForName(name, catalog);
-
-  const currentId = target.type === 'existing' ? target.ingredientId : undefined;
-  const candidates = useMemo(() => {
-    const filter = normalizeName(name);
-    if (!filter) return [];
-    const current = catalog.find((i) => i.id === currentId);
-    // Similar items first, then everything that contains the text anywhere.
-    const found = [
-      ...similarIngredients(name, catalog),
-      ...catalog.filter((i) => [i.nameNormalized, ...i.aliases].some((n) => n.includes(filter))),
-    ].filter((i) => i.id !== currentId);
-    return [...new Set([...(current ? [current] : []), ...found])].slice(0, 5);
-  }, [catalog, name, currentId]);
-
-  const valid = target.type === 'existing' || target.name !== '';
-
-  return (
-    <SheetFrame onClose={onClose}>
-      <ScrollView
-        style={styles.sheet}
-        // Keeps the last button from being covered by the system bar.
-        contentContainerStyle={[styles.sheetContent, { paddingBottom: spacing.xl + insets.bottom }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={styles.sheetTitle}>{line.raw}</Text>
-
-        <Section title={t('item.title')}>
-          <Input
-            value={name}
-            onChangeText={(value) => {
-              setNameOverride(value);
-              setPickedId(null);
-            }}
-            placeholder={t('form.itemName')}
-          />
-          {candidates.map((candidate) => (
-            <Pressable
-              key={candidate.id}
-              style={styles.candidate}
-              onPress={() => {
-                setPickedId(candidate.id);
-                setNameOverride(candidate.name);
-              }}
-            >
-              <Text style={styles.candidateName}>{candidate.name}</Text>
-              {candidate.id === currentId && <Ionicons name="checkmark" size={20} color={colors.primary} />}
-            </Pressable>
-          ))}
-          {target.type === 'new' && target.name !== '' && (
-            <Text style={styles.muted}>
-              {t('form.itemMissing', { name: target.name })}
-            </Text>
-          )}
-          {target.type === 'existing' && (
-            <Button
-              title={t('form.openItem')}
-              variant="secondary"
-              onPress={() => onOpenArticle(target, target.ingredientId)}
-            />
-          )}
-        </Section>
-
-        <Button title={t('common.done')} disabled={!valid} onPress={() => onSave(target)} />
-        <Button title={t('form.removeLine')} variant="danger" onPress={onRemove} />
-        <Button title={t('common.cancel')} variant="secondary" onPress={onClose} />
-      </ScrollView>
-    </SheetFrame>
-  );
-}
-
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   viewport: { flex: 1 },
@@ -749,10 +532,6 @@ const useStyles = createStyles((colors) => ({
   factLabel: { fontSize: 17, fontWeight: '600', color: colors.text },
   time: { width: 72, textAlign: 'center', paddingVertical: spacing.s },
   timeUnit: { color: colors.muted, marginLeft: spacing.s },
-  row: { flexDirection: 'row', alignItems: 'flex-start' },
-  handle: { paddingRight: spacing.s, paddingVertical: spacing.m },
-  rowBody: { flex: 1 },
-  removeLine: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.m },
   removeImage: {
     position: 'absolute',
     right: spacing.m,
@@ -765,16 +544,6 @@ const useStyles = createStyles((colors) => ({
     backgroundColor: colors.surface,
   },
   restoreImage: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, minHeight: 48, paddingHorizontal: spacing.l },
-  info: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: spacing.m,
-    paddingHorizontal: spacing.xs,
-    paddingTop: spacing.xs,
-  },
-  recognized: { fontSize: 13, color: colors.muted },
-  newMark: { color: colors.primary, fontWeight: '600' },
-  suggestion: { fontSize: 13, color: colors.primary, fontWeight: '600' },
   // Aligned with the text fields of the lines, which have the handle on the left.
   addLine: { marginLeft: 24 + spacing.s },
   steps: { minHeight: 180 },
@@ -785,16 +554,4 @@ const useStyles = createStyles((colors) => ({
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
-  // Only as tall as the content, otherwise the ScrollView fills all the space up to the limit.
-  sheet: { flexGrow: 0, flexShrink: 1 },
-  sheetContent: { padding: spacing.xl, gap: spacing.m },
-  sheetTitle: { fontSize: 20, fontWeight: '700', color: colors.text },
-  candidate: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: spacing.m,
-  },
-  candidateName: { flex: 1, fontSize: 16, color: colors.text },
 }));
