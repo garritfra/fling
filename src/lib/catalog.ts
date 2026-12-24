@@ -36,6 +36,14 @@ export function findIngredient<T extends Ingredient>(name: string, catalog: With
   return fuzzy.length === 1 ? fuzzy[0] : undefined;
 }
 
+/** How well a name fits the text typed so far, lower is better. `Infinity`: not at all. */
+function matchRank(name: string, query: string): number {
+  if (name === query) return 0;
+  if (name.startsWith(query)) return 1;
+  if (name.split(/[\s-]+/).some((word) => word.startsWith(query)) || name.includes(` ${query}`)) return 2;
+  return query.length >= 3 && name.includes(query) ? 3 : Infinity;
+}
+
 /**
  * Items to suggest while a name is being typed, the best ones first: names that start with the text,
  * then words within a name ("oil" -> "Olive oil"), then any other part, which German compounds need
@@ -46,18 +54,56 @@ export function suggestIngredients<T extends Ingredient>(text: string, catalog: 
   const query = normalizeName(text);
   if (!query) return [];
 
-  const rank = (name: string): number => {
-    if (name === query) return 0;
-    if (name.startsWith(query)) return 1;
-    if (name.split(/[\s-]+/).some((word) => word.startsWith(query)) || name.includes(` ${query}`)) return 2;
-    return query.length >= 3 && name.includes(query) ? 3 : Infinity;
-  };
-
   return catalog
-    .map((ingredient) => ({ ingredient, rank: Math.min(...namesOf(ingredient).map(rank)) }))
+    .map((ingredient) => ({ ingredient, rank: Math.min(...namesOf(ingredient).map((name) => matchRank(name, query))) }))
     .filter((match) => match.rank < Infinity)
     .sort((a, b) => a.rank - b.rank || compareText(a.ingredient.name, b.ingredient.name))
     .slice(0, limit)
+    .map(({ ingredient }) => ingredient);
+}
+
+/** The alias that made `suggestIngredients` find the item, if its name does not explain that. */
+export function matchedAlias(ingredient: Ingredient, text: string): string | undefined {
+  const query = normalizeName(text);
+  if (!query || matchRank(ingredient.nameNormalized, query) < Infinity) return undefined;
+  return ingredient.aliases
+    .filter((alias) => matchRank(alias, query) < Infinity)
+    .sort((a, b) => matchRank(a, query) - matchRank(b, query))[0];
+}
+
+/** By how many letters two names differ: added, missing, replaced or swapped with their neighbour. */
+function editDistance(a: string, b: string): number {
+  const rows = [Array.from({ length: b.length + 1 }, (_, j) => j)];
+  for (let i = 1; i <= a.length; i++) {
+    rows[i] = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const replaced = rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+      rows[i][j] = Math.min(replaced, rows[i - 1][j] + 1, rows[i][j - 1] + 1);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+/**
+ * Items whose name or alias is probably what was meant ("avocdo" -> "Avocado"), the closest first.
+ * Different things can have similar names, so short names do not count ("Ei", "Eis"), and only long ones
+ * may differ by two letters ("Tomatoes", "Potatoes").
+ */
+export function misspelledIngredients<T extends Ingredient>(name: string, catalog: WithId<T>[]): WithId<T>[] {
+  const query = normalizeName(name);
+  const distance = (other: string): number => {
+    const tolerance = Math.min(query.length, other.length) < 4 ? 0 : Math.max(query.length, other.length) < 10 ? 1 : 2;
+    if (Math.abs(query.length - other.length) > tolerance) return Infinity;
+    const letters = editDistance(query, other);
+    return letters <= tolerance ? letters : Infinity;
+  };
+  return catalog
+    .map((ingredient) => ({ ingredient, distance: Math.min(...namesOf(ingredient).map(distance)) }))
+    .filter((candidate) => candidate.distance < Infinity)
+    .sort((a, b) => a.distance - b.distance || compareText(a.ingredient.name, b.ingredient.name))
     .map(({ ingredient }) => ingredient);
 }
 

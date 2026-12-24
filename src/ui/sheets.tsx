@@ -36,30 +36,48 @@ export function SheetFrame({
   );
 }
 
-/** A sheet with a title. Tapping outside or Android's back button closes it. */
-export function Sheet({
-  title,
-  subtitle,
-  onBack,
-  onClose,
-  footer,
-  children,
-}: {
+interface SheetPageProps {
   title: string;
   subtitle?: string;
   /** The sheet shows a further step: a back button, also Android's, returns to the one before. */
   onBack?: () => void;
   onClose: () => void;
+  /** Next to the close button, e.g. a `MoreButton`. */
+  action?: ReactNode;
   /** Stays in place below the scrolling content. */
   footer?: ReactNode;
   children: ReactNode;
-}) {
+}
+
+/** A sheet with a title. Tapping outside or Android's back button closes it. */
+export function Sheet(props: SheetPageProps) {
+  return (
+    <SheetFrame onClose={props.onBack ?? props.onClose} onPressOutside={props.onClose}>
+      <SheetPage {...props} />
+    </SheetFrame>
+  );
+}
+
+/**
+ * What is inside a `Sheet`. For sheets with several steps: they keep one `SheetFrame` and only change the page, so
+ * that the sheet does not slide in again. `docked` is for a page that is part of the screen instead of a sheet.
+ */
+export function SheetPage({
+  title,
+  subtitle,
+  onBack,
+  onClose,
+  action,
+  footer,
+  docked,
+  children,
+}: SheetPageProps & { docked?: boolean }) {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
-    <SheetFrame onClose={onBack ?? onClose} onPressOutside={onClose}>
+    <>
       <View style={[styles.header, onBack && styles.withBack]}>
         {onBack && (
           <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={onBack}>
@@ -72,20 +90,21 @@ export function Sheet({
           </Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
+        {action}
         <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose}>
           <Ionicons name="close" size={24} color={colors.muted} />
         </Pressable>
       </View>
       <ScrollView
-        style={styles.scroll}
+        style={docked ? styles.dockedScroll : styles.scroll}
         contentContainerStyle={[styles.content, !footer && { paddingBottom: spacing.l + insets.bottom }]}
         keyboardShouldPersistTaps="handled"
       >
         {children}
       </ScrollView>
-      <UndoBar inline />
+      {!docked && <UndoBar inline />}
       {footer && <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>{footer}</View>}
-    </SheetFrame>
+    </>
   );
 }
 
@@ -226,6 +245,7 @@ const useStyles = createStyles((colors) => ({
   subtitle: { fontSize: 14, color: colors.muted, marginTop: 2 },
   close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   scroll: { flexGrow: 0, flexShrink: 1 },
+  dockedScroll: { flex: 1 },
   content: { paddingHorizontal: spacing.xl, paddingTop: spacing.s, paddingBottom: spacing.l },
   footer: {
     gap: spacing.s,

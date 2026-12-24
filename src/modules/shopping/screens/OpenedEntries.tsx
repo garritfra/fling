@@ -6,7 +6,7 @@ import { useReadySession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
 import { parseAmount } from '../../../lib/parseIngredientLine';
 import { formatAmount } from '../../../lib/units';
-import { CommitInput, Section as FormSection } from '../../../ui/components';
+import { Card, CommitInput, Section as FormSection } from '../../../ui/components';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { setShoppingItemAmount } from '../api';
 import type { ShoppingGroup } from '../grouping';
@@ -23,7 +23,7 @@ export function OpenedEntries({
   done: boolean;
   recipes: WithId<Recipe>[];
   onClose: () => void;
-  onRemove: (entries: WithId<ShoppingItem>[], name?: string) => void;
+  onRemove: (entries: WithId<ShoppingItem>[], name: string) => void;
 }) {
   const { t } = useI18n();
   const { household, people } = useReadySession();
@@ -41,28 +41,30 @@ export function OpenedEntries({
 
   return (
     <FormSection title={done ? t('shopping.done') : t('shopping.onList')}>
-      {group.items.map((item) => {
-        const recipeId = item.source.type === 'manual' ? undefined : item.source.recipeId;
-        const recipeExists = recipes.some((r) => r.id === recipeId);
-        return (
-          <EntryRow
-            key={item.id}
-            item={item}
-            {...origin(item.source, item.createdBy)}
-            onChangeAmount={(amount, unit) => setShoppingItemAmount(household.id, item.id, amount, unit)}
-            onOpenRecipe={
-              recipeId && recipeExists
-                ? () => {
-                    onClose();
-                    router.push({ pathname: '/recipe/[id]', params: { id: recipeId } });
-                  }
-                : undefined
-            }
-            // With a single entry, "Remove from list" below does the same.
-            onDelete={group.items.length > 1 ? () => onRemove([item], group.name) : undefined}
-          />
-        );
-      })}
+      <Card>
+        {group.items.map((item) => {
+          const recipeId = item.source.type === 'manual' ? undefined : item.source.recipeId;
+          const recipeExists = recipes.some((r) => r.id === recipeId);
+          return (
+            <EntryRow
+              key={item.id}
+              item={item}
+              {...origin(item.source, item.createdBy)}
+              onChangeAmount={(amount, unit) => setShoppingItemAmount(household.id, item.id, amount, unit)}
+              onOpenRecipe={
+                recipeId && recipeExists
+                  ? () => {
+                      onClose();
+                      router.push({ pathname: '/recipe/[id]', params: { id: recipeId } });
+                    }
+                  : undefined
+              }
+              // With a single entry, "Remove from list" in the menu does the same.
+              onDelete={group.items.length > 1 ? () => onRemove([item], group.name) : undefined}
+            />
+          );
+        })}
+      </Card>
     </FormSection>
   );
 }
@@ -135,8 +137,8 @@ function EntryRow({
 }
 
 const useStyles = createStyles((colors) => ({
-  entryDelete: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  source: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
+  entryDelete: { width: 48, height: 48, marginRight: -spacing.m, alignItems: 'center', justifyContent: 'center' },
+  source: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, padding: spacing.s, paddingRight: spacing.l },
   entryAmount: { width: 104, paddingVertical: spacing.s },
   origin: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.s, minHeight: 48 },
   originText: { flex: 1 },
