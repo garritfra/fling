@@ -20,7 +20,6 @@ import { RecipeForm } from './RecipeForm';
  * directly, without a draft. Importing from a link is the secondary way from the empty form.
  */
 export function RecipeNewScreen() {
-  const { t } = useI18n();
   const { household } = useReadySession();
   const ingredients = useIngredients(household.id);
   const [importOpen, setImportOpen] = useState(false);
@@ -39,7 +38,6 @@ export function RecipeNewScreen() {
         householdId={household.id}
         base={emptyRecipe}
         catalog={ingredients.data}
-        saveTitle={t('recipe.save')}
         autoFocusName
         // Browsers do not let one website read the pages of another.
         onImport={Platform.OS === 'web' ? undefined : () => setImportOpen(true)}
@@ -77,7 +75,6 @@ export function RecipeEditScreen() {
       householdId={household.id}
       base={recipe}
       catalog={ingredients.data}
-      saveTitle={t('recipe.saveChanges')}
       onSave={(changed) => {
         updateRecipe(household.id, recipe, changed);
         router.back();

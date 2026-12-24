@@ -1,6 +1,7 @@
 import type { Ingredient, Recipe, RecipeDraft, Unit, WithId } from '../../../schema';
-import { compareText } from '../../i18n/core';
+import { compareText, type Language } from '../../i18n/core';
 import { findIngredient, normalizeName } from '../../lib/catalog';
+import { formatAmount } from '../../lib/units';
 import { parseDuration, toIsoDuration } from './duration';
 import { parseRecipeLine } from './ingredientLine';
 
@@ -35,9 +36,6 @@ export const emptyRecipe: EditorBase = {
   recipeInstructions: [],
   ext: { servings: 2, ingredients: [] },
 };
-
-/** A newly inserted line that is still empty. */
-export const emptyLine: EditorLine = { raw: '', target: { type: 'new', name: '' } };
 
 function cleanName(name: string): string {
   return name.trim().replace(/\s+/g, ' ');
@@ -112,6 +110,28 @@ const PLURAL_ENDINGS = ['e', 'er', 'en', 'n', 's', 'es'];
 function isPlural(singular: string, plural: string): boolean {
   const ending = plural.slice(singular.length);
   return PLURAL_ENDINGS.includes(ending) && (singular.length >= 3 || !ending.endsWith('s'));
+}
+
+/** What was understood of a line, e.g. "200 g · Flour". */
+export function recognizedText(line: EditorLine, itemName: string, language: Language): string {
+  const amount = line.amount !== undefined ? formatAmount(line.amount, line.unit ?? 'stk', language) : undefined;
+  return [amount, itemName].filter(Boolean).join(' · ');
+}
+
+/**
+ * Whether `recognizedText` only repeats the line ("200 g flour" -> "200 g · Flour"). The form then keeps quiet. It
+ * speaks up if the item has another name than the line or if the amount was read differently or not at all.
+ */
+export function isObvious(line: EditorLine, itemName: string, language: Language): boolean {
+  const written = normalizeName(parseRecipeLine(line.raw).ingredientName);
+  const item = normalizeName(itemName);
+  const [shorter, longer] = written.length < item.length ? [written, item] : [item, written];
+  if (longer !== shorter && !(longer.startsWith(shorter) && isPlural(shorter, longer))) return false;
+  if (line.amount === undefined) return !/\d/.test(line.raw);
+  const amount = formatAmount(line.amount, line.unit ?? 'stk', language);
+  const shown = line.unit === undefined || line.unit === 'stk' ? amount.split(' ')[0] : amount;
+  const compact = (text: string) => text.toLowerCase().replace(/\s/g, '');
+  return compact(line.raw).startsWith(compact(shown));
 }
 
 /**
@@ -194,16 +214,12 @@ export function aliasesToLearn(
   );
 }
 
-/** One step per paragraph. */
-export function stepsFromText(text: string): string[] {
+/** Pasted text: every paragraph becomes a line of its own, both for ingredients and for steps. */
+export function splitLines(text: string): string[] {
   return text
     .split(/\n+/)
-    .map((step) => step.trim())
+    .map((line) => line.trim())
     .filter(Boolean);
-}
-
-export function stepsToText(steps: { text: string }[]): string {
-  return steps.map((step) => step.text).join('\n\n');
 }
 
 /** The fields of the form besides the ingredient lines. */
