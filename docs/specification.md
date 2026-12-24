@@ -257,21 +257,23 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 ### 6.3 Recipes
 
 - Recipes are created **by hand or by URL import**. The main path is typing on the phone; the import is the secondary path. Saved recipes can be edited.
-- **Creating:** The plus in the Recipes tab immediately opens the empty form with the cursor in the name. As long as nothing has been typed, the form offers “Import from link” at the top.
+- **Creating:** The plus in the Recipes tab immediately opens the empty form with the cursor in the name. As long as nothing has been typed, the header offers “Import from link”; after that, “Save” takes its place.
 - **Import by URL, entirely in the app:** load the HTML, read the schema.org JSON-LD, split the ingredient lines with the shared parser, map them to the catalog. The result is a draft that is reviewed in the same form.
 - **One shared form** is used for creating, for reviewing a draft and for editing. Only what comes from outside starts as a draft; recipes created by hand are saved directly. When a draft is accepted, the recipe gets the ID of the draft.
-  - One page, no forced steps. The keyboard leads through it: Enter in the name jumps to the ingredients, Enter in an ingredient creates the next one, Enter in an empty ingredient jumps to the preparation.
-  - Fields: name, servings, total time in minutes, ingredients, preparation, source (link or free text such as “Cookbook, p. 84”), note.
-  - Saving is done with a button. Anyone leaving the form with unsaved changes is asked whether to save, discard or keep editing.
+  - One page, no forced steps. It looks like the recipe it creates: name, ingredients with the servings in their heading, preparation. Everything optional is in one block at the end.
+  - The keyboard leads through it: Enter in the name jumps to the ingredients, Enter in an ingredient or a step creates the next one, Enter in an empty ingredient jumps to the preparation.
+  - Optional fields: total time (in minutes; “1:15” is converted), source (link or free text such as “Cookbook, p. 84”), note. An imported image can be removed there.
+  - Saving is done with a button in the header, which leaves the space above the keyboard to the form. If the name is missing, the form says so instead of disabling the button. Anyone leaving the form with unsaved changes is asked whether to save, discard or keep editing.
   - “Delete recipe” or “Discard draft” is at the end of the form. In the recipe view, a pencil in the header leads to editing, and a menu also offers deleting.
 - **Ingredient lines** are free text, as on the shopping list (“200 g flour”). Amount and item are derived from them with the shared parser.
-  - Each line is a text field and is changed directly. Enter inserts the new line below the current one, an emptied line disappears, “✕” removes it, a handle reorders.
-  - Below each line, small text shows what was recognized (“200 g · Flour”). Tapping it opens the assignment to a different item.
-  - Nothing has to be assigned by hand: if there is no matching item, a new item without a label is created on saving. Such lines are marked as “new”.
+  - Each line is a text field and is changed directly. Enter inserts the new line below the current one, an emptied line disappears, a handle reorders. Pasted text becomes one line per paragraph.
+  - Below the line being edited, small text shows what was recognized (“200 g · Flour”) and a button removes the line. Tapping the text opens the assignment to a different item.
+  - The other lines only show what was recognized if it differs from what was written, e.g. “750 ml · Vegetable broth” below “750 ml vegetable stock”.
+  - Nothing has to be assigned by hand: if there is no matching item, a new item without a label is created on saving. Below the ingredients, the form lists these items once.
   - If there is a similar item for a “new” line, it is shown next to it as a suggestion (“or Wheat flour?”). It is only assigned if the user taps it; nothing appears while typing.
   - If the user assigns a line to an existing item by hand, the name derived from the line is saved as an alias on that item. Later recipes then match automatically. Aliases can be seen and deleted in the item sheet (see 6.5).
   - An assignment made by hand stays as long as only the amount changes in the line. If the name changes, the item is derived from the text again.
-- Preparation in the form: one text field, each paragraph is a step. Below it is the number of steps that cooking mode makes of it.
+- Preparation in the form: numbered lines that work like the ingredients, one per step.
 - The Recipes tab has a search across recipe names and ingredients. Separate labels for recipes will only come with the meal plan.
 - **Recipe view:** one page for deciding, shopping and cooking.
   - Tapping an ingredient ticks it off. The ticks are only for this visit and are not stored.
@@ -323,15 +325,17 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - **Names are unique:** renaming an item or label to a name that is already taken offers to merge the two.
 - **Fields without a save button** (names of items, labels, lists, people and the household, amount of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
 - **Item sheet:** everything about an item in one place. Changes apply immediately, without saving. The same sheet is opened from the shopping list, the Items tab and a recipe.
-  - Opened from the shopping list, it shows the entries first; the item's own fields are behind “Edit item”.
-  - Name, labels as chips (several can be selected, a new label can be created right there, link to label management), pantry switch.
-  - Aliases: view, remove, add by hand.
-  - Recipes that use the item, as links.
-  - Merge with another item.
+  - It first shows the item: its entries if it is on the shopping list, labels, aliases, the pantry switch, and the recipes that use it, as links. The button at the bottom is the most likely next action: check off, or add to the list.
+  - Labels and aliases are changed in a step of their own. Several labels can be selected, a new label can be created right there, and a link leads to label management. For an item without a label, the labels are on the first page.
+  - Rename, merge, assign to a different item, remove from the list and delete are in the menu “⋮”.
+  - Merge: the opened item stays, the chosen ones become aliases of it. Items with similar names are suggested, including typing mistakes.
   - Delete: its entries on the shopping list are removed as well. Recipes keep their ingredient lines; for a line whose item is missing, the name from the line counts. If there is an item with this name (again), that one applies; otherwise it is created anew as soon as the recipe is added to the shopping list.
-- **Sort into labels:** a run-through that shows all items without a label in the item sheet, one after another.
-- Duplicate items can be merged; one becomes an alias of the other.
-- **Items tab:** catalog with search, filter by label (including “No label”) and item creation, plus label management. There, a label's item count leads to the catalog filtered by it.
+- **Sort into labels:** a run-through of all items without a label, one after another. One tap on a label assigns it and leads to the next item. An item can also get several labels or be skipped; going back takes the last answer back.
+- **Items tab:** the catalog, with filter by label and label management. There, a label's item count leads to the catalog filtered by it.
+  - “All” shows the items in sections per label, in the order of the list “All”. As in a list, an item appears once, under its first label; items without a label come last. A line at the top says how many there are and starts sorting them.
+  - “+” puts an item on the shopping list, without an amount and with “Undo”. Items that are already on it have a check mark and their amount instead.
+  - The search covers all items, whatever the filter. If an alias matches, the item says which one. If nothing matches, items with a similar name come first (“Avocdo” → “Avocado”), then the option to create a new one. Enter opens the item if it is clear which one is meant, and creates one if there is nothing similar.
+  - Large browser windows show the opened item next to the list.
 
 ### 6.6 Welcome and import from the old app
 

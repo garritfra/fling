@@ -39,7 +39,6 @@ export function DraftReviewScreen() {
       base={draft.recipe}
       catalog={ingredients.data}
       leftOut={draft.leftOut}
-      saveTitle={t('recipe.save')}
       onSave={(recipe) => {
         const recipeId = acceptDraft(hid, draft.id, recipe);
         router.replace({ pathname: '/recipe/[id]', params: { id: recipeId } });

@@ -1,71 +1,80 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Keyboard, Pressable, Text, View } from 'react-native';
-import type { Ingredient, WithId } from '../../schema';
+import { useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
+import type { Ingredient, Label, Recipe, ShoppingItem, WithId } from '../../schema';
+import { useReadySession } from '../core/session';
 import { useInstant } from '../core/useInstant';
 import { compareText, useI18n } from '../i18n';
-import { normalizeName } from '../lib/catalog';
 import { labelsInDefaultOrder } from '../lib/lists';
+import { offerUndo } from '../lib/undo';
 import { useRecipes } from '../modules/recipes/api';
 import { recipesUsing } from '../modules/recipes/resolve';
-import { Button, Chip, CommitInput, Input, Section } from '../ui/components';
-import { ActionRows, Sheet, type MenuAction } from '../ui/sheets';
-import { createStyles, spacing, useColors } from '../ui/theme';
-import { useArticleActions } from './actions';
-import {
-  addAlias,
-  createLabel,
-  removeAlias,
-  setIngredientLabel,
-  updateIngredient,
-  useIngredients,
-  useLabels,
-  useLists,
-} from './api';
+import { deleteShoppingItems, reassignShoppingItems, setChecked, useShoppingItems } from '../modules/shopping/api';
+import { groupByIngredient } from '../modules/shopping/grouping';
+import { OpenedEntries } from '../modules/shopping/screens/OpenedEntries';
+import { Button, Card, Chip, Row, Section, SwitchRow } from '../ui/components';
+import { ActionRows, MoreButton, SheetFrame, SheetPage } from '../ui/sheets';
+import { createStyles, spacing } from '../ui/theme';
+import { useAddToList, useArticleActions } from './actions';
+import { AliasesPage, ChooseItemPage, LabelsPage, MergePage, RenamePage } from './ArticleSteps';
+import { setIngredientLabel, updateIngredient, useIngredients, useLabels, useLists } from './api';
+import { NewLabelInput } from './NewLabelInput';
+
+type Step = 'item' | 'labels' | 'aliases' | 'menu' | 'rename' | 'merge' | 'reassign';
+
+/** Where the back button leads. */
+const PREVIOUS: Record<Step, Step> = {
+  item: 'item',
+  labels: 'item',
+  aliases: 'item',
+  menu: 'item',
+  rename: 'menu',
+  merge: 'menu',
+  reassign: 'menu',
+};
 
 /**
- * The item sheet: everything about an item in one place: name, labels, pantry, aliases, where it is
- * used, merging and deleting. The shopping list, items tab and recipes all open the same sheet.
+ * The item sheet: everything about an item in one place. The shopping list, items tab and recipes all
+ * open the same sheet. It first shows the item: its entries on the shopping list, its labels, aliases
+ * and pantry setting, and the recipes that use it. Changing something is a step of its own.
  * Changes apply immediately, there is no save button.
- *
- * `children` is what the sheet was opened for, e.g. the item's entries on the shopping list. It comes
- * first, followed by the item's labels and `actions`. The rest of the item, which the whole household
- * shares, is then a step away under "Item details".
  */
 export function ArticleSheet({
   householdId,
   ingredientId,
+  done = false,
+  docked = false,
   onClose,
-  doneTitle,
-  onDone,
-  summary,
-  actions = [],
-  children,
 }: {
   householdId: string;
   ingredientId: string;
+  /** Opened from the completed entries of the shopping list, so it is about those. */
+  done?: boolean;
+  /** Part of the screen instead of a sheet. */
+  docked?: boolean;
   onClose: () => void;
-  doneTitle?: string;
-  /** Default: close. In a sorting run this moves on to the next item. */
-  onDone?: () => void;
-  /** With `children`: shown below the name, before the item's labels, e.g. the amount on the list. */
-  summary?: string;
-  /** With `children`: what can be done with them. */
-  actions?: MenuAction[];
-  children?: ReactNode;
 }) {
   const { t } = useI18n();
   const styles = useStyles();
+  const { me } = useReadySession();
   const ingredients = useIngredients(householdId);
   const labels = useLabels(householdId);
   const lists = useLists(householdId);
-  const ingredient = ingredients.data.find((i) => i.id === ingredientId);
-  /** The item's details as a step of their own. Without `children`, the sheet shows the whole item at once. */
-  const [details, setDetails] = useState(false);
+  const items = useShoppingItems(householdId);
+  const actions = useArticleActions(householdId);
+  const addToList = useAddToList(householdId);
+  const [step, setStep] = useState<Step>('item');
 
+  const ingredient = ingredients.data.find((i) => i.id === ingredientId);
   // Labels in the order of the list "All".
   const orderedLabels = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
+  const entries = items.data.filter((item) => item.ingredientId === ingredientId && !!item.checkedAt === done);
+
+  const toItem = () => setStep('item');
+  /** After an action on the shopping list: a sheet has done its job, next to the list the item stays. */
+  const finish = docked ? toItem : onClose;
+  const back = () => setStep(PREVIOUS[step]);
+  const page = { onBack: back, onClose, docked };
 
   /** Closes the sheet and goes to another page. */
   function leaveTo(navigate: () => void) {
@@ -73,131 +82,275 @@ export function ArticleSheet({
     navigate();
   }
 
-  if (!ingredient) {
-    return (
-      <Sheet title={t('item.title')} onClose={onClose} footer={<Button title={t('common.done')} onPress={onClose} />}>
-        {ingredients.loaded && <Text style={styles.hint}>{t('item.gone')}</Text>}
-      </Sheet>
+  function removeEntries(removed: WithId<ShoppingItem>[], name: string) {
+    offerUndo(t('undo.removed', { name }), deleteShoppingItems(householdId, removed));
+  }
+
+  function check() {
+    finish();
+    setChecked(householdId, entries, !done, me.id);
+    offerUndo(t(done ? 'shopping.unchecked' : 'shopping.checked', { count: 1 }), () =>
+      setChecked(householdId, entries, done, me.id),
     );
   }
 
-  const done = <Button title={doneTitle ?? t('common.done')} onPress={onDone ?? onClose} />;
-  const item = (labelSection?: ReactNode) => (
-    <>
-      <ArticleFields
-        // Fresh state per item, e.g. when moving on in a sorting run.
-        key={ingredient.id}
-        householdId={householdId}
-        ingredient={ingredient}
-        labelSection={labelSection}
-        onGone={onClose}
-      />
-      <ArticleManagement
-        key={`manage:${ingredient.id}`}
-        householdId={householdId}
-        ingredient={ingredient}
-        catalog={ingredients.data}
-        onGone={onClose}
-        onOpenRecipe={(id) => leaveTo(() => router.push({ pathname: '/recipe/[id]', params: { id } }))}
-      />
-    </>
-  );
-
-  if (!children) {
-    return (
-      <Sheet title={ingredient.name} onClose={onClose} footer={done}>
-        {item(
-          <ArticleLabels
-            key={`labels:${ingredient.id}`}
+  function content(item: WithId<Ingredient>) {
+    switch (step) {
+      case 'labels':
+        return (
+          <LabelsPage
+            {...page}
             householdId={householdId}
-            ingredient={ingredient}
+            ingredient={item}
             labels={orderedLabels}
             onManage={() => leaveTo(() => router.push('/labels'))}
-          />,
-        )}
-      </Sheet>
-    );
+          />
+        );
+      case 'aliases':
+        return <AliasesPage {...page} householdId={householdId} ingredient={item} />;
+      case 'rename':
+        return (
+          <RenamePage
+            {...page}
+            name={item.name}
+            // A name that is taken offers to merge into the other item. This one is then gone.
+            onSave={(name) => {
+              if (actions.rename(item, name, onClose)) toItem();
+            }}
+          />
+        );
+      case 'merge':
+        return (
+          <MergePage
+            {...page}
+            householdId={householdId}
+            ingredient={item}
+            labels={orderedLabels}
+            ready={actions.ready}
+            onMerge={(duplicates) => actions.merge(item, duplicates, toItem)}
+          />
+        );
+      case 'reassign':
+        return (
+          <ChooseItemPage
+            {...page}
+            householdId={householdId}
+            title={t('shopping.changeItem')}
+            hint={t('shopping.changeItemHint')}
+            exclude={item.id}
+            onChoose={(target) => {
+              finish();
+              offerUndo(t('shopping.itemChanged', { name: target.name }), reassignShoppingItems(householdId, entries, target.id));
+            }}
+          />
+        );
+      case 'menu':
+        return (
+          <SheetPage {...page} title={item.name}>
+            <ActionRows
+              actions={[
+                { title: t('common.rename'), icon: 'pencil-outline', chevron: true, onPress: () => setStep('rename') },
+                { title: t('item.merge'), icon: 'git-merge-outline', chevron: true, onPress: () => setStep('merge') },
+                ...(entries.length > 0
+                  ? ([
+                      {
+                        title: t('shopping.changeItem'),
+                        detail: t('shopping.changeItemDetail'),
+                        icon: 'swap-horizontal-outline',
+                        chevron: true,
+                        onPress: () => setStep('reassign'),
+                      },
+                      {
+                        title: t('shopping.removeFromList'),
+                        icon: 'remove-circle-outline',
+                        onPress: () => {
+                          finish();
+                          removeEntries(entries, item.name);
+                        },
+                      },
+                    ] as const)
+                  : []),
+                {
+                  title: t('item.delete'),
+                  icon: 'trash-outline',
+                  danger: true,
+                  disabled: !actions.ready,
+                  onPress: () => actions.remove([item], onClose),
+                },
+              ]}
+            />
+          </SheetPage>
+        );
+      default:
+        return (
+          <ItemPage
+            householdId={householdId}
+            ingredient={item}
+            labels={orderedLabels}
+            entries={entries}
+            done={done}
+            docked={docked}
+            // Without the shopping list, it would briefly look as if the item was not on it.
+            loaded={items.loaded}
+            onStep={setStep}
+            onRemoveEntries={removeEntries}
+            onCheck={check}
+            onAdd={() => {
+              finish();
+              addToList(item);
+            }}
+            onClose={onClose}
+          />
+        );
+    }
   }
 
-  if (details) {
-    // The labels stay on the first step, so that they are in one place only.
-    return (
-      <Sheet
-        title={t('item.details')}
-        subtitle={t('item.detailsFor', { name: ingredient.name })}
-        onBack={() => setDetails(false)}
-        onClose={onClose}
-      >
-        {item()}
-      </Sheet>
-    );
-  }
-
-  const labelNames = orderedLabels.filter((label) => ingredient.labelIds.includes(label.id)).map((label) => label.name);
+  const shown = ingredient ? (
+    content(ingredient)
+  ) : (
+    <SheetPage title={t('item.title')} docked={docked} onClose={onClose}>
+      {ingredients.loaded && <Text style={styles.hint}>{t('item.gone')}</Text>}
+    </SheetPage>
+  );
+  if (docked) return shown;
   return (
-    <Sheet
-      title={ingredient.name}
-      subtitle={[summary, labelNames.join(', ') || t('labels.none')].filter(Boolean).join(' · ')}
-      onClose={onClose}
-      footer={done}
-    >
-      {children}
-      <ArticleLabels householdId={householdId} ingredient={ingredient} labels={orderedLabels} />
-      <View style={styles.actions}>
-        <ActionRows
-          actions={[
-            ...actions,
-            {
-              title: t('item.details'),
-              detail: t('item.detailsHint'),
-              icon: 'create-outline',
-              chevron: true,
-              onPress: () => setDetails(true),
-            },
-          ]}
-        />
-      </View>
-    </Sheet>
+    <SheetFrame onClose={ingredient && step !== 'item' ? back : onClose} onPressOutside={onClose}>
+      {shown}
+    </SheetFrame>
   );
 }
 
-/** The item's labels as chips. The last chip creates a new label. */
-function ArticleLabels({
+/** The first page: what there is to know about the item, and the most likely next action. */
+function ItemPage({
   householdId,
   ingredient,
   labels,
-  onManage,
+  entries,
+  done,
+  docked,
+  loaded,
+  onStep,
+  onRemoveEntries,
+  onCheck,
+  onAdd,
+  onClose,
 }: {
   householdId: string;
   ingredient: WithId<Ingredient>;
-  labels: { id: string; name: string }[];
-  /** Leads to the page on which labels are renamed and deleted. */
-  onManage?: () => void;
+  labels: WithId<Label>[];
+  entries: WithId<ShoppingItem>[];
+  done: boolean;
+  docked: boolean;
+  loaded: boolean;
+  onStep: (step: Step) => void;
+  onRemoveEntries: (entries: WithId<ShoppingItem>[], name: string) => void;
+  onCheck: () => void;
+  onAdd: () => void;
+  onClose: () => void;
+}) {
+  const { t, language } = useI18n();
+  const styles = useStyles();
+  const recipes = useRecipes(householdId);
+  const { id, name, aliases, pantryStaple, labelIds } = ingredient;
+
+  const [group] = groupByIngredient(entries, new Map([[id, ingredient]]));
+  const labelNames = labels.filter((label) => labelIds.includes(label.id)).map((label) => label.name);
+  /** Nothing to read yet, so the labels can be chosen right here. They stay while several are being chosen. */
+  const [choosing] = useState(labelNames.length === 0);
+  const usedIn = useMemo(
+    () => recipesUsing(recipes.data, id).sort((a, b) => compareText(a.name, b.name, language)),
+    [recipes.data, id, language],
+  );
+
+  const footer = !loaded ? undefined : group ? (
+    <Button title={t(done ? 'shopping.uncheck' : 'shopping.check')} onPress={onCheck} />
+  ) : (
+    <Button title={t('item.addToList')} onPress={onAdd} />
+  );
+
+  return (
+    <SheetPage
+      title={name}
+      docked={docked}
+      action={<MoreButton label={t('common.more', { name })} onPress={() => onStep('menu')} />}
+      onClose={onClose}
+      footer={footer}
+    >
+      {group && (
+        <OpenedEntries group={group} done={done} recipes={recipes.data} onClose={onClose} onRemove={onRemoveEntries} />
+      )}
+      {choosing && <LabelChips householdId={householdId} ingredient={ingredient} labels={labels} />}
+      <View style={styles.group}>
+        <Card>
+          {!choosing && (
+            <Row title={t('nav.labels')} detail={labelNames.join(', ') || t('labels.none')} chevron onPress={() => onStep('labels')} />
+          )}
+          <Row
+            title={t('item.aliases')}
+            detail={aliases.join(', ') || t('item.noAliases')}
+            chevron
+            onPress={() => onStep('aliases')}
+          />
+          <PantryRow value={pantryStaple} onChange={(value) => updateIngredient(householdId, id, { pantryStaple: value })} />
+        </Card>
+      </View>
+      {usedIn.length > 0 && <UsedIn recipes={usedIn} onClose={onClose} />}
+    </SheetPage>
+  );
+}
+
+/** Reacts to the tap itself, not only once the value is stored. */
+function PantryRow({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+  const { t } = useI18n();
+  const [shown, setShown] = useInstant(value);
+  return (
+    <SwitchRow
+      title={t('items.pantry')}
+      detail={t('item.pantryHint')}
+      value={shown}
+      onChange={(next) => {
+        setShown(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
+function UsedIn({ recipes, onClose }: { recipes: WithId<Recipe>[]; onClose: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Section title={t('item.inRecipes', { count: recipes.length })}>
+      <Card>
+        {recipes.map((recipe) => (
+          <Row
+            key={recipe.id}
+            title={recipe.name}
+            chevron
+            onPress={() => {
+              onClose();
+              router.push({ pathname: '/recipe/[id]', params: { id: recipe.id } });
+            }}
+          />
+        ))}
+      </Card>
+    </Section>
+  );
+}
+
+/** All labels as chips, for an item that has none yet. The last chip creates a new label. */
+function LabelChips({
+  householdId,
+  ingredient,
+  labels,
+}: {
+  householdId: string;
+  ingredient: WithId<Ingredient>;
+  labels: WithId<Label>[];
 }) {
   const { t } = useI18n();
   const styles = useStyles();
-  const { id, labelIds } = ingredient;
-  /** The text of the new label, `null` while none is being created. */
-  const [newLabel, setNewLabel] = useState<string | null>(null);
-
-  // Left without typing anything: the chip comes back. Android hides the keyboard without the field
-  // losing focus, so leaving the field is not enough to notice.
-  const untouched = newLabel !== null && !newLabel.trim();
-  useEffect(() => {
-    if (!untouched) return;
-    const subscription = Keyboard.addListener('keyboardDidHide', () => setNewLabel(null));
-    return () => subscription.remove();
-  }, [untouched]);
-
-  function addLabel() {
-    const wanted = newLabel?.trim();
-    setNewLabel(null);
-    if (!wanted) return;
-    // An existing label is selected instead of created twice.
-    const existing = labels.find((label) => normalizeName(label.name) === normalizeName(wanted));
-    setIngredientLabel(householdId, id, existing?.id ?? createLabel(householdId, wanted), true);
-  }
-
+  const [creating, setCreating] = useState(false);
+  const change = (labelId: string, selected: boolean) => setIngredientLabel(householdId, ingredient.id, labelId, selected);
   return (
     <Section title={t('nav.labels')}>
       <View style={styles.chips}>
@@ -205,125 +358,28 @@ function ArticleLabels({
           <ToggleChip
             key={label.id}
             label={label.name}
-            selected={labelIds.includes(label.id)}
-            onChange={(selected) => setIngredientLabel(householdId, id, label.id, selected)}
+            selected={ingredient.labelIds.includes(label.id)}
+            onChange={(selected) => change(label.id, selected)}
           />
         ))}
-        {newLabel === null && (
-          <Chip label={`+ ${t('labels.new')}`} accessibilityLabel={t('labels.new')} onPress={() => setNewLabel('')} />
+        {!creating && (
+          <Chip label={`+ ${t('labels.new')}`} accessibilityLabel={t('labels.new')} onPress={() => setCreating(true)} />
         )}
       </View>
-      {newLabel !== null && (
-        <Input
-          value={newLabel}
-          onChangeText={setNewLabel}
-          autoFocus
-          placeholder={t('labels.new')}
-          accessibilityLabel={t('labels.new')}
-          returnKeyType="done"
-          onSubmitEditing={addLabel}
-          onBlur={() => untouched && setNewLabel(null)}
+      {creating && (
+        <NewLabelInput
+          householdId={householdId}
+          labels={labels}
+          onLabel={(labelId) => change(labelId, true)}
+          onClose={() => setCreating(false)}
         />
-      )}
-      {onManage && (
-        <Text style={styles.link} onPress={onManage}>
-          {t('item.editLabels')}
-        </Text>
       )}
     </Section>
   );
 }
 
-function ArticleFields({
-  householdId,
-  ingredient,
-  labelSection,
-  onGone,
-}: {
-  householdId: string;
-  ingredient: WithId<Ingredient>;
-  /** Shown below the name, where the labels are part of this form. */
-  labelSection?: ReactNode;
-  /** The item was merged into another one. */
-  onGone: () => void;
-}) {
-  const { t } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  const { id, name, pantryStaple, aliases } = ingredient;
-  const actions = useArticleActions(householdId);
-  const [newAlias, setNewAlias] = useState('');
-
-  function addAliasFromInput() {
-    if (normalizeName(newAlias) && normalizeName(newAlias) !== normalizeName(name)) addAlias(householdId, id, newAlias);
-    setNewAlias('');
-  }
-
-  return (
-    <>
-      <Section title={t('item.title')}>
-        <CommitInput
-          value={name}
-          onCommit={(text) => actions.rename(ingredient, text, onGone)}
-          placeholder={t('common.name')}
-        />
-      </Section>
-
-      {labelSection}
-
-      <Section title={t('items.pantry')}>
-        <View style={styles.chips}>
-          <ToggleChip
-            label={t('item.alwaysHave')}
-            selected={pantryStaple}
-            onChange={(selected) => updateIngredient(householdId, id, { pantryStaple: selected })}
-          />
-        </View>
-        <Text style={styles.hint}>{t('item.pantryHint')}</Text>
-      </Section>
-
-      <Section title={t('item.aliases')}>
-        <Text style={styles.hint}>{t('item.aliasesHint')}</Text>
-        {aliases.length > 0 && (
-          <View style={styles.chips}>
-            {aliases.map((alias) => (
-              <Pressable
-                key={alias}
-                style={styles.alias}
-                hitSlop={{ top: 6, bottom: 6 }}
-                accessibilityRole="button"
-                accessibilityLabel={t('item.removeAlias', { name: alias })}
-                onPress={() => removeAlias(householdId, id, alias)}
-              >
-                <Text style={styles.aliasText}>{alias}</Text>
-                <Ionicons name="close" size={14} color={colors.muted} />
-              </Pressable>
-            ))}
-          </View>
-        )}
-        <Input
-          value={newAlias}
-          onChangeText={setNewAlias}
-          placeholder={t('item.newAlias')}
-          returnKeyType="done"
-          submitBehavior="submit"
-          onSubmitEditing={addAliasFromInput}
-        />
-      </Section>
-    </>
-  );
-}
-
 /** A chip for a stored value. It reacts to the tap itself, not only once the value is stored. */
-function ToggleChip({
-  label,
-  selected,
-  onChange,
-}: {
-  label: string;
-  selected: boolean;
-  onChange: (selected: boolean) => void;
-}) {
+function ToggleChip({ label, selected, onChange }: { label: string; selected: boolean; onChange: (selected: boolean) => void }) {
   const [shown, setShown] = useInstant(selected);
   return (
     <Chip
@@ -337,131 +393,8 @@ function ToggleChip({
   );
 }
 
-/** Where the item is used, merging it with another one, deleting it. */
-function ArticleManagement({
-  householdId,
-  ingredient,
-  catalog,
-  onGone,
-  onOpenRecipe,
-}: {
-  householdId: string;
-  ingredient: WithId<Ingredient>;
-  catalog: WithId<Ingredient>[];
-  /** The item was merged or deleted. */
-  onGone: () => void;
-  onOpenRecipe: (recipeId: string) => void;
-}) {
-  const { t, language } = useI18n();
-  const colors = useColors();
-  const styles = useStyles();
-  const actions = useArticleActions(householdId);
-  const recipes = useRecipes(householdId);
-  const [filter, setFilter] = useState('');
-
-  const { ready } = actions;
-  const usedIn = useMemo(
-    () => recipesUsing(recipes.data, ingredient.id).sort((a, b) => compareText(a.name, b.name, language)),
-    [recipes.data, ingredient.id, language],
-  );
-
-  const candidates = useMemo(() => {
-    const query = normalizeName(filter);
-    if (!query || !ready) return [];
-    return catalog
-      .filter((other) => other.id !== ingredient.id && [other.nameNormalized, ...other.aliases].some((n) => n.includes(query)))
-      .sort((a, b) => compareText(a.name, b.name, language))
-      .slice(0, 6);
-  }, [catalog, filter, ready, ingredient.id, language]);
-
-  return (
-    <>
-      {usedIn.length > 0 && (
-        <Section title={t('item.inRecipes')}>
-          {usedIn.map((recipe) => (
-            <Pressable key={recipe.id} style={styles.row} onPress={() => onOpenRecipe(recipe.id)}>
-              <Text style={styles.rowText}>{recipe.name}</Text>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
-          ))}
-        </Section>
-      )}
-
-      <Section title={t('item.merge')}>
-        <Text style={styles.hint}>
-          {t('item.mergeHint', { name: ingredient.name })}
-        </Text>
-        <Input value={filter} onChangeText={setFilter} placeholder={t('item.search')} />
-        {candidates.map((candidate) => (
-          <Pressable
-            key={candidate.id}
-            style={styles.row}
-            accessibilityLabel={t('item.mergeWith', { name: candidate.name })}
-            onPress={() => actions.merge(candidate, [ingredient], onGone)}
-          >
-            <Text style={styles.rowText}>{candidate.name}</Text>
-          </Pressable>
-        ))}
-      </Section>
-
-      <Button title={t('item.delete')} variant="danger" disabled={!ready} onPress={() => actions.remove([ingredient], onGone)} />
-    </>
-  );
-}
-
-/**
- * Sorting run: shows the given items one after another in the item sheet.
- * The order is fixed at the start, otherwise sorted items would drop out in the middle of the run.
- */
-export function ArticleSortingRun({
-  householdId,
-  ingredientIds,
-  onClose,
-}: {
-  householdId: string;
-  ingredientIds: string[];
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  const [queue] = useState(ingredientIds);
-  const [index, setIndex] = useState(0);
-  const remaining = queue.length - index - 1;
-
-  if (queue.length === 0) return null;
-  return (
-    <ArticleSheet
-      householdId={householdId}
-      ingredientId={queue[index]}
-      onClose={onClose}
-      doneTitle={remaining > 0 ? t('item.next', { count: remaining }) : t('common.done')}
-      onDone={() => (remaining > 0 ? setIndex(index + 1) : onClose())}
-    />
-  );
-}
-
 const useStyles = createStyles((colors) => ({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   hint: { color: colors.muted },
-  actions: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.s },
-  link: { color: colors.primary, fontWeight: '600', paddingVertical: spacing.xs },
-  alias: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.s,
-    paddingHorizontal: spacing.m,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  aliasText: { color: colors.text },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: spacing.m,
-  },
-  rowText: { flex: 1, fontSize: 16, color: colors.text },
+  group: { marginBottom: spacing.xl },
 }));

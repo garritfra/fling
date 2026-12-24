@@ -21,7 +21,6 @@ import { RecipeForm } from './RecipeForm';
  * directly, without a draft. Importing is the secondary way from the empty form.
  */
 export function RecipeNewScreen() {
-  const { t } = useI18n();
   const { household } = useReadySession();
   const ingredients = useIngredients(household.id);
   const [importOpen, setImportOpen] = useState(false);
@@ -46,7 +45,6 @@ export function RecipeNewScreen() {
         householdId={household.id}
         base={emptyRecipe}
         catalog={ingredients.data}
-        saveTitle={t('recipe.save')}
         autoFocusName
         onImport={() => setImportOpen(true)}
         onSave={(recipe) => {
@@ -83,7 +81,6 @@ export function RecipeEditScreen() {
       householdId={household.id}
       base={recipe}
       catalog={ingredients.data}
-      saveTitle={t('recipe.saveChanges')}
       onSave={(changed) => {
         updateRecipe(household.id, recipe, changed);
         router.back();

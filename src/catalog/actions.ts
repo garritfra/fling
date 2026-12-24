@@ -1,11 +1,12 @@
 import type { Ingredient, Label, WithId } from '../../schema';
+import { useReadySession } from '../core/session';
 import { useI18n, type Translate } from '../i18n';
 import { nameOwner, normalizeName } from '../lib/catalog';
 import { ALL_LIST_ID } from '../lib/lists';
 import { combineUndo, offerUndo } from '../lib/undo';
 import { reassignRecipeIngredients, useRecipes } from '../modules/recipes/api';
 import { recipesUsing } from '../modules/recipes/resolve';
-import { deleteShoppingItems, reassignShoppingItems, useShoppingItems } from '../modules/shopping/api';
+import { addShoppingItems, deleteShoppingItems, reassignShoppingItems, useShoppingItems } from '../modules/shopping/api';
 import { confirm, nameList } from '../ui/confirm';
 import {
   deleteIngredients,
@@ -18,6 +19,14 @@ import {
   useLabels,
   useLists,
 } from './api';
+
+/** Puts an item on the shopping list without an amount, which can be added in the item sheet. */
+export function useAddToList(householdId: string) {
+  const { t } = useI18n();
+  const { me } = useReadySession();
+  return ({ id, name }: WithId<Ingredient>) =>
+    offerUndo(t('items.added', { name }), addShoppingItems(householdId, [{ ingredientId: id }], { type: 'manual' }, me.id));
+}
 
 /** Renaming, merging and deleting items, including what other modules store about them. */
 export function useArticleActions(householdId: string) {

@@ -1,13 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
 import { modules } from '../../modules';
-import { Button, Card, Row, Section } from '../../ui/components';
+import { Button, Card, Row, Section, SwitchRow } from '../../ui/components';
 import { Alert } from '../../ui/messages';
 import { shareText } from '../../ui/share';
 import { afterClosing, NameSheet, Sheet } from '../../ui/sheets';
@@ -221,26 +221,13 @@ export function HouseholdScreen() {
               .map((m) => {
                 const active = household.activeModules.includes(m.id);
                 return (
-                  <Row
+                  <SwitchRow
                     key={m.id}
                     title={t(m.titleKey)}
                     detail={t('household.moduleText', { name: t(m.titleKey) })}
                     icon={m.icon}
-                    accessibilityRole="switch"
-                    checked={active}
-                    // The row is the switch. The control only shows its state.
-                    trailing={
-                      <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-                        <Switch
-                          value={active}
-                          trackColor={{ true: colors.primary, false: colors.muted }}
-                          thumbColor="#FFFFFF"
-                          // react-native-web has its own color for the thumb of a switch that is on.
-                          {...(Platform.OS === 'web' && { activeThumbColor: '#FFFFFF' })}
-                        />
-                      </View>
-                    }
-                    onPress={() => setModuleActive(household.id, m.id, !active)}
+                    value={active}
+                    onChange={(value) => setModuleActive(household.id, m.id, value)}
                   />
                 );
               })}
