@@ -29,8 +29,11 @@ describe('Total time', () => {
     expect(formatDuration(75)).toBe('1 h 15 min');
   });
 
-  it('reads the form input as whole minutes', () => {
+  it('reads the form input as minutes, or as hours and minutes', () => {
     expect(minutesFromText(' 45 ')).toBe(45);
-    for (const text of ['', '0', 'abc', '1.5', '1,5']) expect(minutesFromText(text)).toBeUndefined();
+    for (const text of ['1:15', '1h15', '1 h 15', '1H 15', '1 15']) expect(minutesFromText(text)).toBe(75);
+    expect(minutesFromText('2h')).toBe(120);
+    expect(minutesFromText('0:45')).toBe(45);
+    for (const text of ['', '0', ':', 'h', '0:00', 'abc', '1.5', '1,5', '1:2:3']) expect(minutesFromText(text)).toBeUndefined();
   });
 });
