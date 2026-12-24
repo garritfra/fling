@@ -26,7 +26,7 @@ jobs:
   deploy:
     name: deploy to ${{ inputs.stage }}
     runs-on: ubuntu-latest
-    # The environment holds the variables below and, for prod, asks for approval first.
+    # The environment holds the variables below, and Google Cloud only accepts runs in it.
     environment: ${{ inputs.stage }}
     # One deploy per stage at a time, in the order they were started.
     concurrency: deploy-firebase-${{ inputs.stage }}

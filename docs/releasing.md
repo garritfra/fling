@@ -21,12 +21,12 @@ upload key of the previous Flutter app; the key and Play credentials are in the 
    `app.config.ts`. Google Play accepts each `versionCode` only once.
 2. Update `CHANGELOG.md` and commit with the name of the version.
 3. `git tag -a v<version> -m "$(git shortlog <last tag>..HEAD)"` and `git push --follow-tags`.
-4. Pushing the tag starts "Deploy to prod" (rules, indexes, Cloud Functions). Approve it on GitHub and wait
-   for it to finish.
-5. Upload to the beta track: `gh workflow run release-android.yml --ref v<version> -f lane=beta`
-6. Test the beta, then release it to everyone:
+4. Pushing the tag starts "Deploy to prod": rules, indexes and Cloud Functions, then the upload to the beta
+   track. If only the upload fails, repeat it with
+   `gh workflow run release-android.yml --ref v<version> -f lane=beta`.
+5. Test the beta, then release it to everyone:
    `gh workflow run release-android.yml --ref v<version> -f lane=promote_to_production`
-7. Create a GitHub release with the version's changelog.
+6. Create a GitHub release with the version's changelog.
 
 Google Sign-In only works if the SHA-1 of the Play app signing key is registered in the Firebase project
 `fling-list` (it has been since 1.0.0). After that, `firebase/prod/google-services.json` must be
@@ -36,7 +36,7 @@ The app icon is stored as SVG in `assets/icon-src/`; the PNGs in `assets/images/
 with `rsvg-convert -w 1024 -h 1024`.
 
 Security rules, indexes and Cloud Functions are deployed by GitHub Actions only: to the dev project on every
-push to `main`, to `fling-list` for every version tag after approval. Stages, sign-in and the one-time
+push to `main`, to `fling-list` for every version tag. Stages, sign-in and the one-time
 setup are described in [`deployment.md`](deployment.md).
 
 EAS is not set up; `eas.json` only contains a profile for development builds. EAS Update

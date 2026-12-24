@@ -1,6 +1,13 @@
 name: Deploy to Play Store
 
+# Called by deploy-prod.yml for every version tag (beta). Promoting to production is started by hand.
 on:
+  workflow_call:
+    inputs:
+      lane:
+        description: Fastlane lane
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       lane:
@@ -12,7 +19,8 @@ on:
           - beta
           - promote_to_production
 
-permissions: read-all
+permissions:
+  contents: read
 
 concurrency: release-android
 
