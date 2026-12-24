@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Tap an ingredient of a recipe to tick it off while you cook
+- Each step of a recipe shows the ingredients it needs with their amounts, for the chosen number of servings
+- A recipe without steps offers to add them
+
+### Changed
+
+- The recipe page is tidier: ingredients in one list with the servings next to them, and the name stays visible while scrolling. Large windows show ingredients and steps side by side
+- Scaled amounts are rounded to what you can measure, e.g. “440 g” instead of “438 g” and “5¼ tbsp” instead of “5.25 tbsp”. The page shows how many servings the recipe was written for
+- The labels and pantry setting of an ingredient's item are now under “⋮” → “Item settings”, or a long press away, instead of a tap
+- “Shop” is now called “Add to list”, and “Cooking mode” “Start cooking”
+
+### Fixed
+
+- Cooking mode no longer lists ingredients that only sound similar, e.g. tomato paste in the step with the canned tomatoes
+
 ## v1.3.0 (2026-12-23)
 
 ### Added
