@@ -135,7 +135,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [householdId, needsLabels]);
 
   const hid = household?.id;
-  const people = useQuery(`people:${hid}`, () => (hid ? householdCollection(hid, 'people') : null), Person, true);
+  const people = usePeople(hid);
   const me = people.data.find((p) => p.uid === uid);
 
   let status: SessionStatus;
@@ -152,6 +152,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [status, user, refreshUser, households, household, setActiveHousehold, people.data, me],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function usePeople(householdId: string | undefined) {
+  return useQuery(`people:${householdId}`, () => (householdId ? householdCollection(householdId, 'people') : null), Person, true);
 }
 
 export function useSession(): SessionValue {

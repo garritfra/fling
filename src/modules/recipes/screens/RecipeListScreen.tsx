@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Image, Pressable, SectionList, Text, View } from 'react-native';
@@ -130,6 +130,9 @@ export function RecipeListScreen() {
     [selecting, start, toggle],
   );
 
+  const searching = hasAny && normalizeName(searchText) !== '';
+  const emptyText = recipes.loaded && drafts.loaded ? t(searching ? 'common.noMatches' : 'recipes.empty') : undefined;
+
   function shopSelection() {
     if (!ids?.length) return;
     router.push({ pathname: '/recipe-shopping', params: { ids: ids.join(',') } });
@@ -192,37 +195,12 @@ export function RecipeListScreen() {
       )}
       {ids?.length === 0 && <Text style={styles.hint}>{t('recipes.chooseHint')}</Text>}
 
-      <SectionList
+      <RecipeList
         sections={sections}
-        extraData={ids}
-        keyExtractor={(row) => row.id}
-        contentContainerStyle={styles.list}
-        stickySectionHeadersEnabled={false}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          recipes.loaded && drafts.loaded ? (
-            <Text style={styles.empty}>
-              {hasAny && normalizeName(searchText)
-                ? t('common.noMatches')
-                : t('recipes.empty')}
-            </Text>
-          ) : undefined
-        }
-        renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{section.title}</Text>}
-        renderItem={({ item, section }) => (
-          <Inert when={selecting && !!section.draft}>
-            <RecipeRow
-              id={item.id}
-              name={item.name}
-              image={item.image}
-              detail={item.detail}
-              draft={section.draft}
-              selected={section.draft ? undefined : ids?.includes(item.id)}
-              onPress={press}
-              onLongPress={longPress}
-            />
-          </Inert>
-        )}
+        emptyText={emptyText}
+        selected={ids}
+        onPress={press}
+        onLongPress={longPress}
       />
 
       {selecting && (
@@ -236,6 +214,51 @@ export function RecipeListScreen() {
     </SafeAreaView>
   );
 }
+
+/** Memoized so that the input does not have to wait for the list. */
+const RecipeList = memo(function RecipeList({
+  sections,
+  emptyText,
+  selected,
+  onPress,
+  onLongPress,
+}: {
+  sections: Section[];
+  /** `undefined` while loading. */
+  emptyText: string | undefined;
+  /** `null` while nothing is being selected. */
+  selected: readonly string[] | null;
+  onPress: (id: string, draft: boolean) => void;
+  onLongPress: (id: string, draft: boolean) => void;
+}) {
+  const styles = useStyles();
+  return (
+    <SectionList
+      sections={sections}
+      extraData={selected}
+      keyExtractor={(row) => row.id}
+      contentContainerStyle={styles.list}
+      stickySectionHeadersEnabled={false}
+      keyboardShouldPersistTaps="handled"
+      ListEmptyComponent={emptyText !== undefined ? <Text style={styles.empty}>{emptyText}</Text> : undefined}
+      renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{section.title}</Text>}
+      renderItem={({ item, section }) => (
+        <Inert when={selected !== null && section.draft}>
+          <RecipeRow
+            id={item.id}
+            name={item.name}
+            image={item.image}
+            detail={item.detail}
+            draft={section.draft}
+            selected={section.draft ? undefined : selected?.includes(item.id)}
+            onPress={onPress}
+            onLongPress={onLongPress}
+          />
+        </Inert>
+      )}
+    />
+  );
+});
 
 /** Memoized with plain values: only rows that show something new render again. */
 const RecipeRow = memo(function RecipeRow({
@@ -266,7 +289,8 @@ const RecipeRow = memo(function RecipeRow({
     >
       {selected !== undefined && <SelectionMark selected={selected} />}
       {image ? (
-        <Image source={{ uri: image }} style={styles.thumbnail} />
+        // Android would otherwise keep the full image of the recipe page in memory for every row.
+        <Image source={{ uri: image }} resizeMethod="resize" style={styles.thumbnail} />
       ) : (
         <View style={[styles.thumbnail, styles.placeholder]}>
           <Ionicons name="restaurant-outline" size={22} color={colors.muted} />

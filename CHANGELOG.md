@@ -20,6 +20,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Scaled amounts are rounded to what you can measure, e.g. “440 g” instead of “438 g” and “5¼ tbsp” instead of “5.25 tbsp”. The page shows how many servings the recipe was written for
 - The labels and pantry setting of an ingredient's item are now under “⋮” → “Item settings”, or a long press away, instead of a tap
 - “Shop” is now called “Add to list”, and “Cooking mode” “Start cooking”
+- The app starts faster, and selecting, searching and typing react faster with many items or recipes
+- The Android app is smaller
 
 ### Fixed
 

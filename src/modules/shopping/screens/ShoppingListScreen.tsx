@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Pressable, ScrollView, SectionList, Text, View } from 'react-native';
@@ -9,6 +9,7 @@ import { createIngredient, useIngredients, useLabels, useLists } from '../../../
 import { BulkEditSheet, ChooseItemSheet } from '../../../catalog/CatalogSheets';
 import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
+import { useHandler } from '../../../core/useHandler';
 import { useInstant } from '../../../core/useInstant';
 import { useI18n } from '../../../i18n';
 import { findIngredient, suggestIngredients } from '../../../lib/catalog';
@@ -61,7 +62,7 @@ export function ShoppingListScreen() {
   const ingredients = useIngredients(hid);
   const labels = useLabels(hid);
   const lists = useLists(hid);
-  const items = useShoppingItems(hid, true);
+  const items = useShoppingItems(hid);
   const recipes = useRecipes(hid);
 
   // The device remembers which list is selected, the lists themselves belong to the household.
@@ -122,7 +123,10 @@ export function ShoppingListScreen() {
   );
   const selection = useSelection(existingKeys);
   useHiddenTabBar(selection.active);
-  const selectedItems = items.data.filter((item) => selection.ids?.includes(rowKey(item.ingredientId, !!item.checkedAt)));
+  const selectedItems = useMemo(() => {
+    const keys = new Set(selection.ids);
+    return items.data.filter((item) => keys.has(rowKey(item.ingredientId, !!item.checkedAt)));
+  }, [items.data, selection.ids]);
 
   const openedGroup = opened
     ? [...view.sections.flatMap((s) => s.groups), ...view.unlabeled, ...view.done].find(
@@ -132,15 +136,11 @@ export function ShoppingListScreen() {
 
   const editList = (id: string) => router.push({ pathname: '/list/[id]', params: { id } });
 
-  const itemsData = items.data;
-  const personId = me.id;
-  const check = useCallback(
-    (ingredientId: string, checked: boolean) => {
-      const group = itemsData.filter((item) => item.ingredientId === ingredientId && !item.checkedAt === checked);
-      setChecked(hid, group, checked, personId);
-    },
-    [hid, itemsData, personId],
-  );
+  // Keeps its identity when the entries change, otherwise every row would render again.
+  const check = useHandler((ingredientId: string, checked: boolean) => {
+    const group = items.data.filter((item) => item.ingredientId === ingredientId && !item.checkedAt === checked);
+    setChecked(hid, group, checked, me.id);
+  });
   const open = useCallback((ingredientId: string, done: boolean) => setOpened({ ingredientId, done }), []);
   const remove = useCallback(
     (entries: WithId<ShoppingItem>[], name?: string) => {
@@ -472,7 +472,9 @@ function AddInput({
   const styles = useStyles();
   const [text, setText] = useState('');
   const { name, amount, unit } = useMemo(() => parseIngredientLine(text), [text]);
-  const suggestions = useMemo(() => suggestIngredients(name, catalog), [name, catalog]);
+  // The input reacts first, the suggestions follow.
+  const wanted = useDeferredValue(name);
+  const suggestions = useMemo(() => suggestIngredients(wanted, catalog), [wanted, catalog]);
 
   function submit(picked?: WithId<Ingredient>) {
     if (onAdd(text, picked)) setText('');

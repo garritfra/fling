@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
@@ -142,7 +142,7 @@ export function ArticlesScreen() {
   const selection = useSelection(existing);
   useHiddenTabBar(selection.active);
 
-  const unlabeledCount = articles.filter((article) => article.labels.length === 0).length;
+  const unlabeledCount = useMemo(() => articles.filter((article) => article.labels.length === 0).length, [articles]);
   const [selected, setFilter] = useFilter(orderedLabels, unlabeledCount, loaded);
 
   // The input and the chips react first, the list below follows.
@@ -164,7 +164,10 @@ export function ArticlesScreen() {
   );
   const visible = useMemo(() => found.filter((article) => inFilter(article, active)), [found, active]);
   const visibleIds = useMemo(() => visible.map((article) => article.ingredient.id), [visible]);
-  const chosen = articles.map((article) => article.ingredient).filter((i) => selection.ids?.includes(i.id));
+  const chosen = useMemo(() => {
+    const ids = new Set(selection.ids);
+    return articles.map((article) => article.ingredient).filter((i) => ids.has(i.id));
+  }, [articles, selection.ids]);
   const open = articles.find((article) => article.ingredient.id === openId);
 
   const openArticle = useCallback((id: string) => {
@@ -412,6 +415,8 @@ const ArticleList = memo(function ArticleList({
     <FlatList
       data={articles}
       extraData={selected}
+      // Half the default: all rendered rows change when a selection starts. Still five screens in each direction.
+      windowSize={11}
       keyExtractor={(article) => article.ingredient.id}
       contentContainerStyle={styles.list}
       keyboardShouldPersistTaps="handled"

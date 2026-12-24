@@ -24,9 +24,9 @@ import type { Undo } from '../../lib/undo';
 
 const itemsCollection = (householdId: string) => householdCollection(householdId, 'shoppingItems');
 
-/** `confirmed`: see `useQuery`. */
-export function useShoppingItems(householdId: string, confirmed = false) {
-  return useQuery(`shoppingItems:${householdId}`, () => itemsCollection(householdId), ShoppingItem, confirmed);
+/** Always `confirmed` (see `useQuery`): the shopping list needs it, and a second variant would be a second listener. */
+export function useShoppingItems(householdId: string) {
+  return useQuery(`shoppingItems:${householdId}`, () => itemsCollection(householdId), ShoppingItem, true);
 }
 
 export interface NewShoppingItem {
