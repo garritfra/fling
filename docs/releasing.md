@@ -1,0 +1,61 @@
+# Releasing
+
+## Test APK
+
+`.github/workflows/android-apk.yml` builds a signed production APK (64-bit ARM) for every push to `main` and
+every version tag. Download it from the artifacts of the
+[latest run](https://github.com/garritfra/fling/actions/workflows/android-apk.yml); GitHub deletes artifacts
+after 90 days by default.
+
+- The APK is signed with the upload key, the Play Store version with the Play app signing key. Android does not
+  install one over the other: uninstall the Play Store version first.
+- Google Sign-In needs the upload key's SHA-1 (shown in the summary of each run) to be registered for
+  `de.garritfra.fling` in the Firebase project `fling-list`.
+
+## Release (Google Play)
+
+GitHub Actions builds and uploads the app with fastlane (`fastlane/Fastfile`). It is signed with the
+upload key of the previous Flutter app; the key and Play credentials are in the repository's secrets.
+
+1. Increase `version` in `package.json` (`npm version <version> --no-git-tag-version`) and `versionCode` in
+   `app.config.ts`. Google Play accepts each `versionCode` only once.
+2. Update `CHANGELOG.md` and commit with the name of the version.
+3. `git tag -a v<version> -m "$(git shortlog <last tag>..HEAD)"` and `git push --follow-tags`.
+4. Pushing the tag starts "Deploy to prod" (rules, indexes, Cloud Functions). Approve it on GitHub and wait
+   for it to finish.
+5. Upload to the beta track: `gh workflow run release-android.yml --ref v<version> -f lane=beta`
+6. Test the beta, then release it to everyone:
+   `gh workflow run release-android.yml --ref v<version> -f lane=promote_to_production`
+7. Create a GitHub release with the version's changelog.
+
+Google Sign-In only works if the SHA-1 of the Play app signing key is registered in the Firebase project
+`fling-list` (it has been since 1.0.0). After that, `firebase/prod/google-services.json` must be
+downloaded again.
+
+The app icon is stored as SVG in `assets/icon-src/`; the PNGs in `assets/images/` are generated from it
+with `rsvg-convert -w 1024 -h 1024`.
+
+Security rules, indexes and Cloud Functions are deployed by GitHub Actions only: to the dev project on every
+push to `main`, to `fling-list` for every version tag after approval. Stages, sign-in and the one-time
+setup are described in [`deployment.md`](deployment.md).
+
+EAS is not set up; `eas.json` only contains a profile for development builds. EAS Update
+(hotfixes without the Play Store) is enabled in `app.config.ts` as soon as `EAS_PROJECT_ID` is set.
+
+## Cloud Functions
+
+The Cloud Functions in `functions/` report additions to the shopping list and delete households that everyone
+has left. CI tests them (`npm run test:functions`) and deploys them together with the rules, see
+[`deployment.md`](deployment.md).
+
+They are a codebase of their own (`notifications`), so deploying them leaves the functions of the old app
+alone. They need the Blaze plan and the Cloud Tasks API.
+
+Households that were left before the functions could delete them need a one-time cleanup, after deploying. It
+signs in with `gcloud auth application-default login`. The first command only lists the households, the second
+one deletes them for good:
+
+```sh
+npm --prefix functions run delete-empty-households -- --project fling-list
+npm --prefix functions run delete-empty-households -- --project fling-list --delete
+```
