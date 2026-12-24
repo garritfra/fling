@@ -1,6 +1,6 @@
 /**
  * One-time cleanup of households that everyone left before `deleteHouseholdWithoutMembers` existed.
- * Only lists them unless `--delete` is given. See "Cloud Functions" in the README.
+ * Only lists them unless `--delete` is given. See "Cloud Functions" in docs/releasing.md.
  */
 import { parseArgs } from 'node:util';
 import { initializeApp } from 'firebase-admin/app';

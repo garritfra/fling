@@ -273,14 +273,21 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - An assignment made by hand stays as long as only the amount changes in the line. If the name changes, the item is derived from the text again.
 - Preparation in the form: one text field, each paragraph is a step. Below it is the number of steps that cooking mode makes of it.
 - The Recipes tab has a search across recipe names and ingredients. Separate labels for recipes will only come with the meal plan.
+- **Recipe view:** one page for deciding, shopping and cooking.
+  - Tapping an ingredient ticks it off. The ticks are only for this visit and are not stored.
+  - If a recipe has several steps, each one shows its ingredients with their amounts.
+  - A recipe without steps offers to add them; there is no button for cooking mode then.
+  - The item sheets of the ingredients (see 6.5) are in the menu under “Item settings”. A long press on an ingredient is the shortcut.
+  - Large browser windows show ingredients and steps next to each other.
 - Scaling servings: every recipe has base servings; scaling happens in the display and when adding to the shopping list.
+  - Scaled amounts are rounded for display to what a kitchen can measure (“440 g”, “5¼ tbsp”). The recipe view says how many servings the recipe is for and leads back to them.
 - **Adding to the shopping list**, directly from the recipes and without a meal plan:
   1. Choose one or more recipes.
   2. Review step: servings per recipe, a checkbox per item. Everything is preselected except pantry items; these are deselected but visible.
   3. If an item is already open on the shopping list, the line says so (“already on the list: 500 g”).
   4. Amounts: identical items of a recipe are added up, piece counts rounded up. Kitchen measures (tbsp, tsp, pinch) and tiny amounts (“2 cloves of garlic”) go on the list without an amount.
   5. One `ShoppingItem` with `source: { type: 'recipe', recipeId }` is created per item and recipe, using the shopping list's function (see 6.2).
-- **Cooking mode:** one step per screen, large type, the display stays on, swipe to the next step. The ingredients of the step are at the top. If the recipe lacks this link, it is determined by matching names in the step text.
+- **Cooking mode:** one step per screen, large type, the display stays on, swipe to the next step. The ingredients of the step are at the top. If the recipe lacks this link, it is determined by matching names in the step text; if several ingredients match the same words, the closest one counts (“canned tomatoes”, not “tomato paste”).
 - Image: link from the schema.org data. The user's own photos only later (requires an image picker, Storage and a new native build).
 - Conceivable later: passing links from the browser to the app via “Share”; pasting a copied recipe text as a whole.
 

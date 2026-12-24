@@ -1,7 +1,7 @@
 name: PR preview (web)
 
 # Publishes the web app of a pull request, with the dev Firebase project, and comments its address. Skipped until the
-# service account is set up, see "Pull request previews" in the README.
+# service account is set up, see "Pull request previews" in docs/development.md.
 on: pull_request
 
 permissions:
