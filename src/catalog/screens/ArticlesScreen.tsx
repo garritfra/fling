@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Label, WithId } from '../../../schema';
 import { useReadySession } from '../../core/session';
 import { useHandler } from '../../core/useHandler';
-import { compareText, useI18n } from '../../i18n';
+import { compareText, useI18n, type Translate } from '../../i18n';
 import { matchedAlias, normalizeName } from '../../lib/catalog';
 import { ALL_LIST_ID, labelsInDefaultOrder } from '../../lib/lists';
 import { useShoppingItems } from '../../modules/shopping/api';
@@ -88,6 +88,44 @@ function useOnList(householdId: string): ReadonlyMap<string, string> | undefined
   }, [data, loaded, language]);
 }
 
+/** The items to show, for the search or else the filter, and what to say about each. */
+function useSections(ingredients: WithId<Ingredient>[], articles: Article[], labels: WithId<Label>[], text: string, filter: string) {
+  const { t } = useI18n();
+  const searching = normalizeName(text) !== '';
+  const search = useMemo(() => searchItems(text, ingredients), [text, ingredients]);
+
+  // A search covers all items: whoever looks for something should not have to know its label.
+  const sections = useMemo((): ArticleSection[] => {
+    if (searching) {
+      const byId = new Map(articles.map((article) => [article.ingredient.id, article]));
+      const toArticles = (found: WithId<Ingredient>[]) => found.flatMap((ingredient) => byId.get(ingredient.id) ?? []);
+      if (search.found.length > 0) return [{ key: 'found', data: toArticles(search.found) }];
+      if (search.resembling.length > 0) return [{ key: 'resembling', title: t('items.didYouMean'), data: toArticles(search.resembling) }];
+      return [];
+    }
+    if (filter === ALL_LIST_ID) return sectionsByLabel(articles, labels, t('labels.none'));
+    const data = articles.filter((article) => article.labels.some((label) => label.id === filter));
+    return data.length > 0 ? [{ key: filter, data }] : [];
+  }, [searching, search, articles, filter, labels, t]);
+
+  /** Why an item was found. If the name says it, the labels are more useful. */
+  const detailOf = useMemo(() => {
+    if (!searching) return undefined;
+    return ({ ingredient, labels: own }: Article) => {
+      const alias = matchedAlias(ingredient, text);
+      return alias ? t('items.alsoKnownAs', { name: alias }) : own.map((label) => label.name).join(' · ');
+    };
+  }, [searching, text, t]);
+
+  return { searching, search, sections, detailOf };
+}
+
+/** Why no item is visible. `newName` is offered for creating, which says enough. */
+function emptyText(t: Translate, searching: boolean, newName: string | undefined, articles: Article[], label?: Label): string {
+  if (searching) return newName ? '' : t('common.noMatches');
+  return articles.length === 0 ? t('items.empty') : t('items.emptyLabel', { name: label?.name ?? '' });
+}
+
 /** The catalog: all items of the household by label. Tapping one opens the item sheet, "+" puts it on the shopping list. */
 export function ArticlesScreen() {
   const { t } = useI18n();
@@ -117,33 +155,9 @@ export function ArticlesScreen() {
   const searchText = useDeferredValue(text);
   const filter = useDeferredValue(selectedFilter);
 
-  const searching = normalizeName(searchText) !== '';
   const unlabeled = useMemo(() => articles.filter((article) => article.labels.length === 0), [articles]);
-  const search = useMemo(() => searchItems(searchText, ingredients.data), [searchText, ingredients.data]);
-  const canCreate = ingredients.loaded && searching && !search.match && !selection.active;
-
-  // A search covers all items: whoever looks for something should not have to know its label.
-  const sections = useMemo((): ArticleSection[] => {
-    if (searching) {
-      const byId = new Map(articles.map((article) => [article.ingredient.id, article]));
-      const toArticles = (found: WithId<Ingredient>[]) => found.flatMap((ingredient) => byId.get(ingredient.id) ?? []);
-      if (search.found.length > 0) return [{ key: 'found', data: toArticles(search.found) }];
-      if (search.resembling.length > 0) return [{ key: 'resembling', title: t('items.didYouMean'), data: toArticles(search.resembling) }];
-      return [];
-    }
-    if (filter === ALL_LIST_ID) return sectionsByLabel(articles, orderedLabels, t('labels.none'));
-    const data = articles.filter((article) => article.labels.some((label) => label.id === filter));
-    return data.length > 0 ? [{ key: filter, data }] : [];
-  }, [searching, search, articles, filter, orderedLabels, t]);
-
-  /** Why an item was found. If the name says it, the labels are more useful. */
-  const detailOf = useMemo(() => {
-    if (!searching) return undefined;
-    return ({ ingredient, labels }: Article) => {
-      const alias = matchedAlias(ingredient, searchText);
-      return alias ? t('items.alsoKnownAs', { name: alias }) : labels.map((label) => label.name).join(' · ');
-    };
-  }, [searching, searchText, t]);
+  const { searching, search, sections, detailOf } = useSections(ingredients.data, articles, orderedLabels, searchText, filter);
+  const newName = ingredients.loaded && searching && !search.match && !selection.active ? searchText.trim() : undefined;
 
   const visibleIds = useMemo(() => sections.flatMap((section) => section.data.map((article) => article.ingredient.id)), [sections]);
   const chosen = useMemo(() => {
@@ -178,39 +192,19 @@ export function ArticlesScreen() {
   }
 
   const showSorting = !searching && filter === ALL_LIST_ID && unlabeled.length > 0;
+  // Kept while they are the same, otherwise the whole list would render again.
   const header = useMemo(
     () =>
       showSorting ? (
-        <Inert when={selection.active}>
-          <Card>
-            <Row
-              title={t('items.unlabeledCount', { count: unlabeled.length })}
-              icon="pricetag-outline"
-              trailing={<Text style={styles.sort}>{t('items.sortShort')}</Text>}
-              onPress={() => setSortingIds(unlabeled.map((article) => article.ingredient.id))}
-            />
-          </Card>
-        </Inert>
+        <UnlabeledRow
+          count={unlabeled.length}
+          inert={selection.active}
+          onSort={() => setSortingIds(unlabeled.map((article) => article.ingredient.id))}
+        />
       ) : undefined,
-    [showSorting, selection.active, unlabeled, styles, t],
+    [showSorting, selection.active, unlabeled],
   );
-  const newName = canCreate ? searchText.trim() : undefined;
-  const footer = useMemo(
-    () =>
-      newName !== undefined ? (
-        <View style={styles.create}>
-          <Card>
-            <Row title={t('items.create', { name: newName })} icon="add" tone="accent" onPress={create} />
-          </Card>
-        </View>
-      ) : undefined,
-    [newName, create, styles, t],
-  );
-
-  let emptyText = '';
-  if (articles.length === 0 && !searching) emptyText = t('items.empty');
-  else if (searching) emptyText = canCreate ? '' : t('common.noMatches');
-  else emptyText = t('items.emptyLabel', { name: orderedLabels.find((label) => label.id === filter)?.name ?? '' });
+  const footer = useMemo(() => (newName ? <CreateRow name={newName} onCreate={create} /> : undefined), [newName, create]);
 
   // Only open once the item is there: one that was just created arrives with the next snapshot.
   const sheet = open && (
@@ -235,7 +229,7 @@ export function ArticlesScreen() {
             {!searching && <FilterBar labels={orderedLabels} selected={selectedFilter} onSelect={setFilter} />}
             <ArticleList
               sections={sections}
-              emptyText={emptyText}
+              emptyText={emptyText(t, searching, newName, articles, orderedLabels.find((label) => label.id === filter))}
               header={header}
               footer={footer}
               detailOf={detailOf}
@@ -256,6 +250,36 @@ export function ArticlesScreen() {
 
       {sortingIds && <ArticleSortingRun householdId={hid} ingredientIds={sortingIds} onClose={() => setSortingIds(null)} />}
     </SafeAreaView>
+  );
+}
+
+/** How many items have no label yet, and the way to change that. */
+function UnlabeledRow({ count, inert, onSort }: { count: number; inert: boolean; onSort: () => void }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <Inert when={inert}>
+      <Card>
+        <Row
+          title={t('items.unlabeledCount', { count })}
+          icon="pricetag-outline"
+          trailing={<Text style={styles.sort}>{t('items.sortShort')}</Text>}
+          onPress={onSort}
+        />
+      </Card>
+    </Inert>
+  );
+}
+
+function CreateRow({ name, onCreate }: { name: string; onCreate: () => void }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <View style={styles.create}>
+      <Card>
+        <Row title={t('items.create', { name })} icon="add" tone="accent" onPress={onCreate} />
+      </Card>
+    </View>
   );
 }
 
