@@ -10,7 +10,15 @@ import { parseRecipeLine } from './ingredientLine';
  */
 
 /** An error with a message that can be shown to the user. */
-export class ImportError extends Error {}
+export class ImportError extends Error {
+  /** `pageLoaded` is false if the page could not be reached at all, which says nothing about the page. */
+  constructor(
+    message: string,
+    readonly pageLoaded = true,
+  ) {
+    super(message);
+  }
+}
 
 const DEFAULT_SERVINGS = 4;
 const FETCH_TIMEOUT_MS = 15_000;
@@ -341,7 +349,7 @@ export async function fetchRecipe(url: string): Promise<SchemaOrgRecipe> {
     html = await response.text();
   } catch (error) {
     if (error instanceof ImportError) throw error;
-    throw new ImportError(t('import.offline'));
+    throw new ImportError(t('import.offline'), false);
   } finally {
     clearTimeout(timeout);
   }

@@ -44,8 +44,8 @@ EAS is not set up; `eas.json` only contains a profile for development builds. EA
 
 ## Cloud Functions
 
-The Cloud Functions in `functions/` report additions to the shopping list and delete households that everyone
-has left. CI tests them (`npm run test:functions`) and deploys them together with the rules, see
+The Cloud Functions in `functions/` report additions to the shopping list, tell the maintainers about new feedback
+and delete households that everyone has left. CI tests them (`npm run test:functions`) and deploys them together with the rules, see
 [`deployment.md`](deployment.md).
 
 They are a codebase of their own (`notifications`), so deploying them leaves the functions of the old app

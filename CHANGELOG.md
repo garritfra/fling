@@ -13,6 +13,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Tap an ingredient of a recipe to tick it off while you cook
 - Each step of a recipe shows the ingredients it needs with their amounts, for the chosen number of servings
 - A recipe without steps offers to add them
+- Give feedback directly in the app, without a GitHub account and also offline. It is anonymous unless you allow a reply by email
+- When a recipe page cannot be imported, send its link with one tap so that we can support it
 
 ### Changed
 
@@ -25,6 +27,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- After an unexpected error, the app offers to try again instead of showing an empty screen
 - Cooking mode no longer lists ingredients that only sound similar, e.g. tomato paste in the step with the canned tomatoes
 
 ## v1.3.0 (2026-12-23)

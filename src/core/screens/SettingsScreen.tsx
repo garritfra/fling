@@ -7,13 +7,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { changeLanguage, languages, useI18n, type Language } from '../../i18n';
 import { useLegacyImport } from '../../legacy/LegacyImport';
 import { Card, Row, Section } from '../../ui/components';
-import { Alert } from '../../ui/messages';
 import { Sheet } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import { signOut } from '../auth';
-import { openFeedback } from '../feedback';
 import { hasNotifications, useNotificationPermission } from '../notifications';
 import { useReadySession } from '../session';
+import { FeedbackSheet } from './FeedbackSheet';
 
 /** Each language is listed under its own name, so it can be found in any setting. */
 const languageNames: Record<Language, string> = { en: 'English', de: 'Deutsch' };
@@ -28,6 +27,7 @@ export function SettingsScreen() {
   const legacy = useLegacyImport();
   const notifications = useNotificationPermission();
   const [choosingLanguage, setChoosingLanguage] = useState(false);
+  const [givingFeedback, setGivingFeedback] = useState(false);
 
   return (
     <>
@@ -70,8 +70,8 @@ export function SettingsScreen() {
               title={t('feedback.give')}
               detail={t('feedback.text')}
               icon="chatbubble-ellipses-outline"
-              trailing={<Ionicons name="open-outline" size={18} color={colors.muted} />}
-              onPress={() => openFeedback().catch(() => Alert.alert(t('feedback.title'), t('feedback.failed')))}
+              chevron
+              onPress={() => setGivingFeedback(true)}
             />
             {legacy.available.length > 0 && (
               <Row
@@ -100,6 +100,7 @@ export function SettingsScreen() {
         </Text>
       </ScrollView>
 
+      {givingFeedback && <FeedbackSheet onClose={() => setGivingFeedback(false)} />}
       {choosingLanguage && (
         <Sheet title={t('language.title')} onClose={() => setChoosingLanguage(false)}>
           <Card>

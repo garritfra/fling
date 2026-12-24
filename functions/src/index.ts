@@ -6,6 +6,7 @@ import { logger, setGlobalOptions } from 'firebase-functions';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/firestore';
 import { onTaskDispatched } from 'firebase-functions/tasks';
 import { addToBurst, type Burst } from './burst.js';
+import { feedbackMessage, type FeedbackData } from './feedback.js';
 import { deleteEmptyHousehold, isEmptyHousehold } from './households.js';
 import { addedMessage, type AddedItem, type Person } from './message.js';
 
@@ -71,6 +72,24 @@ export const notifyAboutAddedItems = onTaskDispatched<{ householdId: string }>(
     await send(messages);
   },
 );
+
+/** Tells the maintainers about new feedback: everyone with a document `maintainers/{uid}`, created by hand. */
+export const notifyAboutFeedback = onDocumentCreated('feedback/{feedbackId}', async (event) => {
+  const feedback = event.data?.data() as FeedbackData | undefined;
+  if (!feedback) return;
+  const maintainers = await db.collection('maintainers').listDocuments();
+  const messages = await Promise.all(
+    maintainers.map(async ({ id: uid }) => {
+      const devices = await db.collection(`users/${uid}/devices`).get();
+      return devices.docs.map((device): TokenMessage => ({
+        token: device.id,
+        notification: feedbackMessage(feedback, device.get('language') === 'de' ? 'de' : 'en'),
+        data: { uid },
+      }));
+    }),
+  );
+  await send(messages.flat());
+});
 
 async function messagesFor(householdId: string, itemIds: string[]): Promise<TokenMessage[]> {
   const household = db.doc(`households/${householdId}`);

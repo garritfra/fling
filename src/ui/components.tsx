@@ -18,6 +18,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -252,6 +253,22 @@ export function Row({
     >
       {content}
     </Pressable>
+  );
+}
+
+/** Shows the state of a `Row` with the role `switch`. The row itself is the switch. */
+export function Toggle({ value }: { value: boolean }) {
+  const colors = useColors();
+  return (
+    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
+      <Switch
+        value={value}
+        trackColor={{ true: colors.primary, false: colors.muted }}
+        thumbColor="#FFFFFF"
+        // react-native-web has its own color for the thumb of a switch that is on.
+        {...(Platform.OS === 'web' && { activeThumbColor: '#FFFFFF' })}
+      />
+    </View>
   );
 }
 
