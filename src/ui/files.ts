@@ -1,7 +1,8 @@
 import { Directory, File } from 'expo-file-system';
 
 export interface PickedFile {
-  name: string;
+  /** Android does not always tell the name, e.g. for the “Downloads” shortcut. */
+  name?: string;
   bytes: Uint8Array;
 }
 
@@ -9,7 +10,9 @@ export interface PickedFile {
 export async function pickFile(): Promise<PickedFile | undefined> {
   const picked = await File.pickFileAsync();
   if (picked.canceled) return undefined;
-  return { name: picked.result.name, bytes: await picked.result.bytes() };
+  // The end of the address is either the name or only an internal number ("msf:1000").
+  const { name } = picked.result;
+  return { ...(/\.\w+$/.test(name) ? { name } : {}), bytes: await picked.result.bytes() };
 }
 
 /** Asks for a folder and saves the file there. `false` if the user closes the picker. */
@@ -17,8 +20,9 @@ export async function saveFile(name: string, mimeType: string, content: Uint8Arr
   let folder: Directory;
   try {
     folder = await Directory.pickDirectoryAsync();
-  } catch {
-    return false;
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ERR_PICKER_CANCELLED') return false;
+    throw e;
   }
   folder.createFile(name, mimeType).write(content);
   return true;

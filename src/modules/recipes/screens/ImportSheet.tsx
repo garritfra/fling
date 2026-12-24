@@ -41,12 +41,13 @@ export function ImportSheet({
       const url = normalizeUrl(text);
       if (url) {
         if (!readsLinks) throw new ImportError(t('import.noLinks'));
-        onImported({ recipes: [{ recipe: await fetchRecipe(url), leftOut: { tags: [], headings: [] } }], unreadable: [] }, url);
+        const recipe = await fetchRecipe(url);
+        onImported({ fromFile: false, recipes: [{ recipe, leftOut: { tags: [], headings: [] } }], unreadable: [] }, url);
         return;
       }
       const recipes = recipesFromText(text);
       if (recipes.length === 0) throw new ImportError(t('import.unknownText'));
-      onImported({ recipes, unreadable: [] });
+      onImported({ fromFile: false, recipes, unreadable: [] });
     });
 
   const chooseFile = () =>
@@ -54,7 +55,9 @@ export function ImportSheet({
       const file = await pickFile();
       if (!file) return;
       const result = recipesFromFile(file.name, file.bytes);
-      if (result.recipes.length === 0) throw new ImportError(t('import.unknownFile', { name: file.name }));
+      if (result.recipes.length === 0) {
+        throw new ImportError(file.name ? t('import.unknownFile', { name: file.name }) : t('import.unknownUnnamed'));
+      }
       onImported(result);
     });
 

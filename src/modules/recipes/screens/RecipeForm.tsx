@@ -72,7 +72,7 @@ export function RecipeForm({
   catalog: WithId<Ingredient>[];
   onSave: (recipe: Omit<Recipe, 'createdAt'>) => void;
   danger?: DangerAction;
-  /** Only when creating: as long as nothing is typed, the form offers the import from a link. */
+  /** Only when creating: as long as nothing is typed, the form offers the import. */
   onImport?: () => void;
   /** Only for a draft: what was in the source but cannot be saved. */
   leftOut?: RecipeDraft['leftOut'];

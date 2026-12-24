@@ -27,7 +27,7 @@ const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
 const TIME = /^(?:time|zeit):\s*(\d+)\s*min\.?$/i;
 const SOURCE = /^(?:source|quelle):\s*(.+)$/i;
 
-export function isRecipeMd(text: string): boolean {
+function isRecipeMd(text: string): boolean {
   const lines = text.trim().split(/\r?\n/);
   return /^#\s+\S/.test(lines[0]) && lines.some((line) => RULE.test(line));
 }

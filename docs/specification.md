@@ -60,7 +60,7 @@ These rules apply to the core and every module:
 3. **Modules refer to people (`personId`), never directly to accounts (`uid`).**
 4. **Modules do not change data of other modules.** The only exception: the shopping list provides a defined function for adding entries, which recipes and the meal plan use (see 6.2).
    The one-time import from the old app (see 6.6) is not a module and creates items, entries and recipes directly.
-5. **Everything that comes from outside (URL import, n8n) starts as a draft** and is reviewed before it is saved. Anything created by hand and the user's own templates from the old app are saved directly, as is what the user asks an assistant to add (see 6.7).
+5. **Everything that comes from outside (link, text or file import, n8n) is reviewed before it is saved.** It starts as a draft, except for a file or text with several recipes: these share one review and are then saved directly, with undo (see 6.3). Anything created by hand and the user's own templates from the old app are saved directly, as is what the user asks an assistant to add (see 6.7).
 
 ## 5. Data model (Firestore)
 
@@ -256,10 +256,20 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 ### 6.3 Recipes
 
-- Recipes are created **by hand or by URL import**. The main path is typing on the phone; the import is the secondary path. Saved recipes can be edited.
-- **Creating:** The plus in the Recipes tab immediately opens the empty form with the cursor in the name. As long as nothing has been typed, the header offers “Import from link”; after that, “Save” takes its place.
-- **Import by URL, entirely in the app:** load the HTML, read the schema.org JSON-LD, split the ingredient lines with the shared parser, map them to the catalog. The result is a draft that is reviewed in the same form.
-- **One shared form** is used for creating, for reviewing a draft and for editing. Only what comes from outside starts as a draft; recipes created by hand are saved directly. When a draft is accepted, the recipe gets the ID of the draft.
+- Recipes are created **by hand or by import**. The main path is typing on the phone; the import is the secondary path. Saved recipes can be edited.
+- **Creating:** The plus in the Recipes tab immediately opens the empty form with the cursor in the name. As long as nothing has been typed, the header offers “Import recipes”; after that, “Save” takes its place.
+- **Import, entirely in the app:** one field takes a link or a copied recipe, and a button next to it opens a file. Nobody has to choose a format; the app recognizes it.
+  - Link: load the HTML and read the schema.org JSON-LD. Not available in the browser, which does not let a website read the pages of another one.
+  - Text or file: RecipeMD, schema.org JSON or a saved recipe page. Archives: Nextcloud Cookbook (`.zip`), Paprika (`.paprikarecipes`) and Fling's own export.
+  - All of them become a schema.org/Recipe. The ingredient lines are split with the shared parser and mapped to the catalog.
+  - **One recipe** becomes a draft that is reviewed in the same form.
+  - **Several recipes** share one review: a list to choose from, how many new items they add, and which files could not be read. Recipes the household already has (same name or same link) are listed separately and deselected. The chosen ones are saved directly, along with their new items; undo removes both.
+  - Tags and headings such as “Dough” have no field yet. The review lists them as “Not imported”, so that nothing goes missing silently.
+- **Export:** a single recipe from its menu (“Share recipe”), several from the selection (“Export”). Selecting all of them is also the way to a backup.
+  - One recipe: as text to send, as a RecipeMD file or as a schema.org JSON file. Several: one `.zip` with a `recipe.json` per folder, laid out like the folder of Nextcloud Cookbook, or one with RecipeMD files.
+  - RecipeMD has no field for the total time and the source. They are written as lines of the description (“Time: 35 min”) and read back from there.
+  - Amounts are exported as written, for the saved servings. Labels, pantry settings and links to items stay in the household.
+- **One shared form** is used for creating, for reviewing a draft and for editing. Only a recipe that comes from outside starts as a draft; recipes created by hand are saved directly. When a draft is accepted, the recipe gets the ID of the draft.
   - One page, no forced steps. It looks like the recipe it creates: name, ingredients with the servings in their heading, preparation. Everything optional is in one block at the end.
   - The keyboard leads through it: Enter in the name jumps to the ingredients, Enter in an ingredient or a step creates the next one, Enter in an empty ingredient jumps to the preparation.
   - Optional fields: total time (in minutes; “1:15” is converted), source (link or free text such as “Cookbook, p. 84”), note. An imported image can be removed there.
@@ -291,7 +301,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   5. One `ShoppingItem` with `source: { type: 'recipe', recipeId }` is created per item and recipe, using the shopping list's function (see 6.2).
 - **Cooking mode:** one step per screen, large type, the display stays on, swipe to the next step. The ingredients of the step are at the top. If the recipe lacks this link, it is determined by matching names in the step text; if several ingredients match the same words, the closest one counts (“canned tomatoes”, not “tomato paste”).
 - Image: link from the schema.org data. The user's own photos only later (requires an image picker, Storage and a new native build).
-- Conceivable later: passing links from the browser to the app via “Share”; pasting a copied recipe text as a whole.
+- Conceivable later: passing links and files from other apps to Fling via “Share”.
 
 ### 6.4 Meal plan
 
@@ -380,7 +390,7 @@ Assistants on the phone, such as Gemini, can use the app through Android AppFunc
 
 ### Contract
 
-**Every source provides a schema.org/Recipe as JSON-LD.** URL import, n8n photo parsing and all later sources use the same format. Connecting a new source always means: generate a schema.org/Recipe and store it as a draft. Recipes created by hand are saved in the same format, but without a draft.
+**Every source provides a schema.org/Recipe as JSON-LD.** The import, n8n photo parsing and all later sources use the same format. Connecting a new source always means: generate a schema.org/Recipe and store it as a draft (several from one file: see 6.3). Recipes created by hand are saved in the same format, but without a draft.
 
 ### Stored fields
 
@@ -420,7 +430,9 @@ interface RecipeDraft {
   recipe: SchemaOrgRecipe & { ext: RecipeExtension };
   source:
     | { type: 'url'; url: string }
+    | { type: 'file'; name?: string }   // chosen file or pasted text
     | { type: 'n8n'; input: 'image' | 'text' | 'url' | 'search' };
+  leftOut?: { tags: string[]; headings: string[] };  // in the source, but without a field in Fling
   status: 'pending' | 'accepted' | 'discarded';
   createdAt: Timestamp;
 }

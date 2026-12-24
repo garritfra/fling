@@ -9,7 +9,9 @@ import { parseRecipeMd, toRecipeMd, type ImportedRecipe, type LeftOut, type Reci
 /** Import and export of recipes as text and files. Everything ends up as a schema.org/Recipe, like the import from a link. */
 
 export interface ImportResult {
-  /** File name, missing for pasted text. */
+  /** Whether it was a file or pasted text. */
+  fromFile: boolean;
+  /** Not known for every file. */
   fileName?: string;
   recipes: ImportedRecipe[];
   /** Names of files that look like a recipe but could not be read. */
@@ -87,22 +89,30 @@ export function recipesFromText(input: string): ImportedRecipe[] {
 
 const RECIPE_FILE = /\.(?:json|md|markdown|html?|paprikarecipe)$/i;
 
-function readFile(name: string, bytes: Uint8Array): ImportedRecipe[] {
-  if (/\.paprikarecipe$/i.test(name)) return [fromPaprika(JSON.parse(strFromU8(gunzipSync(bytes))))];
+function readFile(bytes: Uint8Array): ImportedRecipe[] {
+  // Only Paprika compresses single recipes.
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return [fromPaprika(JSON.parse(strFromU8(gunzipSync(bytes))))];
   return recipesFromText(strFromU8(bytes));
 }
 
 /** Reads a single recipe file or an archive with many (Nextcloud Cookbook, Paprika, Fling's own export). */
-export function recipesFromFile(fileName: string, bytes: Uint8Array): ImportResult {
-  const result: ImportResult = { fileName, recipes: [], unreadable: [] };
-  const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b;
-  const files = zipped ? unzipSync(bytes, { filter: ({ name }) => RECIPE_FILE.test(name) }) : { [fileName]: bytes };
+export function recipesFromFile(fileName: string | undefined, bytes: Uint8Array): ImportResult {
+  const result: ImportResult = { fromFile: true, ...(fileName ? { fileName } : {}), recipes: [], unreadable: [] };
+  let files: Record<string, Uint8Array> = { [fileName ?? '']: bytes };
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    try {
+      files = unzipSync(bytes, { filter: ({ name }) => RECIPE_FILE.test(name) });
+    } catch {
+      // The archive is damaged.
+      return result;
+    }
+  }
   for (const [path, content] of Object.entries(files)) {
     const parts = path.split('/');
     const base = parts[parts.length - 1];
     if (base.startsWith('.') || parts[0] === '__MACOSX') continue;
     try {
-      const found = readFile(base, content);
+      const found = readFile(content);
       if (found.length > 0) result.recipes.push(...found);
       else result.unreadable.push(path);
     } catch {
@@ -129,6 +139,13 @@ export interface ImportPlan {
   recipes: Omit<Recipe, 'createdAt'>[];
   /** Items that do not exist yet, with the ids the recipes refer to. */
   items: WithId<Ingredient>[];
+}
+
+/** The part of the plan for the chosen recipes, with only the items these need. */
+export function planFor(plan: ImportPlan, chosen: (index: number) => boolean): ImportPlan {
+  const recipes = plan.recipes.filter((_, index) => chosen(index));
+  const used = new Set(recipes.flatMap((recipe) => recipe.ext.ingredients.map((entry) => entry.ingredientId)));
+  return { recipes, items: plan.items.filter((item) => used.has(item.id)) };
 }
 
 /** Assigns all ingredients without asking. An item that is created for one recipe is found by the next ones. */

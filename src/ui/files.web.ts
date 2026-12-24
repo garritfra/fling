@@ -1,5 +1,5 @@
 export interface PickedFile {
-  name: string;
+  name?: string;
   bytes: Uint8Array;
 }
 

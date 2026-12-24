@@ -33,8 +33,13 @@ export function RecipeNewScreen() {
       return;
     }
     const [{ recipe, leftOut }] = result.recipes;
-    // What comes from outside starts as a draft and is only saved after the review.
-    const id = createDraft(household.id, buildDraftRecipe(recipe, ingredients.data), url ? { type: 'url', url } : { type: 'file', ...(result.fileName ? { name: result.fileName } : {}) }, leftOut);
+    // A single recipe from outside starts as a draft and is only saved after the review.
+    const id = createDraft(
+      household.id,
+      buildDraftRecipe(recipe, ingredients.data),
+      url ? { type: 'url', url } : { type: 'file', ...(result.fileName ? { name: result.fileName } : {}) },
+      leftOut,
+    );
     router.replace({ pathname: '/recipe-draft/[id]', params: { id } });
   }
 

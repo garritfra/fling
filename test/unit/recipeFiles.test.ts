@@ -1,7 +1,7 @@
 import { gzipSync, strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { Recipe } from '../../schema';
-import { planImport, recipesFromFile, recipesFromText, toJson, toZip } from '../../src/modules/recipes/recipeFiles';
+import { planFor, planImport, recipesFromFile, recipesFromText, toJson, toZip } from '../../src/modules/recipes/recipeFiles';
 import { toRecipeMd } from '../../src/modules/recipes/recipeMd';
 
 // The example of the RecipeMD project.
@@ -89,6 +89,16 @@ describe('Files', () => {
     expect(unreadable).toEqual(['broken.json']);
   });
 
+  it('does not depend on the file name, which Android does not always tell', () => {
+    const paprika = gzipSync(strToU8(JSON.stringify({ name: 'Chili', ingredients: '1 onion' })));
+    expect(recipesFromFile(undefined, paprika).recipes[0].recipe.name).toBe('Chili');
+    expect(recipesFromFile(undefined, strToU8(`\uFEFF${guacamole}`)).recipes[0].recipe.name).toBe('Guacamole');
+  });
+
+  it('finds nothing in a damaged archive', () => {
+    expect(recipesFromFile('Recipes.zip', toZip([curry]).slice(0, 60)).recipes).toEqual([]);
+  });
+
   it('creates an item once for several recipes', () => {
     let id = 0;
     const recipes = recipesFromText(JSON.stringify([
@@ -98,5 +108,8 @@ describe('Files', () => {
     const plan = planImport(recipes, [], () => `new${id++}`);
     expect(plan.items.map((i) => i.name)).toEqual(['Onion', 'Salt']);
     expect(plan.recipes[1].ext.ingredients[0].ingredientId).toBe(plan.recipes[0].ext.ingredients[0].ingredientId);
+    // Only what the chosen recipes need.
+    expect(planFor(plan, (index) => index === 0).items.map((i) => i.name)).toEqual(['Onion']);
+    expect(planFor(plan, (index) => index === 1).items.map((i) => i.name)).toEqual(['Onion', 'Salt']);
   });
 });

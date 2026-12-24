@@ -7,7 +7,7 @@ import { useQuery } from '../../core/useQuery';
 import { normalizeName } from '../../lib/catalog';
 import type { Undo } from '../../lib/undo';
 import { addShoppingItems } from '../shopping/api';
-import { planImport } from './recipeFiles';
+import { planImport, type ImportPlan } from './recipeFiles';
 import type { ShoppingCandidate } from './shopping';
 
 /**
@@ -32,7 +32,7 @@ export function usePendingDrafts(householdId: string) {
   );
 }
 
-/** Everything that comes from outside starts as a draft. Returns the ID immediately. */
+/** A recipe that comes from outside starts as a draft. Returns the ID immediately. */
 export function createDraft(
   householdId: string,
   recipe: RecipeDraft['recipe'],
@@ -80,13 +80,18 @@ export function createRecipe(householdId: string, recipe: Omit<Recipe, 'createdA
   return ref.id;
 }
 
+/** What importing these recipes would save. Nothing is written yet. */
+export function planRecipes(householdId: string, recipes: SchemaOrgRecipe[], catalog: WithId<Ingredient>[]): ImportPlan {
+  const itemsCollection = householdCollection(householdId, 'ingredients');
+  return planImport(recipes, catalog, () => doc(itemsCollection).id);
+}
+
 /**
  * Saves several recipes that were reviewed together, along with the items they need. Undo removes both,
  * because nobody asked for the items on their own.
  */
-export function importRecipes(householdId: string, recipes: SchemaOrgRecipe[], catalog: WithId<Ingredient>[]): Undo {
+export function importRecipes(householdId: string, plan: ImportPlan): Undo {
   const itemsCollection = householdCollection(householdId, 'ingredients');
-  const plan = planImport(recipes, catalog, () => doc(itemsCollection).id);
   const items = plan.items.map(({ id, ...item }) => ({ ref: doc(itemsCollection, id), data: item }));
   const saved = plan.recipes.map((recipe) => ({
     ref: doc(recipesCollection(householdId)),

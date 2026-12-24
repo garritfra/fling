@@ -29,7 +29,11 @@ export function ExportSheet({
   });
 
   async function save(name: string, mimeType: string, content: Uint8Array | string) {
-    if (await saveFile(name, mimeType, content)) showToast(t('export.saved', { name }));
+    try {
+      if (await saveFile(name, mimeType, content)) showToast(t('export.saved', { name }));
+    } catch {
+      showToast(t('export.failed', { name }));
+    }
   }
 
   const actions: MenuAction[] = single
