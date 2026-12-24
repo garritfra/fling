@@ -1,8 +1,8 @@
 name: Deploy to prod
 
-# Security rules, indexes and Cloud Functions for the real project. Runs for every version tag, before
-# the app is released, and waits for approval (environment "prod"). Start it by hand for a fix that
-# cannot wait for a release: `gh workflow run deploy-prod.yml --ref main`.
+# Runs for every version tag: deploys security rules, indexes and Cloud Functions to the real project, then
+# uploads the app to the beta track of Google Play. Start it by hand for a fix of the former that cannot wait
+# for a release: `gh workflow run deploy-prod.yml --ref main`.
 on:
   push:
     tags: ['v*']
@@ -24,3 +24,14 @@ jobs:
     with:
       stage: prod
       force: ${{ inputs.force == true }}
+
+  # The app may need the new rules and functions, so it only follows once they are deployed.
+  release-android:
+    needs: deploy
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-android.yml
+    with:
+      lane: beta
+    secrets: inherit

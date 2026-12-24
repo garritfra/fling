@@ -5,7 +5,7 @@
 | local | emulators | `dev` (project ID only) | `npm run emulators` + `npm run start:emulator` | never |
 | tests | emulators | `demo-fling` | `npm run test:rules`, `npm run test:functions` | never |
 | dev | `sunny-emblem-184106` | `dev` | development builds, pull request previews | on every push to `main` |
-| prod | `fling-list` | `prod` | the released app | on every version tag, after approval |
+| prod | `fling-list` | `prod` | the released app | on every version tag |
 
 A deploy consists of the security rules, the indexes and the Cloud Functions of the codebase `notifications`:
 `firebase deploy --only firestore,functions:notifications`. It runs in
@@ -15,13 +15,14 @@ a commit that passed CI.
 
 - **dev** follows `main`. Pull request previews run against it, so the rules of a pull request only apply
   there once it is merged.
-- **prod** is deployed when a version tag (`v*`) is pushed, before the app is uploaded. The run waits until
-  it is approved in the GitHub environment `prod`. Rules and functions must therefore keep working with the
-  app version that is still in the store.
+- **prod** is deployed when a version tag (`v*`) is pushed, without approval. The same run then uploads the
+  app to the beta track of Google Play. Rules and functions must keep working with the app version that is
+  still in the store.
 - A fix that cannot wait for a release: `gh workflow run deploy-prod.yml --ref main`.
 - Without `--force`, a deploy fails if it would delete a function or if a function with a retry policy
   (`retry: true`) is new. For prod, start the deploy by hand with it:
-  `gh workflow run deploy-prod.yml --ref <tag or main> -f force=true`. For dev, deploy once from your computer:
+  `gh workflow run deploy-prod.yml --ref <tag or main> -f force=true`. With a tag, this uploads the app too.
+  For dev, deploy once from your computer:
   `npx firebase deploy --only functions:notifications --project dev --force`.
 
 ### Web app
@@ -32,7 +33,7 @@ change that needs new rules therefore needs a deploy to prod right after merging
 
 This is the one deploy with a stored key: the repository secret `FIREBASE_SERVICE_ACCOUNT_FLING_LIST`, a key of the
 service account `github-action-339972678@fling-list.iam.gserviceaccount.com`. The accounts without a key only work in
-the GitHub environment `prod`, which would ask for approval each time.
+the GitHub environment `prod`, which this job does not use.
 
 ## Signing in to Google Cloud
 
@@ -91,9 +92,9 @@ gh variable set GCP_SERVICE_ACCOUNT --env "$STAGE" --repo "$REPO" --body "$SA"
 
 Then, in the browser:
 
-1. **Protect the environments.** GitHub → Settings → Environments: for `prod`, add yourself under "Required
-   reviewers" and limit "Deployment branches and tags" to the branch `main` and the tags `v*`; for `dev`,
-   limit it to `main`.
+1. **Protect the environments.** GitHub → Settings → Environments: limit "Deployment branches and tags" to
+   the branch `main` and the tags `v*` for `prod`, and to `main` for `dev`. Leave "Required reviewers" off, or
+   every deploy waits for approval.
 2. **Prepare a project for the functions.** They need the Blaze plan and these APIs, which the deploy account
    may not turn on itself:
    `gcloud services enable cloudfunctions.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com run.googleapis.com eventarc.googleapis.com pubsub.googleapis.com cloudtasks.googleapis.com cloudbilling.googleapis.com firebaseextensions.googleapis.com --project <project ID>`.
