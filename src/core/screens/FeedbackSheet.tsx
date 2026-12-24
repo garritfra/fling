@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useI18n } from '../../i18n';
 import { MAX_FEEDBACK_LENGTH } from '../../lib/feedback';
-import { Button, Card, Input, Row, Toggle } from '../../ui/components';
+import { Button, Card, Input, SwitchRow } from '../../ui/components';
 import { Alert, showToast } from '../../ui/messages';
 import { afterClosing, Sheet } from '../../ui/sheets';
 import { createStyles, spacing } from '../../ui/theme';
@@ -63,14 +63,7 @@ export function FeedbackSheet({ crash, onClose }: { crash?: Error; onClose: () =
         />
         {email && (
           <Card>
-            <Row
-              title={t('feedback.mayReply')}
-              detail={email}
-              accessibilityRole="switch"
-              checked={mayReply}
-              trailing={<Toggle value={mayReply} />}
-              onPress={() => setMayReply(!mayReply)}
-            />
+            <SwitchRow title={t('feedback.mayReply')} detail={email} value={mayReply} onChange={setMayReply} />
           </Card>
         )}
         <Text style={styles.muted}>{t(crash ? 'crash.included' : 'feedback.included')}</Text>

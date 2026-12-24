@@ -219,8 +219,8 @@ export function Row({
   tone?: 'accent' | 'danger';
   disabled?: boolean;
   loading?: boolean;
-  accessibilityRole?: 'button' | 'radio' | 'switch';
-  /** For `radio` and `switch`. */
+  accessibilityRole?: 'button' | 'radio' | 'switch' | 'checkbox';
+  /** For `radio`, `switch` and `checkbox`. */
   checked?: boolean;
   onPress?: () => void;
 }) {
@@ -256,19 +256,30 @@ export function Row({
   );
 }
 
-/** Shows the state of a `Row` with the role `switch`. The row itself is the switch. */
-export function Toggle({ value }: { value: boolean }) {
+/** A `Row` that is a switch as a whole. The control on the right only shows its state. */
+export function SwitchRow({ value, onChange, ...row }: Pick<ComponentProps<typeof Row>, 'title' | 'detail' | 'icon'> & {
+  value: boolean;
+  onChange: (value: boolean) => void;
+}) {
   const colors = useColors();
   return (
-    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-      <Switch
-        value={value}
-        trackColor={{ true: colors.primary, false: colors.muted }}
-        thumbColor="#FFFFFF"
-        // react-native-web has its own color for the thumb of a switch that is on.
-        {...(Platform.OS === 'web' && { activeThumbColor: '#FFFFFF' })}
-      />
-    </View>
+    <Row
+      {...row}
+      accessibilityRole="switch"
+      checked={value}
+      trailing={
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
+          <Switch
+            value={value}
+            trackColor={{ true: colors.primary, false: colors.muted }}
+            thumbColor="#FFFFFF"
+            // react-native-web has its own color for the thumb of a switch that is on.
+            {...(Platform.OS === 'web' && { activeThumbColor: '#FFFFFF' })}
+          />
+        </View>
+      }
+      onPress={() => onChange(!value)}
+    />
   );
 }
 

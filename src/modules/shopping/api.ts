@@ -42,14 +42,17 @@ export function addShoppingItems(
   items: NewShoppingItem[],
   source: ShoppingSource,
   createdBy: string,
-): void {
+): Undo {
   const batch = writeBatch(db);
   const createdAt = Timestamp.now();
-  for (const item of items) {
+  const refs = items.map((item) => {
     const entry: ShoppingItem = { ...item, source, createdAt, createdBy, checkedAt: null };
-    batch.set(doc(itemsCollection(householdId)), entry);
-  }
+    const ref = doc(itemsCollection(householdId));
+    batch.set(ref, entry);
+    return ref;
+  });
   fireAndForget(batch.commit());
+  return () => writeAll(refs.map((ref) => (undoing) => void undoing.delete(ref)));
 }
 
 /** Removes all entries of a meal plan entry. Manual entries are not touched. */

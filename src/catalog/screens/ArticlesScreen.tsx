@@ -1,16 +1,22 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Label, WithId } from '../../../schema';
+import { FeedbackLink } from '../../core/screens/FeedbackLink';
 import { useReadySession } from '../../core/session';
+import { useHandler } from '../../core/useHandler';
 import { compareText, useI18n, type Translate } from '../../i18n';
-import { findIngredient, normalizeName } from '../../lib/catalog';
-import { labelsInDefaultOrder } from '../../lib/lists';
-import { Button, Input } from '../../ui/components';
+import { matchedAlias, normalizeName } from '../../lib/catalog';
+import { ALL_LIST_ID, labelsInDefaultOrder } from '../../lib/lists';
+import { useShoppingItems } from '../../modules/shopping/api';
+import { formatTotals, groupByIngredient } from '../../modules/shopping/grouping';
+import { Card, Input, Row } from '../../ui/components';
+import { useLayout } from '../../ui/layout';
 import { afterClosing } from '../../ui/sheets';
 import {
+  Inert,
   SelectButton,
   SelectionActions,
   SelectionHeader,
@@ -19,36 +25,14 @@ import {
   type Selection,
 } from '../../ui/selection';
 import { createStyles, spacing, useColors } from '../../ui/theme';
-import { useArticleActions } from '../actions';
-import { ArticleSheet, ArticleSortingRun } from '../ArticleSheet';
+import { useAddToList, useArticleActions } from '../actions';
+import { ArticleSheet } from '../ArticleSheet';
+import { ArticleSortingRun } from '../ArticleSortingRun';
 import { BulkEditSheet, KeepSheet } from '../CatalogSheets';
 import { createIngredient, useIngredients, useLabels, useLists } from '../api';
-import { ALL, inFilter, filterName, FilterBar, type Filter } from './ArticleFilter';
-import { ArticleList, type Article } from './ArticleList';
-
-/** Matches by name and aliases; `query` is already normalized. */
-function matchesQuery(ingredient: Ingredient, query: string): boolean {
-  return [ingredient.nameNormalized, ...ingredient.aliases].some((name) => name.includes(query));
-}
-
-/** Why no item is visible, and what to do about it. Empty while there are some. */
-function emptyText(
-  t: Translate,
-  { total, found, visible, query, canCreate, filterName }: {
-    total: number;
-    found: number;
-    visible: number;
-    query: string;
-    canCreate: boolean;
-    filterName?: string;
-  },
-): string {
-  if (visible > 0) return '';
-  if (total === 0) return t('items.empty');
-  if (!query) return t('items.emptyLabel', { name: filterName ?? '' });
-  if (filterName && found > 0) return t('items.matchesInAll', { name: filterName });
-  return canCreate ? t('items.canCreate') : t('common.noMatches');
-}
+import { searchItems } from '../search';
+import { FilterBar } from './ArticleFilter';
+import { ArticleList, sectionsByLabel, type Article, type ArticleSection } from './ArticleList';
 
 /** All items by name, with their labels in the order of the list "All". */
 function useArticles(householdId: string) {
@@ -77,32 +61,82 @@ function useArticles(householdId: string) {
   return { ingredients, orderedLabels, articles, loaded };
 }
 
-/** The selected filter. Falls back to "All" once it is gone (label deleted, everything sorted). */
-function useFilter(labels: WithId<Label>[], unlabeledCount: number, loaded: boolean): [Filter, (filter: Filter) => void] {
-  const [filter, setFilter] = useState<Filter>(ALL);
+/** The selected label, or `ALL_LIST_ID`. Falls back to that once the label is gone. */
+function useFilter(labels: WithId<Label>[], loaded: boolean): [string, (labelId: string) => void] {
+  const [filter, setFilter] = useState(ALL_LIST_ID);
   // Filter preselected from elsewhere (e.g. label management). `at` tells apart two visits with the same label.
   const params = useLocalSearchParams<{ label?: string; at?: string }>();
   const request = params.label ? `${params.label}:${params.at ?? ''}` : null;
   const [applied, setApplied] = useState<string | null>(null);
   if (request && request !== applied) {
     setApplied(request);
-    setFilter({ type: 'label', labelId: params.label as string });
+    setFilter(params.label as string);
   }
 
-  const gone =
-    (filter.type === 'label' && !labels.some((label) => label.id === filter.labelId)) ||
-    (filter.type === 'unlabeled' && unlabeledCount === 0);
-  if (loaded && gone) setFilter(ALL);
-  return [gone ? ALL : filter, setFilter];
+  const gone = filter !== ALL_LIST_ID && !labels.some((label) => label.id === filter);
+  if (loaded && gone) setFilter(ALL_LIST_ID);
+  return [gone ? ALL_LIST_ID : filter, setFilter];
 }
 
-/** The catalog: all items of the household, filtered by label. Editing happens in the item sheet. */
+/** What is open on the shopping list: the amounts by item. `undefined` while loading. */
+function useOnList(householdId: string): ReadonlyMap<string, string> | undefined {
+  const { language } = useI18n();
+  const { data, loaded } = useShoppingItems(householdId);
+  return useMemo(() => {
+    if (!loaded) return undefined;
+    const groups = groupByIngredient(data.filter((item) => !item.checkedAt), new Map());
+    return new Map(groups.map((group) => [group.ingredientId, formatTotals(group.totals, language)]));
+  }, [data, loaded, language]);
+}
+
+/** The items to show, for the search or else the filter, and what to say about each. */
+function useSections(ingredients: WithId<Ingredient>[], articles: Article[], labels: WithId<Label>[], text: string, filter: string) {
+  const { t } = useI18n();
+  const searching = normalizeName(text) !== '';
+  const search = useMemo(() => searchItems(text, ingredients), [text, ingredients]);
+
+  // A search covers all items: whoever looks for something should not have to know its label.
+  const sections = useMemo((): ArticleSection[] => {
+    if (searching) {
+      const byId = new Map(articles.map((article) => [article.ingredient.id, article]));
+      const toArticles = (found: WithId<Ingredient>[]) => found.flatMap((ingredient) => byId.get(ingredient.id) ?? []);
+      if (search.found.length > 0) return [{ key: 'found', data: toArticles(search.found) }];
+      if (search.resembling.length > 0) return [{ key: 'resembling', title: t('items.didYouMean'), data: toArticles(search.resembling) }];
+      return [];
+    }
+    if (filter === ALL_LIST_ID) return sectionsByLabel(articles, labels, t('labels.none'));
+    const data = articles.filter((article) => article.labels.some((label) => label.id === filter));
+    return data.length > 0 ? [{ key: filter, data }] : [];
+  }, [searching, search, articles, filter, labels, t]);
+
+  /** Why an item was found. If the name says it, the labels are more useful. */
+  const detailOf = useMemo(() => {
+    if (!searching) return undefined;
+    return ({ ingredient, labels: own }: Article) => {
+      const alias = matchedAlias(ingredient, text);
+      return alias ? t('items.alsoKnownAs', { name: alias }) : own.map((label) => label.name).join(' · ');
+    };
+  }, [searching, text, t]);
+
+  return { searching, search, sections, detailOf };
+}
+
+/** Why no item is visible. `newName` is offered for creating, which says enough. */
+function emptyText(t: Translate, searching: boolean, newName: string | undefined, articles: Article[], label?: Label): string {
+  if (searching) return newName ? '' : t('common.noMatches');
+  return articles.length === 0 ? t('items.empty') : t('items.emptyLabel', { name: label?.name ?? '' });
+}
+
+/** The catalog: all items of the household by label. Tapping one opens the item sheet, "+" puts it on the shopping list. */
 export function ArticlesScreen() {
   const { t } = useI18n();
   const styles = useStyles();
+  const { split } = useLayout();
   const { household } = useReadySession();
   const hid = household.id;
   const { ingredients, orderedLabels, articles, loaded } = useArticles(hid);
+  const onList = useOnList(hid);
+  const addToList = useAddToList(hid);
 
   const [text, setText] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -116,28 +150,17 @@ export function ArticlesScreen() {
   const selection = useSelection(existing);
   useHiddenTabBar(selection.active);
 
-  const unlabeledCount = useMemo(() => articles.filter((article) => article.labels.length === 0).length, [articles]);
-  const [selected, setFilter] = useFilter(orderedLabels, unlabeledCount, loaded);
+  const [selectedFilter, setFilter] = useFilter(orderedLabels, loaded);
 
   // The input and the chips react first, the list below follows.
   const searchText = useDeferredValue(text);
-  const active = useDeferredValue(selected);
+  const filter = useDeferredValue(selectedFilter);
 
-  const query = normalizeName(searchText);
-  // The same matching as when adding to the shopping list: whatever it finds is not created twice.
-  const match = useMemo(() => findIngredient(searchText, ingredients.data), [searchText, ingredients.data]);
-  const canCreate = ingredients.loaded && query !== '' && !match;
+  const unlabeled = useMemo(() => articles.filter((article) => article.labels.length === 0), [articles]);
+  const { searching, search, sections, detailOf } = useSections(ingredients.data, articles, orderedLabels, searchText, filter);
+  const newName = ingredients.loaded && searching && !search.match && !selection.active ? searchText.trim() : undefined;
 
-  // A singular/plural match ("onions" → "onion") does not contain the input literally but belongs here.
-  const found = useMemo(
-    () =>
-      articles.filter(
-        ({ ingredient }) => !query || ingredient.id === match?.id || matchesQuery(ingredient, query),
-      ),
-    [articles, query, match?.id],
-  );
-  const visible = useMemo(() => found.filter((article) => inFilter(article, active)), [found, active]);
-  const visibleIds = useMemo(() => visible.map((article) => article.ingredient.id), [visible]);
+  const visibleIds = useMemo(() => sections.flatMap((section) => section.data.map((article) => article.ingredient.id)), [sections]);
   const chosen = useMemo(() => {
     const ids = new Set(selection.ids);
     return articles.map((article) => article.ingredient).filter((i) => ids.has(i.id));
@@ -148,61 +171,126 @@ export function ArticlesScreen() {
     Keyboard.dismiss();
     setOpenId(id);
   }, []);
-
-  function create() {
-    const id = createIngredient(hid, searchText);
-    setText('');
-    openArticle(id);
-  }
-
-  const noItemsText = emptyText(t, {
-    total: articles.length,
-    found: found.length,
-    visible: visible.length,
-    query,
-    canCreate,
-    filterName: filterName(t, active, orderedLabels),
+  const close = useCallback(() => setOpenId(null), []);
+  const add = useHandler((id: string) => {
+    const ingredient = ingredients.data.find((i) => i.id === id);
+    if (ingredient) addToList(ingredient);
   });
 
+  const create = useHandler(() => {
+    const id = createIngredient(hid, text);
+    setText('');
+    openArticle(id);
+  });
+
+  /** Enter: opens the item that is clearly meant, creates one if there is nothing like it. */
+  function submit() {
+    if (!ingredients.loaded || selection.active || !normalizeName(text)) return;
+    const { match, found, resembling } = searchItems(text, ingredients.data);
+    const target = match ?? (found.length === 1 ? found[0] : undefined);
+    if (target) openArticle(target.id);
+    else if (found.length === 0 && resembling.length === 0) create();
+  }
+
+  const showSorting = !searching && filter === ALL_LIST_ID && unlabeled.length > 0;
+  // Kept while they are the same, otherwise the whole list would render again.
+  const header = useMemo(
+    () =>
+      showSorting ? (
+        <UnlabeledRow
+          count={unlabeled.length}
+          inert={selection.active}
+          onSort={() => setSortingIds(unlabeled.map((article) => article.ingredient.id))}
+        />
+      ) : undefined,
+    [showSorting, selection.active, unlabeled],
+  );
+  const footer = useMemo(() => {
+    if (newName) return <CreateRow name={newName} onCreate={create} />;
+    return selection.active ? undefined : <FeedbackLink />;
+  }, [newName, create, selection.active]);
+
+  // Only open once the item is there: one that was just created arrives with the next snapshot.
+  const sheet = open && (
+    <ArticleSheet
+      // Starts over with every item, also next to the list, where it stays open.
+      key={open.ingredient.id}
+      householdId={hid}
+      ingredientId={open.ingredient.id}
+      docked={split}
+      onClose={close}
+    />
+  );
+
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <Header selection={selection} visible={visibleIds} canSelect={articles.length > 0} />
+    <SafeAreaView style={[styles.screen, split && styles.split]} edges={['top']}>
+      <View style={styles.main}>
+        <Header selection={selection} visible={visibleIds} canSelect={articles.length > 0} />
+        <Search text={text} onChange={setText} onSubmit={submit} />
 
-      <Search
-        text={text}
-        onChange={setText}
-        newName={canCreate && !selection.active ? searchText.trim() : undefined}
-        onCreate={create}
-      />
+        {loaded && (
+          <>
+            {!searching && <FilterBar labels={orderedLabels} selected={selectedFilter} onSelect={setFilter} />}
+            <ArticleList
+              sections={sections}
+              emptyText={emptyText(t, searching, newName, articles, orderedLabels.find((label) => label.id === filter))}
+              header={header}
+              footer={footer}
+              detailOf={detailOf}
+              onList={onList}
+              openId={split ? open?.ingredient.id : undefined}
+              selected={selection.ids}
+              onPress={selection.active ? selection.toggle : openArticle}
+              onLongPress={selection.active ? selection.toggle : selection.start}
+              onAdd={add}
+            />
+          </>
+        )}
 
-      {loaded && (
-        <>
-          <FilterBar labels={orderedLabels} unlabeledCount={unlabeledCount} selected={selected} onSelect={setFilter} />
+        <ArticleSelection householdId={hid} selection={selection} chosen={chosen} />
+      </View>
 
-          {active.type === 'unlabeled' && visible.length > 0 && !selection.active && (
-            <View style={styles.sorting}>
-              <Button title={t('items.sort')} onPress={() => setSortingIds(visible.map((article) => article.ingredient.id))} />
-            </View>
-          )}
-
-          <ArticleList
-            articles={visible}
-            emptyText={noItemsText}
-            selected={selection.ids}
-            onPress={selection.active ? selection.toggle : openArticle}
-            onLongPress={selection.active ? selection.toggle : selection.start}
-          />
-        </>
-      )}
-
-      <ArticleSelection householdId={hid} selection={selection} chosen={chosen} />
-
-      {/* Only open once the item is there: one that was just created arrives with the next snapshot. */}
-      {open && <ArticleSheet householdId={hid} ingredientId={open.ingredient.id} onClose={() => setOpenId(null)} />}
+      {split ? <SidePanel hint={t('items.openHint')}>{sheet}</SidePanel> : sheet}
 
       {sortingIds && <ArticleSortingRun householdId={hid} ingredientIds={sortingIds} onClose={() => setSortingIds(null)} />}
     </SafeAreaView>
   );
+}
+
+/** How many items have no label yet, and the way to change that. */
+function UnlabeledRow({ count, inert, onSort }: { count: number; inert: boolean; onSort: () => void }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <Inert when={inert}>
+      <Card>
+        <Row
+          title={t('items.unlabeledCount', { count })}
+          icon="pricetag-outline"
+          trailing={<Text style={styles.sort}>{t('items.sortShort')}</Text>}
+          onPress={onSort}
+        />
+      </Card>
+    </Inert>
+  );
+}
+
+function CreateRow({ name, onCreate }: { name: string; onCreate: () => void }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <View style={styles.create}>
+      <Card>
+        <Row title={t('items.create', { name })} icon="add" tone="accent" onPress={onCreate} />
+      </Card>
+    </View>
+  );
+}
+
+/** Large windows show the item next to the list. */
+function SidePanel({ hint, children }: { hint: string; children: ReactNode }) {
+  const styles = useStyles();
+  return <View style={styles.panel}>{children || <Text style={styles.panelHint}>{hint}</Text>}</View>;
 }
 
 function Header({ selection, visible, canSelect }: { selection: Selection; visible: string[]; canSelect: boolean }) {
@@ -223,7 +311,7 @@ function Header({ selection, visible, canSelect }: { selection: Selection; visib
             accessibilityLabel={t('labels.manage')}
             onPress={() => router.push('/labels')}
           >
-            <Ionicons name="pricetags-outline" size={26} color={colors.primary} />
+            <Ionicons name="options-outline" size={26} color={colors.primary} />
           </Pressable>
         </>
       )}
@@ -231,34 +319,30 @@ function Header({ selection, visible, canSelect }: { selection: Selection; visib
   );
 }
 
-function Search({
-  text,
-  onChange,
-  newName,
-  onCreate,
-}: {
-  text: string;
-  onChange: (text: string) => void;
-  /** Offered for creating, if there is no such item yet. */
-  newName?: string;
-  onCreate: () => void;
-}) {
+function Search({ text, onChange, onSubmit }: { text: string; onChange: (text: string) => void; onSubmit: () => void }) {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   return (
     <View style={styles.search}>
       <Input
+        style={styles.searchInput}
         value={text}
         onChangeText={onChange}
         placeholder={t('items.searchOrCreate')}
+        accessibilityLabel={t('items.searchOrCreate')}
         returnKeyType="search"
-        clearButtonMode="while-editing"
+        onSubmitEditing={onSubmit}
       />
-      {newName !== undefined && (
-        <Pressable style={styles.create} accessibilityRole="button" onPress={onCreate}>
-          <Ionicons name="add-circle-outline" size={22} color={colors.primary} />
-          <Text style={styles.createText}>{t('items.create', { name: newName })}</Text>
+      <Ionicons style={styles.searchIcon} name="search" size={20} color={colors.muted} />
+      {text !== '' && (
+        <Pressable
+          style={styles.clear}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.clearSearch')}
+          onPress={() => onChange('')}
+        >
+          <Ionicons name="close" size={20} color={colors.muted} />
         </Pressable>
       )}
     </View>
@@ -338,15 +422,15 @@ const useStyles = createStyles((colors) => ({
   },
   icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.s },
   title: { flex: 1, fontSize: 28, fontWeight: '700', color: colors.text },
-  search: { paddingHorizontal: spacing.l, paddingTop: spacing.l, gap: spacing.s },
-  create: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.s,
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    padding: spacing.m,
-  },
-  createText: { flex: 1, fontSize: 17, color: colors.primary },
-  sorting: { paddingHorizontal: spacing.l, paddingTop: spacing.m },
+  // Wider rows are hard to read.
+  split: { flexDirection: 'row', width: '100%', maxWidth: 1140, marginHorizontal: 'auto' },
+  main: { flex: 1 },
+  panel: { width: 420, borderLeftWidth: 1, borderLeftColor: colors.border, backgroundColor: colors.background },
+  panelHint: { margin: 'auto', color: colors.muted },
+  search: { justifyContent: 'center', marginHorizontal: spacing.l, marginTop: spacing.s },
+  searchInput: { paddingHorizontal: 40 },
+  searchIcon: { position: 'absolute', left: spacing.m, pointerEvents: 'none' },
+  clear: { position: 'absolute', right: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  sort: { fontSize: 16, fontWeight: '600', color: colors.primary },
+  create: { marginTop: spacing.l },
 }));

@@ -15,12 +15,18 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - A recipe without steps offers to add them
 - Give feedback directly in the app, at the end of each tab or in the settings, without a GitHub account and also offline. It is anonymous unless you allow a reply by email
 - When a recipe page cannot be imported, send its link with one tap so that we can support it
+- Put items on the shopping list right from the “Items” tab with “+”. Items that are already on it have a check mark
+- The search in “Items” recognizes typing mistakes and says under which other name it found an item
 
 ### Changed
 
 - The recipe page is tidier: ingredients in one list with the servings next to them, and the name stays visible while scrolling. Large windows show ingredients and steps side by side
 - Scaled amounts are rounded to what you can measure, e.g. “440 g” instead of “438 g” and “5¼ tbsp” instead of “5.25 tbsp”. The page shows how many servings the recipe was written for
 - The labels and pantry setting of an ingredient's item are now under “⋮” → “Item settings”, or a long press away, instead of a tap
+- “Items” is sorted by label instead of alphabetically, and more items fit on the screen. Large windows show the opened item next to the list
+- An item looks the same wherever you open it: its place on the shopping list, labels, other names, pantry and recipes at a glance. Renaming, merging and deleting are under “⋮”
+- “Sort into labels” takes one tap per item
+- When merging duplicates, the item you opened now stays, instead of the one you choose
 - “Shop” is now called “Add to list”, and “Cooking mode” “Start cooking”
 - The app starts faster, and selecting, searching and typing react faster with many items or recipes
 - The Android app is smaller
@@ -28,6 +34,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - After an unexpected error, the app offers to try again instead of showing an empty screen
+- Opening the items of a label from “Labels” shows which filter is active
 - Cooking mode no longer lists ingredients that only sound similar, e.g. tomato paste in the step with the canned tomatoes
 
 ## v1.3.0 (2026-12-23)

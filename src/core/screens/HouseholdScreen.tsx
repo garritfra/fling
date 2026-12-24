@@ -7,7 +7,7 @@ import type { Household, Invite, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
 import { modules } from '../../modules';
-import { Button, Card, Row, Section, Toggle } from '../../ui/components';
+import { Button, Card, Row, Section, SwitchRow } from '../../ui/components';
 import { Alert } from '../../ui/messages';
 import { shareText } from '../../ui/share';
 import { afterClosing, NameSheet, Sheet } from '../../ui/sheets';
@@ -222,15 +222,13 @@ export function HouseholdScreen() {
               .map((m) => {
                 const active = household.activeModules.includes(m.id);
                 return (
-                  <Row
+                  <SwitchRow
                     key={m.id}
                     title={t(m.titleKey)}
                     detail={t('household.moduleText', { name: t(m.titleKey) })}
                     icon={m.icon}
-                    accessibilityRole="switch"
-                    checked={active}
-                    trailing={<Toggle value={active} />}
-                    onPress={() => setModuleActive(household.id, m.id, !active)}
+                    value={active}
+                    onChange={(value) => setModuleActive(household.id, m.id, value)}
                   />
                 );
               })}
