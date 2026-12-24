@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useLayoutEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { BackHandler, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';

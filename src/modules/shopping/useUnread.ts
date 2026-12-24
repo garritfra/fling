@@ -5,6 +5,9 @@ import type { ShoppingItem, WithId } from '../../../schema';
 import { useDeviceValue } from '../../core/deviceStorage';
 import { markSeen, unreadEntries } from '../../lib/unread';
 
+/** Always the same object, so that the list does not render again while there is nothing new. */
+const none: Set<string> = new Set();
+
 /** Whether the screen is visible: its tab is selected and the app is in the foreground. */
 function useVisible(): boolean {
   const focused = useIsFocused();
@@ -42,8 +45,8 @@ export function useUnread(
     if (next !== stored) setStored(next);
   }, [visit, storageKey, confirmed, stored, items, shownIds, setStored]);
 
-  return useMemo(
-    () => new Set(unreadEntries(items, visit?.seen ?? null, personId).map((item) => item.ingredientId)),
-    [items, visit, personId],
-  );
+  return useMemo(() => {
+    const unread = unreadEntries(items, visit?.seen ?? null, personId);
+    return unread.length > 0 ? new Set(unread.map((item) => item.ingredientId)) : none;
+  }, [items, visit, personId]);
 }

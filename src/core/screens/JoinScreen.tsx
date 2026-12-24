@@ -19,7 +19,7 @@ export function JoinScreen() {
 
   // The household created automatically on first sign-in is silently discarded on joining if it is
   // still empty. Users with several households created them on purpose.
-  const items = useShoppingItems(household.id, true);
+  const items = useShoppingItems(household.id);
   const ingredients = useIngredients(household.id, true);
   const recipes = useRecipes(household.id, true);
   const discardCurrent =

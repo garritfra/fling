@@ -4,11 +4,14 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useIngredients, useLabels, useLists } from '../catalog/api';
 import { reportFatalError } from '../core/crashReporting';
 import { NotificationSetup } from '../core/notifications';
-import { SessionProvider, useSession } from '../core/session';
+import { SessionProvider, usePeople, useSession } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
 import { LegacyImportProvider } from '../legacy/LegacyImport';
+import { useRecipes } from '../modules/recipes/api';
+import { useShoppingItems } from '../modules/shopping/api';
 import { EmulatorBadge } from '../ui/EmulatorBadge';
 import { useLayout } from '../ui/layout';
 import { MessageHost } from '../ui/messages';
@@ -19,6 +22,32 @@ import { UndoBar } from '../ui/UndoBar';
 export const unstable_settings = { anchor: '(tabs)' };
 
 SplashScreen.preventAutoHideAsync();
+
+/**
+ * When the app starts, loads what the tabs show as soon as the household is known. Otherwise, loading
+ * would only begin once the navigator and the first screen have rendered.
+ *
+ * Not after signing in: the server does not know a household that was just created and would reject this.
+ */
+function Preload() {
+  const { status, household } = useSession();
+  /** The household the app started with, `undefined` while unknown. */
+  const [startedWith, setStartedWith] = useState<string | null>();
+  // Derived state: update while rendering instead of in an effect.
+  if (startedWith === undefined && (household || status !== 'loading')) setStartedWith(household?.id ?? null);
+  return household && household.id === startedWith ? <HouseholdData householdId={household.id} /> : null;
+}
+
+function HouseholdData({ householdId }: { householdId: string }) {
+  // First, because the app only opens once they are known.
+  usePeople(householdId);
+  useIngredients(householdId);
+  useLabels(householdId);
+  useLists(householdId);
+  useShoppingItems(householdId);
+  useRecipes(householdId);
+  return null;
+}
 
 function RootNavigator() {
   const { status } = useSession();
@@ -102,6 +131,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <SessionProvider>
         <StatusBar style="auto" />
+        <Preload />
         <RootNavigator />
       </SessionProvider>
     </GestureHandlerRootView>
