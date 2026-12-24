@@ -1,8 +1,8 @@
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usesEmulator } from '../core/firebase';
+import { usesEmulator } from './firebase';
 import { useI18n } from '../i18n';
-import { createStyles, spacing } from './theme';
+import { createStyles, spacing } from '../ui/theme';
 
 /** Shown above all screens while the app talks to the local Firebase emulators, so that it is not mistaken for real data. */
 export function EmulatorBadge() {

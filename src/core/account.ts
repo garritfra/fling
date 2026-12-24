@@ -1,6 +1,5 @@
 import { deleteUser, type User } from '@react-native-firebase/auth';
 import { arrayRemove, collection, getDocsFromServer, query, where } from '@react-native-firebase/firestore';
-import { deleteLegacyData } from '../legacy/api';
 import { forgetGoogleAccount, reauthenticate, signOut } from './auth';
 import { deleteDevices } from './devices';
 import { commitInBatches, db, type Batch } from './firebase';
@@ -29,7 +28,7 @@ async function leaveSharedHousehold(householdId: string, uid: string): Promise<v
   ]);
 }
 
-async function deleteUserData(uid: string): Promise<void> {
+async function deleteUserData(uid: string, deleteLegacyData: (uid: string) => Promise<void>): Promise<void> {
   const invites = await getDocsFromServer(query(collection(db, 'invites'), where('createdBy', '==', uid)));
   await commitInBatches(invites.docs.map((d) => (batch) => void batch.delete(d.ref)));
   await deleteDevices(uid);
@@ -59,12 +58,18 @@ export class IncompleteDeletionError extends Error {}
  *
  * The user confirms who they are first: Firebase only deletes accounts with a recent sign-in, and
  * that must not fail after the data is gone.
+ *
+ * `deleteLegacyData` deletes what the old app stored. It is passed in because the core does not know the import.
  */
-export async function deleteAccount(user: User, password: string): Promise<boolean> {
+export async function deleteAccount(
+  user: User,
+  password: string,
+  deleteLegacyData: (uid: string) => Promise<void>,
+): Promise<boolean> {
   if (!(await reauthenticate(user, password))) return false;
   deletingUid = user.uid;
   try {
-    await deleteUserData(user.uid);
+    await deleteUserData(user.uid, deleteLegacyData);
     await deleteUser(user);
   } catch (error) {
     console.warn('Account deletion failed', error);

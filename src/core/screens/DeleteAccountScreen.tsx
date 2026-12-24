@@ -2,6 +2,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useI18n } from '../../i18n';
+import { deleteLegacyData } from '../../legacy/api';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid } from '../../ui/components';
 import { Alert, showToast } from '../../ui/messages';
@@ -25,7 +26,7 @@ export function DeleteAccountScreen() {
   async function submit() {
     setDeleting(true);
     try {
-      const done = await deleteAccount(user, password);
+      const done = await deleteAccount(user, password, deleteLegacyData);
       if (done) showToast(t('account.deleted'), true);
     } catch (error) {
       const key = error instanceof IncompleteDeletionError ? 'account.deleteIncomplete' : authErrorKey(error);

@@ -1,7 +1,7 @@
 import { Timestamp, doc, getDocsFromServer, writeBatch } from '@react-native-firebase/firestore';
 import type { Label, List } from '../../schema';
-import { db } from '../core/firebase';
-import { householdCollection, householdRef } from '../core/paths';
+import { db } from './firebase';
+import { householdCollection, householdRef } from './paths';
 import { t } from '../i18n/core';
 import { legacyCategoryLabelIds, seedLabels, seedList } from '../lib/seed';
 

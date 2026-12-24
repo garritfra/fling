@@ -15,7 +15,7 @@ import {
   writeBatch,
 } from '@react-native-firebase/firestore';
 import { Invite, type Household, type Person, type WithId } from '../../schema';
-import { seedNewHousehold } from '../catalog/seed';
+import { seedNewHousehold } from './seed';
 import { t } from '../i18n/core';
 import { adminsOf } from '../lib/households';
 import { db, fireAndForget } from './firebase';

@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Household, Person, type WithId } from '../../schema';
 import { isDeletingAccount } from './account';
 import { auth, db } from './firebase';
-import { migrateHouseholdToLabels } from '../catalog/seed';
+import { migrateHouseholdToLabels } from './seed';
 import { needsEmailVerification } from '../lib/emailVerification';
 import { openHouseholds, pickHousehold } from '../lib/households';
 import { activeHouseholdKey, useDeviceValue } from './deviceStorage';
