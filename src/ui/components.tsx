@@ -295,6 +295,7 @@ export function Stepper({ value, onChange, min = 1 }: { value: number; onChange:
   return (
     <View style={styles.stepper}>
       <Pressable
+        accessibilityRole="button"
         accessibilityLabel={t('stepper.less')}
         hitSlop={8}
         disabled={value <= min}
@@ -304,7 +305,13 @@ export function Stepper({ value, onChange, min = 1 }: { value: number; onChange:
         <Text style={styles.stepperSign}>−</Text>
       </Pressable>
       <Text style={styles.stepperValue}>{value}</Text>
-      <Pressable accessibilityLabel={t('stepper.more')} hitSlop={8} onPress={() => step(1)} style={styles.stepperButton}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('stepper.more')}
+        hitSlop={8}
+        onPress={() => step(1)}
+        style={styles.stepperButton}
+      >
         <Text style={styles.stepperSign}>+</Text>
       </Pressable>
     </View>

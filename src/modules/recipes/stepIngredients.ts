@@ -68,9 +68,27 @@ export function ingredientsByStep(
   });
 
   return steps.map((step) => {
-    const stepWords = [...new Set(words(step.text))];
-    return keywordsPerIngredient.flatMap((ingredientKeywords, index) =>
-      ingredientKeywords.some((keyword) => stepWords.some((word) => wordsMatch(keyword, word))) ? [index] : [],
+    // How many words in a row belong to the ingredient, for each word of the step.
+    const phrases = step.text.split(/[,.;:()\n]+/).map(words);
+    const runs = keywordsPerIngredient.map((ingredientKeywords) =>
+      phrases.flatMap((phrase) =>
+        runLengths(phrase.map((word) => ingredientKeywords.some((keyword) => wordsMatch(keyword, word)))),
+      ),
     );
+    // "Canned tomatoes" in the text are not also the "tomato paste": for each word, the longest match wins.
+    const longest = (position: number) => Math.max(...runs.map((run) => run[position]));
+    return runs.flatMap((run, index) => (run.some((length, i) => length > 0 && length === longest(i)) ? [index] : []));
+  });
+}
+
+/** [true, true, false, true] -> [2, 2, 0, 1] */
+function runLengths(matches: boolean[]): number[] {
+  return matches.map((match, i) => {
+    if (!match) return 0;
+    let start = i;
+    let end = i;
+    while (matches[start - 1]) start--;
+    while (matches[end + 1]) end++;
+    return end - start + 1;
   });
 }

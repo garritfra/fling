@@ -50,6 +50,19 @@ describe('Ingredients per step', () => {
     expect(ingredientsByStep(r, [])).toEqual([[], []]);
   });
 
+  it('prefers the ingredient that matches the text more closely', () => {
+    const r = recipe(
+      ['3 tbsp tomato paste', '800 g canned tomatoes'],
+      ['Stir in the tomato paste.', 'Add the canned tomatoes.', 'Add the canned tomatoes and the tomato paste.', 'Stir the tomatoes.'],
+    );
+    expect(ingredientsByStep(r, [])).toEqual([[0], [1], [0, 1], [0, 1]]);
+  });
+
+  it('keeps an ingredient that is also mentioned on its own', () => {
+    const r = recipe(['1 onion', '2 spring onions'], ['Chop the spring onions.', 'Fry the spring onions and the onion.', 'Add the onion, spring onions and salt.']);
+    expect(ingredientsByStep(r, [])).toEqual([[1], [0, 1], [0, 1]]);
+  });
+
   it('uses the links from the recipe if there are any', () => {
     const r = recipe(['300 g flour', '2 eggs'], ['Mix the flour and eggs.', 'Bake.'], [[1], undefined]);
     expect(ingredientsByStep(r, [])).toEqual([[], [0]]);
