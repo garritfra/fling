@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Ingredient, WithId } from '../../schema';
 import {
   findIngredient,
+  matchedAlias,
   mergedAliases,
   mergedLabelIds,
+  misspelledIngredients,
   nameOwner,
   newIngredient,
   normalizeName,
@@ -128,5 +130,50 @@ describe('nameOwner', () => {
     expect(nameOwner('Free-range eggs', catalog, 'milk')?.id).toBe('egg');
     expect(nameOwner('Milk', catalog, 'milk')).toBeUndefined();
     expect(nameOwner('Mil', catalog, 'egg')).toBeUndefined();
+  });
+});
+
+describe('Typing mistakes', () => {
+  const catalog = [ing('avocado', 'Avocado'), ing('tomato', 'Tomatoes'), ing('onion', 'Zwiebeln'), ing('egg', 'Ei'), ing('ice', 'Eis'), ing('milk', 'Milk')];
+  const names = (text: string) => misspelledIngredients(text, catalog).map((i) => i.name);
+
+  it.each([
+    ['Avocdo', 'Avocado'],
+    ['avcoado', 'Avocado'],
+    ['Tomatos', 'Tomatoes'],
+    ['Zwibeln', 'Zwiebeln'],
+    ['Mikl', 'Milk'],
+  ])('%s is probably %s', (text, name) => {
+    expect(names(text)).toEqual([name]);
+  });
+
+  it('also looks at aliases', () => {
+    expect(misspelledIngredients('scalions', [ing('onion', 'Spring onions', ['scallions'])]).map((i) => i.id)).toEqual(['onion']);
+  });
+
+  it('leaves short and really different names alone', () => {
+    expect(names('Eia')).toEqual([]);
+    expect(names('Butter')).toEqual([]);
+    expect(names('Potatoes')).toEqual([]);
+    expect(names('')).toEqual([]);
+  });
+
+  it('puts the closest name first', () => {
+    const similar = [ing('b', 'Kartoffeln'), ing('a', 'Kartoffel')];
+    expect(misspelledIngredients('Kartofel', similar).map((i) => i.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('Why an item was found', () => {
+  const tomatoes = ing('can', 'Canned tomatoes', ['chopped tomatoes', 'tinned tomatoes']);
+
+  it('names the alias that matches', () => {
+    expect(matchedAlias(tomatoes, 'Tinned')).toBe('tinned tomatoes');
+  });
+
+  it('says nothing if the name matches or nothing does', () => {
+    expect(matchedAlias(tomatoes, 'tomatoes')).toBeUndefined();
+    expect(matchedAlias(tomatoes, 'milk')).toBeUndefined();
+    expect(matchedAlias(tomatoes, '')).toBeUndefined();
   });
 });

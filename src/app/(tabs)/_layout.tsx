@@ -10,7 +10,7 @@ export default function TabsLayout() {
   const colors = useColors();
   const { household } = useReadySession();
   const { t } = useI18n();
-  const { wide, columnBesideSidebar } = useLayout();
+  const { wide, split, columnBesideSidebar } = useLayout();
 
   return (
     <Tabs screenOptions={{
@@ -42,6 +42,8 @@ export default function TabsLayout() {
         name="articles"
         options={{
           title: t('nav.articles'),
+          // Uses the whole width for the list and the opened item.
+          ...(split && { sceneStyle: { backgroundColor: colors.background } }),
           tabBarIcon: ({ color, size }) => <Ionicons name="pricetags-outline" color={color as string} size={size} />,
         }}
       />

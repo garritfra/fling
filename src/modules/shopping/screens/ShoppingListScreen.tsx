@@ -4,9 +4,10 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, ShoppingItem, WithId } from '../../../../schema';
-import { ArticleSheet, ArticleSortingRun } from '../../../catalog/ArticleSheet';
+import { ArticleSheet } from '../../../catalog/ArticleSheet';
+import { ArticleSortingRun } from '../../../catalog/ArticleSortingRun';
 import { createIngredient, useIngredients, useLabels, useLists } from '../../../catalog/api';
-import { BulkEditSheet, ChooseItemSheet } from '../../../catalog/CatalogSheets';
+import { BulkEditSheet } from '../../../catalog/CatalogSheets';
 import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
 import { useHandler } from '../../../core/useHandler';
@@ -17,7 +18,6 @@ import { parseIngredientLine } from '../../../lib/parseIngredientLine';
 import { offerUndo } from '../../../lib/undo';
 import { Chip } from '../../../ui/components';
 import { showToast } from '../../../ui/messages';
-import { afterClosing } from '../../../ui/sheets';
 import {
   Inert,
   SelectButton,
@@ -29,12 +29,11 @@ import {
 } from '../../../ui/selection';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useRecipes } from '../../recipes/api';
-import { addShoppingItems, deleteShoppingItems, reassignShoppingItems, setChecked, useShoppingItems } from '../api';
+import { addShoppingItems, deleteShoppingItems, setChecked, useShoppingItems } from '../api';
 import { useUnread } from '../useUnread';
-import { buildListView, formatTotals } from '../grouping';
+import { buildListView } from '../grouping';
 import { AddInput } from './AddInput';
 import { GroupList, rowKey, type Section } from './GroupList';
-import { OpenedEntries } from './OpenedEntries';
 
 export function ShoppingListScreen() {
   const { t } = useI18n();
@@ -46,7 +45,8 @@ export function ShoppingListScreen() {
   const labels = useLabels(hid);
   const lists = useLists(hid);
   const items = useShoppingItems(hid);
-  const recipes = useRecipes(hid);
+  // Loaded ahead for the item sheet, so that it can name the recipes right away.
+  useRecipes(hid);
 
   // The device remembers which list is selected, the lists themselves belong to the household.
   const [storedListId, setListId] = useDeviceValue(`fling:list:${hid}`);
@@ -60,8 +60,6 @@ export function ShoppingListScreen() {
 
   /** Opened item sheet: the item, and whether it is about its open or its done entries. */
   const [opened, setOpened] = useState<{ ingredientId: string; done: boolean } | null>(null);
-  /** Entries that are being moved to another item. */
-  const [moving, setMoving] = useState<WithId<ShoppingItem>[] | null>(null);
   const [sorting, setSorting] = useState<string[] | null>(null);
 
   const orderedLabelIds = useMemo(
@@ -111,12 +109,6 @@ export function ShoppingListScreen() {
     return items.data.filter((item) => keys.has(rowKey(item.ingredientId, !!item.checkedAt)));
   }, [items.data, selection.ids]);
 
-  const openedGroup = opened
-    ? [...view.sections.flatMap((s) => s.groups), ...view.unlabeled, ...view.done].find(
-        (group) => group.ingredientId === opened.ingredientId && group.items.some((item) => !!item.checkedAt === opened.done),
-      )
-    : undefined;
-
   const editList = (id: string) => router.push({ pathname: '/list/[id]', params: { id } });
 
   // Keeps its identity when the entries change, otherwise every row would render again.
@@ -126,21 +118,14 @@ export function ShoppingListScreen() {
   });
   const open = useCallback((ingredientId: string, done: boolean) => setOpened({ ingredientId, done }), []);
   const remove = useCallback(
-    (entries: WithId<ShoppingItem>[], name?: string) => {
+    (entries: WithId<ShoppingItem>[]) => {
       const undo = deleteShoppingItems(hid, entries);
       const count = new Set(entries.map((entry) => entry.ingredientId)).size;
-      offerUndo(name ? t('undo.removed', { name }) : t('shopping.removed', { count }), undo);
+      offerUndo(t('shopping.removed', { count }), undo);
     },
     [hid, t],
   );
-  const clear = useCallback((done: WithId<ShoppingItem>[]) => remove(done), [remove]);
 
-  /** From the item sheet: checks the opened entries off, or puts them back on the list. */
-  function checkOpened(entries: WithId<ShoppingItem>[], checked: boolean) {
-    setOpened(null);
-    setChecked(hid, entries, checked, me.id);
-    offerUndo(t(checked ? 'shopping.checked' : 'shopping.unchecked', { count: 1 }), () => setChecked(hid, entries, !checked, me.id));
-  }
   const showAll = useCallback(() => setListId(ALL_LIST_ID), [setListId]);
 
   /** `picked` is the suggestion that was tapped. Returns `false` if there is nothing to add. */
@@ -213,7 +198,7 @@ export function ShoppingListScreen() {
           onOpen={open}
           onShowAll={showAll}
           onSort={setSorting}
-          onClear={clear}
+          onClear={remove}
           selected={selection.ids}
           onToggle={selection.toggle}
           onStartSelection={selection.start}
@@ -222,62 +207,13 @@ export function ShoppingListScreen() {
 
       <EntrySelection selection={selection} items={selectedItems} ingredients={ingredients.data} onRemove={remove} />
 
-      {moving && (
-        <ChooseItemSheet
-          householdId={hid}
-          title={t('shopping.changeItem')}
-          hint={t('shopping.changeItemHint')}
-          exclude={moving[0].ingredientId}
-          onChoose={(ingredient) => {
-            setMoving(null);
-            offerUndo(t('shopping.itemChanged', { name: ingredient.name }), reassignShoppingItems(hid, moving, ingredient.id));
-          }}
-          onClose={() => setMoving(null)}
-        />
-      )}
-
       {opened && (
         <ArticleSheet
           householdId={hid}
           ingredientId={opened.ingredientId}
+          done={opened.done}
           onClose={() => setOpened(null)}
-          // Without entries, e.g. after someone else removed them, the sheet is only about the item.
-          {...(openedGroup && {
-            summary: formatTotals(openedGroup.totals),
-            doneTitle: t(opened.done ? 'shopping.uncheck' : 'shopping.check'),
-            onDone: () => checkOpened(openedGroup.items, !opened.done),
-            actions: [
-              {
-                title: t('shopping.changeItem'),
-                detail: t('shopping.changeItemDetail'),
-                icon: 'swap-horizontal-outline',
-                onPress: () => {
-                  setOpened(null);
-                  afterClosing(() => setMoving(openedGroup.items));
-                },
-              },
-              {
-                title: t('shopping.removeFromList'),
-                icon: 'trash-outline',
-                danger: true,
-                onPress: () => {
-                  setOpened(null);
-                  remove(openedGroup.items, openedGroup.name);
-                },
-              },
-            ],
-          })}
-        >
-          {openedGroup && (
-            <OpenedEntries
-              group={openedGroup}
-              done={opened.done}
-              recipes={recipes.data}
-              onClose={() => setOpened(null)}
-              onRemove={remove}
-            />
-          )}
-        </ArticleSheet>
+        />
       )}
 
       {sorting && <ArticleSortingRun householdId={hid} ingredientIds={sorting} onClose={() => setSorting(null)} />}
