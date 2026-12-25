@@ -1,13 +1,10 @@
 name: Deploy to Play Store
 
-# Called by deploy-prod.yml for every version tag (beta). Promoting to production is started by hand.
+# Uploads every version tag to the beta track. Promoting to production is started by hand. The rules and functions the app
+# needs are deployed before, when its commit gets to main.
 on:
-  workflow_call:
-    inputs:
-      lane:
-        description: Fastlane lane
-        required: true
-        type: string
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       lane:
@@ -29,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       APP_VARIANT: production
+      LANE: ${{ inputs.lane || 'beta' }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ruby/setup-ruby@v1.349.0
@@ -37,24 +35,24 @@ jobs:
           bundler-cache: true
 
       # Promoting only moves the release from the beta track, nothing is built for it.
-      - if: inputs.lane == 'beta'
+      - if: env.LANE == 'beta'
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - if: inputs.lane == 'beta'
+      - if: env.LANE == 'beta'
         uses: actions/setup-java@v6
         with:
           distribution: zulu
           java-version: '25'
-      - if: inputs.lane == 'beta'
+      - if: env.LANE == 'beta'
         run: npm ci --no-audit
-      - if: inputs.lane == 'beta'
+      - if: env.LANE == 'beta'
         run: npm run typecheck && npm test
-      - if: inputs.lane == 'beta'
+      - if: env.LANE == 'beta'
         run: npx expo prebuild --platform android --no-install
       - name: Configure Keystore
-        if: inputs.lane == 'beta'
+        if: env.LANE == 'beta'
         run: |
           echo "$PLAY_STORE_UPLOAD_KEY" | base64 --decode > "$RUNNER_TEMP/upload-keystore.jks"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
@@ -63,7 +61,6 @@ jobs:
 
       - run: bundle exec fastlane "$LANE"
         env:
-          LANE: ${{ inputs.lane }}
           KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
           KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
           KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}

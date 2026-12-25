@@ -1,7 +1,7 @@
 name: Deploy Firebase
 
-# Deploys security rules, indexes and the Cloud Functions to one stage. Called by ci.yml (dev) and
-# deploy-prod.yml (prod). Signs in without a stored key, see docs/deployment.md.
+# Deploys security rules, indexes, the Cloud Functions and the web app to one stage. Called by ci.yml for every push to
+# main and by deploy-prod.yml. Signs in without a stored key, see docs/deployment.md.
 on:
   workflow_call:
     inputs:
@@ -12,6 +12,10 @@ on:
       functions:
         description: Whether to deploy the Cloud Functions too. They need the Blaze plan.
         default: true
+        type: boolean
+      web:
+        description: Whether to deploy the web app too. It goes live last, after the rules and functions it needs.
+        default: false
         type: boolean
       force:
         description: >-
@@ -43,6 +47,10 @@ jobs:
       - run: npm ci --no-audit
       - if: inputs.functions
         run: npm --prefix functions ci --no-audit
+      - if: inputs.web
+        run: npm run build:web
+        env:
+          APP_VARIANT: ${{ inputs.stage == 'prod' && 'production' || 'development' }}
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -52,4 +60,4 @@ jobs:
         env:
           FORCE: ${{ inputs.force && 'true' || '' }}
           STAGE: ${{ inputs.stage }}
-          TARGETS: ${{ inputs.functions && 'firestore,functions:notifications' || 'firestore' }}
+          TARGETS: firestore${{ inputs.functions && ',functions:notifications' || '' }}${{ inputs.web && ',hosting' || '' }}

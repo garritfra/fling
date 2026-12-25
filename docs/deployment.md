@@ -5,39 +5,30 @@
 | local | emulators | `dev` (project ID only) | `npm run emulators` + `npm run start:emulator` | never |
 | tests | emulators | `demo-fling` | `npm run test:rules`, `npm run test:functions` | never |
 | dev | `sunny-emblem-184106` | `dev` | development builds, pull request previews | on every push to `main` |
-| prod | `fling-list` | `prod` | the released app | on every version tag |
+| prod | `fling-list` | `prod` | the released app | on every push to `main` |
 
-A deploy consists of the security rules, the indexes and the Cloud Functions of the codebase `notifications`:
-`firebase deploy --only firestore,functions:notifications`. It runs in
-[`deploy-firebase.yml`](../.github/workflows/deploy-firebase.yml), which `ci.yml` calls for dev and
-`deploy-prod.yml` for prod. Nobody deploys from their own computer, so what runs in a project is always
-a commit that passed CI.
+A deploy consists of the security rules, the indexes and the Cloud Functions of the codebase `notifications`, for prod
+also of the web app: `firebase deploy --only firestore,functions:notifications,hosting`. It runs in
+[`deploy-firebase.yml`](../.github/workflows/deploy-firebase.yml), which `ci.yml` calls for both stages once the checks
+have passed. Nobody deploys from their own computer, so what runs in a project is always a commit that passed CI.
 
 - **dev** follows `main`. Pull request previews run against it, so the rules of a pull request only apply
   there once it is merged.
-- **prod** is deployed when a version tag (`v*`) is pushed, without approval. The same run then uploads the
-  app to the beta track of Google Play. Rules and functions must keep working with the app version that is
-  still in the store.
-- A fix that cannot wait for a release: `gh workflow run deploy-prod.yml --ref main`.
+- **prod** follows `main` too, without approval. Firebase releases the rules first, then the functions, and the web app
+  (https://fling-list.web.app) last, so it always finds the rules and functions it needs. If one of them fails, the web app
+  stays as it is.
+- **Rules and functions must keep working with older versions:** with the Android app that is still in the store, and
+  with the web app that is open in someone's browser.
+- The Android app is released separately with a version tag, see [`releasing.md`](releasing.md).
 - Without `--force`, a deploy fails if it would delete a function or if a function with a retry policy
   (`retry: true`) is new. For prod, start the deploy by hand with it:
-  `gh workflow run deploy-prod.yml --ref <tag or main> -f force=true`. With a tag, this uploads the app too.
+  `gh workflow run deploy-prod.yml --ref main -f force=true`.
   For dev, deploy once from your computer:
   `npx firebase deploy --only functions:notifications --project dev --force`.
 
-### Web app
-
-The job `deploy-web` in `ci.yml` publishes the web app to https://fling-list.web.app on every push to `main`,
-without approval. It uses the **prod** project, whose rules and functions only follow with the next version tag. A
-change that needs new rules therefore needs a deploy to prod right after merging, see above.
-
-This is the one deploy with a stored key: the repository secret `FIREBASE_SERVICE_ACCOUNT_FLING_LIST`, a key of the
-service account `github-action-339972678@fling-list.iam.gserviceaccount.com`. The accounts without a key only work in
-the GitHub environment `prod`, which this job does not use.
-
 ## Signing in to Google Cloud
 
-Apart from the web app, the workflows hold no key. GitHub issues a short-lived token for each run, and Google Cloud exchanges it for
+Apart from the optional web previews of pull requests, the workflows hold no key. GitHub issues a short-lived token for each run, and Google Cloud exchanges it for
 the deploy service account of that stage (Workload Identity Federation). The service account only accepts
 runs of this repository in the GitHub environment of its stage, so a pull request or another branch cannot
 deploy to prod.
@@ -84,6 +75,10 @@ for ROLE in firebase.viewer firebaserules.admin datastore.indexAdmin cloudfuncti
     --condition None --quiet > /dev/null
 done
 
+# Only for prod: the web app.
+gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:$SA" --role roles/firebasehosting.admin \
+  --condition None --quiet > /dev/null
+
 gh api -X PUT "repos/$REPO/environments/$STAGE" > /dev/null
 gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --env "$STAGE" --repo "$REPO" \
   --body "projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/fling"
@@ -102,9 +97,9 @@ Then, in the browser:
    build images are kept. If it fails with "Permission denied while using the Eventarc Service Agent", Google
    Cloud is still setting itself up: run it again a few minutes later.
    A stage without billing can still get rules and indexes: pass `functions: false` to `deploy-firebase.yml`.
-3. **Remove the old key**, once a deploy to prod has gone through: delete the repository secret
-   `GCP_SA_KEY` (`gh secret delete GCP_SA_KEY`) and the service account key it contained (Google Cloud
-   console → IAM → Service accounts → Keys).
+3. **Remove the old keys**, once a deploy to prod has gone through: delete the repository secrets
+   `GCP_SA_KEY` and `FIREBASE_SERVICE_ACCOUNT_FLING_LIST` (`gh secret delete <name>`) and the service account keys they
+   contained (Google Cloud console → IAM → Service accounts → Keys).
 
 If a deploy fails with a missing permission, the error names it; add the role that contains it to the loop
 above.
