@@ -73,6 +73,12 @@ export function SettingsScreen() {
               chevron
               onPress={() => setGivingFeedback(true)}
             />
+            <Row
+              title={t('privacy.title')}
+              icon="shield-checkmark-outline"
+              chevron
+              onPress={() => router.push('/privacy')}
+            />
             {legacy.available.length > 0 && (
               <Row
                 title={t('legacy.import')}
