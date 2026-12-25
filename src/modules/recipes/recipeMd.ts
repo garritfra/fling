@@ -58,11 +58,77 @@ function splitList(text: string): string[] {
     .filter(Boolean);
 }
 
+interface Header {
+  recipeYield?: string;
+  minutes?: number;
+  source?: string;
+  description: string[];
+  tags: string[];
+}
+
+/** Everything between the name and the ingredients: description, tags, yield and Fling's own lines. */
+function parseHeader(lines: string[]): Header {
+  const header: Header = { description: [], tags: [] };
+  for (const paragraph of paragraphs(lines)) {
+    const bold = paragraph.match(/^\*\*([^*]+)\*\*$/) ?? paragraph.match(/^__([^_]+)__$/);
+    const italic = paragraph.match(/^\*([^*]+)\*$/) ?? paragraph.match(/^_([^_]+)_$/);
+    if (bold) header.recipeYield = bold[1].trim();
+    else if (italic) header.tags.push(...splitList(italic[1]));
+    else {
+      const rest = paragraph.split('\n').filter((line) => !readFact(line.trim(), header));
+      if (rest.length > 0) header.description.push(plain(rest.join('\n')));
+    }
+  }
+  return header;
+}
+
+/** Reads a line that Fling writes for the time or the source. `false` if it is neither. */
+function readFact(line: string, header: Header): boolean {
+  const time = line.match(TIME);
+  const source = line.match(SOURCE);
+  if (time) header.minutes = Number(time[1]);
+  if (source) header.source = plain(source[1]).replace(/^<(.+)>$/, '$1');
+  return Boolean(time || source);
+}
+
+interface Part {
+  lines: string[];
+  headings: string[];
+}
+
+function parseIngredients(lines: string[]): Part {
+  const part: Part = { lines: [], headings: [] };
+  for (const line of lines) {
+    const heading = line.match(HEADING);
+    const item = line.match(LIST_ITEM);
+    if (heading) part.headings.push(plain(heading[1]));
+    else if (item) part.lines.push(plain(item[1]).replace(/^\.(?=\d)/, '0.'));
+    else if (line.trim() && part.lines.length > 0) part.lines[part.lines.length - 1] += ` ${plain(line)}`;
+  }
+  return part;
+}
+
+/** Every paragraph and every item of a list is a step. */
+function parseSteps(lines: string[]): Part {
+  const part: Part = { lines: [], headings: [] };
+  for (const paragraph of paragraphs(lines)) {
+    let open = false;
+    for (const line of paragraph.split('\n')) {
+      const heading = line.match(HEADING);
+      const item = line.match(LIST_ITEM);
+      if (heading) part.headings.push(plain(heading[1]));
+      else if (item || !open) part.lines.push(plain(item ? item[1] : line));
+      else part.lines[part.lines.length - 1] += ` ${plain(line)}`;
+      open = !heading;
+    }
+  }
+  return part;
+}
+
 /** Returns `undefined` if the text is not RecipeMD. */
 export function parseRecipeMd(text: string): ImportedRecipe | undefined {
   if (!isRecipeMd(text)) return undefined;
   const [first, ...lines] = text.trim().split(/\r?\n/);
-  const leftOut: LeftOut = { tags: [], headings: [] };
 
   const parts: string[][] = [[]];
   for (const line of lines) {
@@ -70,50 +136,9 @@ export function parseRecipeMd(text: string): ImportedRecipe | undefined {
     if (parts.length < 3 && RULE.test(line)) parts.push([]);
     else parts[parts.length - 1].push(line);
   }
-  const [header, ingredientLines = [], instructionLines = []] = parts;
-
-  let recipeYield: string | undefined;
-  let minutes: number | undefined;
-  let source: string | undefined;
-  const description: string[] = [];
-  for (const paragraph of paragraphs(header)) {
-    const bold = paragraph.match(/^\*\*([^*]+)\*\*$/) ?? paragraph.match(/^__([^_]+)__$/);
-    const italic = paragraph.match(/^\*([^*]+)\*$/) ?? paragraph.match(/^_([^_]+)_$/);
-    if (bold) recipeYield = bold[1].trim();
-    else if (italic) leftOut.tags.push(...splitList(italic[1]));
-    else {
-      const rest = paragraph.split('\n').filter((line) => {
-        const time = line.trim().match(TIME);
-        const from = line.trim().match(SOURCE);
-        if (time) minutes = Number(time[1]);
-        if (from) source = plain(from[1]).replace(/^<(.+)>$/, '$1');
-        return !time && !from;
-      });
-      if (rest.length > 0) description.push(plain(rest.join('\n')));
-    }
-  }
-
-  const recipeIngredient: string[] = [];
-  for (const line of ingredientLines) {
-    const heading = line.match(HEADING);
-    const item = line.match(LIST_ITEM);
-    if (heading) leftOut.headings.push(plain(heading[1]));
-    else if (item) recipeIngredient.push(plain(item[1]).replace(/^\.(?=\d)/, '0.'));
-    else if (line.trim() && recipeIngredient.length > 0) recipeIngredient[recipeIngredient.length - 1] += ` ${plain(line)}`;
-  }
-
-  const steps: string[] = [];
-  for (const paragraph of paragraphs(instructionLines)) {
-    let open = false;
-    for (const line of paragraph.split('\n')) {
-      const heading = line.match(HEADING);
-      const item = line.match(LIST_ITEM);
-      if (heading) leftOut.headings.push(plain(heading[1]));
-      else if (item || !open) steps.push(plain(item ? item[1] : line));
-      else steps[steps.length - 1] += ` ${plain(line)}`;
-      open = !heading;
-    }
-  }
+  const { recipeYield, minutes, source, description, tags } = parseHeader(parts[0]);
+  const ingredients = parseIngredients(parts[1] ?? []);
+  const steps = parseSteps(parts[2] ?? []);
 
   return {
     recipe: {
@@ -123,11 +148,11 @@ export function parseRecipeMd(text: string): ImportedRecipe | undefined {
       ...(description.length > 0 ? { description: description.join('\n') } : {}),
       ...(recipeYield ? { recipeYield } : {}),
       ...(minutes ? { totalTime: toIsoDuration(minutes) } : {}),
-      recipeIngredient: recipeIngredient.filter(Boolean),
-      recipeInstructions: steps.filter(Boolean).map((step) => ({ '@type': 'HowToStep', text: step })),
+      recipeIngredient: ingredients.lines.filter(Boolean),
+      recipeInstructions: steps.lines.filter(Boolean).map((step) => ({ '@type': 'HowToStep', text: step })),
       ...(source ? { isBasedOn: source } : {}),
     },
-    leftOut,
+    leftOut: { tags, headings: [...ingredients.headings, ...steps.headings] },
   };
 }
 
