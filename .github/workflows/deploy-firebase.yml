@@ -1,7 +1,7 @@
 name: Deploy Firebase
 
-# Deploys security rules, indexes and the Cloud Functions to one stage. Called by ci.yml (dev) and
-# deploy-prod.yml (prod). Signs in without a stored key, see docs/deployment.md.
+# Deploys security rules, indexes and the Cloud Functions to one stage. Called by ci.yml for every push to main and by
+# deploy-prod.yml. Signs in without a stored key, see docs/deployment.md.
 on:
   workflow_call:
     inputs:

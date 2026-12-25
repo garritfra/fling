@@ -20,9 +20,9 @@ upload key of the previous Flutter app; the key and Play credentials are in the 
 1. Increase `version` in `package.json` (`npm version <version> --no-git-tag-version`) and `versionCode` in
    `app.config.ts`. Google Play accepts each `versionCode` only once.
 2. Update `CHANGELOG.md` and commit with the name of the version.
-3. `git tag -a v<version> -m "$(git shortlog <last tag>..HEAD)"` and `git push --follow-tags`.
-4. Pushing the tag starts "Deploy to prod": rules, indexes and Cloud Functions, then the upload to the beta
-   track. If only the upload fails, repeat it with
+3. Push the commit to `main` and wait until its CI run is green. It deploys the rules and functions that the app needs.
+4. `git tag -a v<version> -m "$(git shortlog <last tag>..HEAD)"` and `git push origin v<version>`. Pushing the tag builds
+   the app and uploads it to the beta track. If that fails, repeat it with
    `gh workflow run release-android.yml --ref v<version> -f lane=beta`.
 5. Test the beta, then release it to everyone:
    `gh workflow run release-android.yml --ref v<version> -f lane=promote_to_production`
@@ -35,8 +35,8 @@ downloaded again.
 The app icon is stored as SVG in `assets/icon-src/`; the PNGs in `assets/images/` are generated from it
 with `rsvg-convert -w 1024 -h 1024`.
 
-Security rules, indexes and Cloud Functions are deployed by GitHub Actions only: to the dev project on every
-push to `main`, to `fling-list` for every version tag. Stages, sign-in and the one-time
+Security rules, indexes, Cloud Functions and the web app are deployed by GitHub Actions only, on every push to
+`main`. Stages, sign-in and the one-time
 setup are described in [`deployment.md`](deployment.md).
 
 EAS is not set up; `eas.json` only contains a profile for development builds. EAS Update

@@ -31,10 +31,20 @@ jobs:
       - run: npm --prefix functions run typecheck
       - run: npm run test:functions
 
+  deploy-prod:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-firebase.yml
+    with:
+      stage: prod
+
   deploy-web:
     name: deploy (web app)
-    # The rules of the prod project only follow with a version tag, so the web app must work with the released ones.
-    needs: check
+    # Last, because the web app needs the rules and functions of the same commit. If they fail, it stays as it is.
+    needs: deploy-prod
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     # One deploy at a time, so that an older version does not replace a newer one.
     concurrency: deploy-web
@@ -59,7 +69,7 @@ jobs:
           projectId: fling-list
           channelId: live
 
-  # Keeps the dev project at the state of main. Prod follows with a version tag, see deploy-prod.yml.
+  # Keeps the dev project at the state of main.
   deploy-dev:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

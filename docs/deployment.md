@@ -5,35 +5,33 @@
 | local | emulators | `dev` (project ID only) | `npm run emulators` + `npm run start:emulator` | never |
 | tests | emulators | `demo-fling` | `npm run test:rules`, `npm run test:functions` | never |
 | dev | `sunny-emblem-184106` | `dev` | development builds, pull request previews | on every push to `main` |
-| prod | `fling-list` | `prod` | the released app | on every version tag |
+| prod | `fling-list` | `prod` | the released app | on every push to `main` |
 
 A deploy consists of the security rules, the indexes and the Cloud Functions of the codebase `notifications`:
 `firebase deploy --only firestore,functions:notifications`. It runs in
-[`deploy-firebase.yml`](../.github/workflows/deploy-firebase.yml), which `ci.yml` calls for dev and
-`deploy-prod.yml` for prod. Nobody deploys from their own computer, so what runs in a project is always
-a commit that passed CI.
+[`deploy-firebase.yml`](../.github/workflows/deploy-firebase.yml), which `ci.yml` calls for both stages once the checks
+have passed. Nobody deploys from their own computer, so what runs in a project is always a commit that passed CI.
 
 - **dev** follows `main`. Pull request previews run against it, so the rules of a pull request only apply
   there once it is merged.
-- **prod** is deployed when a version tag (`v*`) is pushed, without approval. The same run then uploads the
-  app to the beta track of Google Play. Rules and functions must keep working with the app version that is
-  still in the store.
-- A fix that cannot wait for a release: `gh workflow run deploy-prod.yml --ref main`.
+- **prod** follows `main` too, without approval. The web app comes last, see below.
+- **Rules and functions must keep working with older versions:** with the Android app that is still in the store, and
+  with the web app that is open in someone's browser.
+- The Android app is released separately with a version tag, see [`releasing.md`](releasing.md).
 - Without `--force`, a deploy fails if it would delete a function or if a function with a retry policy
   (`retry: true`) is new. For prod, start the deploy by hand with it:
-  `gh workflow run deploy-prod.yml --ref <tag or main> -f force=true`. With a tag, this uploads the app too.
+  `gh workflow run deploy-prod.yml --ref main -f force=true`. Then re-run the failed jobs of the CI run, which also
+  deploys the web app.
   For dev, deploy once from your computer:
   `npx firebase deploy --only functions:notifications --project dev --force`.
 
 ### Web app
 
-The job `deploy-web` in `ci.yml` publishes the web app to https://fling-list.web.app on every push to `main`,
-without approval. It uses the **prod** project, whose rules and functions only follow with the next version tag. A
-change that needs new rules therefore needs a deploy to prod right after merging, see above.
+The job `deploy-web` in `ci.yml` publishes the web app to https://fling-list.web.app on every push to `main`. It waits
+for the rules and functions of the same commit to be deployed to prod. If that fails, the web app stays as it is.
 
 This is the one deploy with a stored key: the repository secret `FIREBASE_SERVICE_ACCOUNT_FLING_LIST`, a key of the
-service account `github-action-339972678@fling-list.iam.gserviceaccount.com`. The accounts without a key only work in
-the GitHub environment `prod`, which this job does not use.
+service account `github-action-339972678@fling-list.iam.gserviceaccount.com`.
 
 ## Signing in to Google Cloud
 

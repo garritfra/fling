@@ -1,11 +1,8 @@
 name: Deploy to prod
 
-# Runs for every version tag: deploys security rules, indexes and Cloud Functions to the real project, then
-# uploads the app to the beta track of Google Play. Start it by hand for a fix of the former that cannot wait
-# for a release: `gh workflow run deploy-prod.yml --ref main`.
+# Deploys security rules, indexes and Cloud Functions to the real project by hand, for a deploy that requires --force.
+# Normally, ci.yml does the same for every push to main.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       force:
@@ -23,15 +20,4 @@ jobs:
     uses: ./.github/workflows/deploy-firebase.yml
     with:
       stage: prod
-      force: ${{ inputs.force == true }}
-
-  # The app may need the new rules and functions, so it only follows once they are deployed.
-  release-android:
-    needs: deploy
-    if: github.ref_type == 'tag'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/release-android.yml
-    with:
-      lane: beta
-    secrets: inherit
+      force: ${{ inputs.force }}
