@@ -41,41 +41,52 @@ export async function saveReport(db: Firestore, id: string, text: string, email:
 
 const field = (value: unknown) => (typeof value === 'string' ? value : '');
 
+type Answer = { status: number; body: string; cache?: string };
+
+async function answerInvitation(db: Firestore, id: string, request: Request, language: Language): Promise<Answer> {
+  // Codes to type in are short enough to be guessed, so only links have a page.
+  const token = isLinkToken(id) ? id : '';
+  const data = token ? (await db.doc(`invites/${token}`).get()).data() : undefined;
+  const invite = Invite.safeParse(data).data;
+  return { status: invite ? 200 : 404, body: joinPage(token, invite, language, request.get('user-agent') ?? '', Date.now()) };
+}
+
+async function answerReport(db: Firestore, id: string, name: string, request: Request, language: Language): Promise<Answer> {
+  if (request.method !== 'POST') return { status: 200, body: reportPage(id, name, language) };
+  const text = field(request.body?.text);
+  if (!text.trim()) return { status: 400, body: reportPage(id, name, language) };
+  await saveReport(db, id, text, field(request.body?.email), new Date());
+  return { status: 200, body: reportedPage(id, language) };
+}
+
+async function answerRecipe(db: Firestore, id: string, action: string, request: Request, language: Language): Promise<Answer> {
+  if (!isLinkToken(id)) return { status: 404, body: goneRecipePage('', language) };
+  const recipe = await findSharedRecipe(db, id);
+  if (recipe && !action) return { status: 200, body: recipePage(id, recipe, language), cache: 'public, max-age=0, s-maxage=300' };
+  if (recipe && action === 'report') return answerReport(db, id, recipe.name, request, language);
+  return { status: 404, body: goneRecipePage(id, language) };
+}
+
+async function answer(db: Firestore, request: Request, language: Language): Promise<Answer> {
+  const [, kind, id = '', ...rest] = request.path.replace(/\/$/, '').split('/');
+  const action = rest.join('/');
+  if (kind === 'about' && !id) return { status: 200, body: aboutPage(language), cache: 'public, max-age=0, s-maxage=3600' };
+  if (kind === 'join' && !action) return answerInvitation(db, id, request, language);
+  if (kind === 'r' || kind === 'view') return answerRecipe(db, id, action, request, language);
+  return { status: 404, body: goneRecipePage('', language) };
+}
+
 /** The public pages under /r, /view, /join and /about, see the rewrites in firebase.json. */
 export async function servePage(db: Firestore, request: Request, response: Response): Promise<void> {
   const language: Language = languageFromLocale(request.acceptsLanguages()[0]);
-  const send = (status: number, body: string, cache = 'no-store') => {
-    response.status(status).set({
-      ...securityHeaders,
-      'Content-Type': 'text/html; charset=utf-8',
-      'Content-Language': language,
-      'Cache-Control': cache,
-      Vary: 'Accept-Language',
-    });
-    if (!request.path.startsWith('/about')) response.set('X-Robots-Tag', 'noindex');
-    response.send(body);
-  };
-
-  const [, kind, id = '', action, ...rest] = request.path.replace(/\/$/, '').split('/');
-  if (kind === 'about' && !id) return send(200, aboutPage(language), 'public, max-age=0, s-maxage=3600');
-
-  if (kind === 'join' && !action) {
-    // Codes to type in are short enough to be guessed, so only links have a page.
-    const data = isLinkToken(id) ? (await db.doc(`invites/${id}`).get()).data() : undefined;
-    const invite = Invite.safeParse(data).data;
-    const body = joinPage(isLinkToken(id) ? id : '', invite, language, request.get('user-agent') ?? '', Date.now());
-    return send(invite ? 200 : 404, body);
-  }
-
-  const isRecipe = kind === 'r' || kind === 'view';
-  const recipe = isRecipe && isLinkToken(id) ? await findSharedRecipe(db, id) : undefined;
-  if (!recipe) return send(404, goneRecipePage(isLinkToken(id) ? id : '', language));
-  if (!action) return send(200, recipePage(id, recipe, language), 'public, max-age=0, s-maxage=300');
-  if (action !== 'report' || rest.length > 0) return send(404, goneRecipePage(id, language));
-  if (request.method !== 'POST') return send(200, reportPage(id, recipe.name, language));
-
-  const text = field(request.body?.text);
-  if (!text.trim()) return send(400, reportPage(id, recipe.name, language));
-  await saveReport(db, id, text, field(request.body?.email), new Date());
-  send(200, reportedPage(id, language));
+  const { status, body, cache = 'no-store' } = await answer(db, request, language);
+  response.status(status).set({
+    ...securityHeaders,
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Language': language,
+    'Cache-Control': cache,
+    Vary: 'Accept-Language',
+  });
+  if (!request.path.startsWith('/about')) response.set('X-Robots-Tag', 'noindex');
+  response.send(body);
 }
