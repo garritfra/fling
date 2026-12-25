@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Ground rule: everything lives under households/{householdId}/. Whoever is in memberUids has access.
-// The only data across households: invites/{code} and feedback/{id}.
+// The only data across households: invites/{code}, sharedRecipes/{id} and feedback/{id}.
 //
 // For a transition period, the rules of the previous Flutter app (0.11.x) also apply, so that its
 // users can still get to their lists. Everything related is called "legacy" and only affects
@@ -176,16 +176,24 @@ service cloud.firestore {
       allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
+    // Links contain a long random token, which nobody can guess. Codes are short, to be typed in.
+    function isLinkToken(id) {
+      return id.matches('^[0-9a-z]{20,64}$');
+    }
+
     match /invites/{code} {
-      // Fetching a single invite by code is allowed (for joining). Only one's own can be listed.
-      allow get: if signedIn();
+      // Fetching a single invite by code is allowed (for joining). Whoever follows a link sees who invites them
+      // before signing in. Only one's own can be listed.
+      allow get: if signedIn() || isLinkToken(code);
       allow list: if signedIn() && resource.data.createdBy == request.auth.uid;
       allow create: if signedIn()
         && request.resource.data.createdBy == request.auth.uid
         && isMember(request.resource.data.householdId)
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt > request.time
-        && request.resource.data.expiresAt < request.time + duration.value(24, 'h')
+        && request.resource.data.expiresAt < request.time + duration.value(isLinkToken(code) ? 8 * 24 : 24, 'h')
+        && isText(request.resource.data, 'householdName', 200)
+        && isText(request.resource.data, 'inviterName', 200)
         && !('usedAt' in request.resource.data);
       // When joining, the code is marked as used in the same batch.
       allow update: if signedIn()
@@ -193,6 +201,56 @@ service cloud.firestore {
         && !('usedAt' in resource.data)
         && request.auth.uid in getAfter(householdPath(resource.data.householdId)).data.memberUids;
       allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+    }
+
+    // Recipes shared by link. The recipe in the household decides whether the link works: as soon as it is deleted or
+    // no longer names this link, nobody can read the page anymore. A Cloud Function removes what is left.
+    function sharedRecipePath(id) {
+      return /databases/$(database)/documents/sharedRecipes/$(id);
+    }
+
+    function ownerPath(id) {
+      return /databases/$(database)/documents/sharedRecipes/$(id)/private/owner;
+    }
+
+    function isShared(id) {
+      let owner = get(ownerPath(id)).data;
+      return get(/databases/$(database)/documents/households/$(owner.householdId)/recipes/$(owner.recipeId)).data.share.id == id;
+    }
+
+    function isSharedRecipe(data) {
+      return data.keys().hasOnly(['name', 'description', 'totalTime', 'servings', 'ingredients', 'steps', 'source', 'language'])
+        && 'name' in data
+        && isText(data, 'name', 500)
+        && isText(data, 'description', 10000)
+        && isText(data, 'totalTime', 50)
+        && isText(data, 'source', 2000)
+        && data.servings is number
+        && data.servings > 0
+        && data.ingredients is list
+        && data.ingredients.size() <= 300
+        && data.steps is list
+        && data.steps.size() <= 300
+        && data.language in ['en', 'de'];
+    }
+
+    match /sharedRecipes/{id} {
+      // No list: only who has the link finds the recipe.
+      allow get: if isShared(id);
+      allow create, update: if isLinkToken(id)
+        && isSharedRecipe(request.resource.data)
+        && isMember(getAfter(ownerPath(id)).data.householdId);
+
+      // Decides who may change the page. It is written along with it and never changes, otherwise anyone who
+      // has the link could take over the page.
+      match /private/owner {
+        allow get: if isMember(resource.data.householdId);
+        allow create: if isMember(request.resource.data.householdId)
+          && request.resource.data.keys().hasOnly(['householdId', 'recipeId'])
+          && request.resource.data.recipeId is string
+          && !exists(sharedRecipePath(id));
+        allow update: if isMember(resource.data.householdId) && request.resource.data == resource.data;
+      }
     }
   }
 }

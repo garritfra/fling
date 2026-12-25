@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, Text } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
@@ -8,7 +8,9 @@ import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components
 import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { resetPassword, signInWithEmail, signInWithGoogle } from '../auth';
+import { webOrigin } from '../webOrigin';
 import { PrivacyLink } from './PrivacyLink';
+import { WaitingLink } from './WaitingLink';
 
 export function SignInScreen() {
   const { t } = useI18n();
@@ -58,6 +60,7 @@ export function SignInScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.title}>Fling</Text>
           <Text style={styles.subtitle}>{t('signIn.subtitle')}</Text>
+          <WaitingLink signIn />
           <Button
             title={t('signIn.google')}
             loading={busy === 'google'}
@@ -103,6 +106,12 @@ export function SignInScreen() {
           <Pressable accessibilityRole="button" disabled={!!busy} hitSlop={8} onPress={() => router.push('/register')}>
             <Text style={styles.link}>{t('signIn.register')}</Text>
           </Pressable>
+          {/* Whoever has installed the app knows, but anyone can come across the web app. */}
+          {Platform.OS === 'web' && (
+            <Pressable accessibilityRole="link" hitSlop={8} onPress={() => void Linking.openURL(`${webOrigin}/about`)}>
+              <Text style={styles.link}>{t('signIn.about')}</Text>
+            </Pressable>
+          )}
           <PrivacyLink />
         </ScrollView>
       </KeyboardAvoid>

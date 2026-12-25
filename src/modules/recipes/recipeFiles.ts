@@ -87,6 +87,12 @@ export function recipesFromText(input: string): ImportedRecipe[] {
   return recipe && recipe.recipe.recipeIngredient.length + recipe.recipe.recipeInstructions.length > 0 ? [recipe] : [];
 }
 
+/** What to import from a text another app shared. A message with a link in it is about the page behind the link. */
+export function importableText(input: string): string {
+  if (recipesFromText(input).length > 0) return input;
+  return input.match(/https?:\/\/[^\s<>"]+/i)?.[0] ?? input;
+}
+
 const RECIPE_FILE = /\.(?:json|md|markdown|html?|paprikarecipe)$/i;
 
 function readFile(bytes: Uint8Array): ImportedRecipe[] {
@@ -171,7 +177,7 @@ export function planImport(recipes: SchemaOrgRecipe[], catalog: WithId<Ingredien
 
 /** The stored recipe without what only means something inside this household. */
 export function toSchemaOrg(recipe: Recipe): SchemaOrgRecipe & { url?: string } {
-  const { ext, createdAt, ...rest } = recipe as WithId<Recipe>;
+  const { ext, createdAt, share, fromLink, ...rest } = recipe as WithId<Recipe>;
   const { id, ...schemaOrg } = rest;
   return {
     ...schemaOrg,

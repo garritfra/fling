@@ -9,6 +9,7 @@ import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { sendVerificationEmail, signOut } from '../auth';
 import { useSession } from '../session';
+import { WaitingLink } from './WaitingLink';
 
 /** After registering: the app opens once the user has followed the link in the confirmation email. */
 export function VerifyEmailScreen() {
@@ -59,6 +60,7 @@ export function VerifyEmailScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
+        <WaitingLink />
         <Text style={styles.title}>{t('verifyEmail.title')}</Text>
         <Text style={styles.text}>{t('verifyEmail.text', { email: user?.email ?? '' })}</Text>
         <Button

@@ -37,13 +37,13 @@ several recipes need, and keeps working when the supermarket has no reception.
 **Recipes**
 
 - Write your own, or import them from a link, a copied text or a file, e.g. from Paprika or Nextcloud Cookbook.
-- Share a recipe as text, or export your collection for other apps and as a backup.
+- Share a recipe with a link that anyone can open, even without Fling, or export your collection for other apps and as a backup.
 - Scale the servings and put the ingredients on the shopping list. What you always have at home is left out.
 - Cooking mode shows one step at a time in large type and keeps the screen on.
 
 **Household**
 
-- Invite others with a code, or add people who don’t use the app.
+- Invite others with a link or QR code, or add people who don’t use the app.
 - Keep several households, e.g. one for a trip with friends.
 
 Fling is available in English and German, with a light and a dark theme.

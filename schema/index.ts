@@ -1,7 +1,8 @@
 /**
  * Data model of the household app, the single source of truth.
  *
- * All documents live under `households/{householdId}/` (exceptions: `invites/{code}`, `feedback/{id}`).
+ * All documents live under `households/{householdId}/` (exceptions: `invites/{code}`, `sharedRecipes/{id}`,
+ * `feedback/{id}`).
  * Firestore timestamps are checked structurally so that the schema stays independent of the
  * Firebase SDK (app, tests, later n8n).
  */
@@ -55,12 +56,18 @@ export const Person = z.object({
 });
 export type Person = z.infer<typeof Person>;
 
+/** The ID is either a short code to type in or the long token of a link. */
 export const Invite = z.object({
   householdId: z.string(),
   /** uid */
   createdBy: z.string(),
   expiresAt: timestamp,
   usedAt: timestamp.optional(),
+  /** Link and code of the same invitation refer to each other: using one uses up both. */
+  pair: z.string().optional(),
+  /** Only for links: what the invitation says before someone joins. */
+  householdName: z.string().optional(),
+  inviterName: z.string().optional(),
 });
 export type Invite = z.infer<typeof Invite>;
 
@@ -69,11 +76,14 @@ export type Invite = z.infer<typeof Invite>;
 // ---------------------------------------------------------------------------
 
 export const Feedback = z.object({
-  /** `message` from the settings, `crash` from the crash screen, `import` for a page no recipe could be read from. */
-  type: z.enum(['message', 'crash', 'import']),
+  /**
+   * `message` from the settings, `crash` from the crash screen, `import` for a page no recipe could be read from,
+   * `report` from the public page of a shared recipe (only written by the Cloud Functions).
+   */
+  type: z.enum(['message', 'crash', 'import', 'report']),
   /** What the user wrote. */
   text: z.string().optional(),
-  /** The page, for `import`. */
+  /** The page, for `import` and `report`. */
   url: z.string().optional(),
   /** What went wrong, for `crash` and `import`. */
   error: z.string().optional(),
@@ -215,14 +225,54 @@ export const RecipeExtension = z.object({
 });
 export type RecipeExtension = z.infer<typeof RecipeExtension>;
 
+/** The public link of a recipe. As long as the recipe has it, `sharedRecipes/{id}` can be read by anyone. */
+export const RecipeShare = z.object({
+  id: z.string(),
+  /** When the page was last updated. */
+  sharedAt: timestamp,
+  /** personId */
+  sharedBy: z.string(),
+});
+export type RecipeShare = z.infer<typeof RecipeShare>;
+
 /** Saved recipe: all ingredients are assigned to the catalog. */
 export const Recipe = SchemaOrgRecipe.extend({
   ext: RecipeExtension.extend({
     ingredients: z.array(RecipeIngredientEntry.extend({ ingredientId: z.string() })),
   }),
+  share: RecipeShare.optional(),
+  /** Saved from a shared link. Only counted, see `stats` in the specification. */
+  fromLink: z.boolean().optional(),
   createdAt: timestamp,
 });
 export type Recipe = z.infer<typeof Recipe>;
+
+/**
+ * What the public page of a recipe shows, as it was when it was shared. Anyone with the link can read
+ * it, so it must not say anything about the household. Who it belongs to is in `SharedRecipeOwner`.
+ */
+export const SharedRecipe = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+  /** As in `SchemaOrgRecipe` */
+  totalTime: z.string().optional(),
+  servings: z.number().positive(),
+  /** Lines as written */
+  ingredients: z.array(z.string()),
+  /** Empty for recipes from another website: `source` leads to them. */
+  steps: z.array(z.string()),
+  source: z.string().optional(),
+  /** Language of the units, that of the app when the recipe was shared. */
+  language: z.enum(['en', 'de']),
+});
+export type SharedRecipe = z.infer<typeof SharedRecipe>;
+
+/** `sharedRecipes/{id}/private/owner`: only for members of the household. */
+export const SharedRecipeOwner = z.object({
+  householdId: z.string(),
+  recipeId: z.string(),
+});
+export type SharedRecipeOwner = z.infer<typeof SharedRecipeOwner>;
 
 export const RecipeDraftSource = z.discriminatedUnion('type', [
   z.object({ type: z.literal('url'), url: z.string() }),

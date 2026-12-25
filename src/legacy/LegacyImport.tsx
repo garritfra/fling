@@ -1,5 +1,7 @@
+import { useSegments } from 'expo-router';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useDeviceValue } from '../core/deviceStorage';
+import { usePendingLink } from '../core/pendingLink';
 import { useReadySession, useSession } from '../core/session';
 import { WelcomeSheet } from './WelcomeSheet';
 import { loadLegacyHouseholds } from './api';
@@ -61,7 +63,10 @@ function LegacyImport({ onChange }: { onChange: (value: LegacyImportValue) => vo
   const available = useMemo(() => (loaded ? found.households : []), [loaded, found]);
   const value = useMemo(() => ({ available, openImport: () => setImporting(true) }), [available]);
   useEffect(() => onChange(value), [onChange, value]);
-  const welcome = loaded && welcomed === null;
+  // Whoever comes from a link first gets what they came for.
+  const onTab = useSegments()[0] === '(tabs)';
+  const pending = usePendingLink() !== null;
+  const welcome = loaded && welcomed === null && onTab && !pending;
 
   function close() {
     setWelcomed('true');

@@ -27,11 +27,12 @@ import {
   useSelection,
   type Selection,
 } from '../../../ui/selection';
+import { shareText } from '../../../ui/share';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useRecipes } from '../../recipes/api';
 import { addShoppingItems, deleteShoppingItems, setChecked, useShoppingItems } from '../api';
 import { useUnread } from '../useUnread';
-import { buildListView } from '../grouping';
+import { buildListView, groupByIngredient, groupsAsText } from '../grouping';
 import { AddInput } from './AddInput';
 import { GroupList, rowKey, type Section } from './GroupList';
 
@@ -284,6 +285,16 @@ function EntrySelection({
               icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
               disabled: items.length === 0,
               onPress: checkSelected,
+            },
+            {
+              title: t('shopping.send'),
+              icon: 'share-social-outline',
+              disabled: items.length === 0,
+              onPress: () => {
+                const catalog = new Map(ingredients.map((i) => [i.id, i]));
+                void shareText(groupsAsText(groupByIngredient(items, catalog)));
+                selection.stop();
+              },
             },
             {
               title: t('nav.labels'),

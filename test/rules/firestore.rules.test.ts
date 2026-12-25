@@ -455,3 +455,112 @@ describe('Feedback', () => {
     await assertFails(getDocs(collection(lia(), 'maintainers')));
   });
 });
+
+describe('Invitation links', () => {
+  const token = 'l1nk'.padEnd(25, '0');
+  const link = { householdId: 'h1', createdBy: 'garrit', expiresAt: inHours(7 * 24), pair: 'CODE11', householdName: 'Home', inviterName: 'Garrit' };
+  const invite = (code: string) => doc(as('garrit'), `invites/${code}`);
+
+  it('last a week, short codes only a day', async () => {
+    await assertSucceeds(setDoc(invite(token), link));
+    await assertFails(setDoc(invite('CODE11'), link));
+    await assertFails(setDoc(invite(token.replace('l', 'm')), { ...link, expiresAt: inHours(9 * 24) }));
+  });
+
+  it('can be read without an account, short codes cannot', async () => {
+    const anyone = env.unauthenticatedContext().firestore();
+    await assertSucceeds(setDoc(invite(token), link));
+    await assertSucceeds(getDoc(doc(anyone, `invites/${token}`)));
+    await assertFails(getDoc(doc(anyone, 'invites/VALID1')));
+    await assertFails(getDocs(collection(anyone, 'invites')));
+  });
+
+  it('let someone join once, and the short code goes with them', async () => {
+    await assertSucceeds(setDoc(invite(token), link));
+    await assertSucceeds(setDoc(invite('CODE11'), { householdId: 'h1', createdBy: 'garrit', expiresAt: inHours(4), pair: token }));
+    await assertSucceeds(join('lia', token));
+    await assertSucceeds(updateDoc(doc(as('lia'), 'invites/CODE11'), { usedAt: Timestamp.now() }));
+    await assertFails(join('mallory', token));
+    await assertFails(join('mallory', 'CODE11'));
+  });
+});
+
+describe('Shared recipes', () => {
+  const id = 'shared'.padEnd(25, '0');
+  const page = { name: 'Soup', servings: 4, ingredients: ['1 onion'], steps: ['Cook.'], language: 'en' };
+  const anyone = () => env.unauthenticatedContext().firestore();
+  const recipe = (uid = 'garrit') => doc(as(uid), 'households/h1/recipes/r1');
+
+  /** Writes page, owner and link like the app does. */
+  function share(uid: string, { hid = 'h1', data = page as object, shareId = id } = {}) {
+    const db = as(uid);
+    const batch = writeBatch(db);
+    batch.set(doc(db, `sharedRecipes/${shareId}/private/owner`), { householdId: hid, recipeId: 'r1' });
+    batch.set(doc(db, `sharedRecipes/${shareId}`), data);
+    batch.update(doc(db, `households/${hid}/recipes/r1`), { share: { id: shareId } });
+    return batch.commit();
+  }
+
+  beforeEach(() =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'households/h1/recipes/r1'), { name: 'Soup' });
+      await setDoc(doc(db, 'households/h2'), { name: 'Other', memberUids: ['mallory'] });
+      await setDoc(doc(db, 'households/h2/recipes/r1'), { name: 'Soup' });
+    }),
+  );
+
+  it('can be read by everyone who has the link, but not listed', async () => {
+    await assertSucceeds(share('garrit'));
+    await assertSucceeds(getDoc(doc(anyone(), `sharedRecipes/${id}`)));
+    await assertFails(getDocs(collection(anyone(), 'sharedRecipes')));
+    await assertFails(getDocs(collection(as('garrit'), 'sharedRecipes')));
+  });
+
+  it('do not tell strangers which household they belong to', async () => {
+    await assertSucceeds(share('garrit'));
+    const owner = `sharedRecipes/${id}/private/owner`;
+    await assertSucceeds(getDoc(doc(as('garrit'), owner)));
+    await assertFails(getDoc(doc(anyone(), owner)));
+    await assertFails(getDoc(doc(as('mallory'), owner)));
+  });
+
+  it('can be updated by the household', async () => {
+    await assertSucceeds(share('garrit'));
+    await assertSucceeds(share('garrit', { data: { ...page, name: 'Better soup' } }));
+  });
+
+  it('can no longer be read once the recipe has another link, none, or is deleted', async () => {
+    const read = () => getDoc(doc(anyone(), `sharedRecipes/${id}`));
+    await assertSucceeds(share('garrit'));
+    await assertSucceeds(updateDoc(recipe(), { share: { id: 'other' } }));
+    await assertFails(read());
+    await assertSucceeds(share('garrit'));
+    await assertSucceeds(updateDoc(recipe(), { share: deleteField() }));
+    await assertFails(read());
+    await assertSucceeds(share('garrit'));
+    await assertSucceeds(deleteDoc(recipe()));
+    await assertFails(read());
+  });
+
+  it('cannot be taken over by someone who has the link', async () => {
+    await assertSucceeds(share('garrit'));
+    await assertFails(share('mallory', { hid: 'h2' }));
+    await assertFails(setDoc(doc(as('mallory'), `sharedRecipes/${id}`), page));
+    await assertFails(setDoc(doc(as('mallory'), `sharedRecipes/${id}/private/owner`), { householdId: 'h2', recipeId: 'r1' }));
+    await assertFails(deleteDoc(doc(as('mallory'), `sharedRecipes/${id}`)));
+  });
+
+  it('only come from members, under an address nobody can guess, and hold nothing else', async () => {
+    await assertFails(share('mallory'));
+    await assertFails(share('garrit', { shareId: 'soup' }));
+    await assertFails(share('garrit', { data: { ...page, householdId: 'h1' } }));
+    await assertFails(share('garrit', { data: { ...page, name: 'x'.repeat(501) } }));
+    await assertFails(setDoc(doc(as('garrit'), `sharedRecipes/${id}`), page));
+  });
+
+  it('are not counted by clients', async () => {
+    await assertFails(getDoc(doc(as('garrit'), 'stats/2026-01')));
+    await assertFails(setDoc(doc(as('garrit'), 'stats/2026-01'), { linksCreated: 1 }));
+  });
+});

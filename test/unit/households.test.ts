@@ -96,6 +96,7 @@ describe('Residents', () => {
 });
 
 describe('Open invitations', () => {
+  const link = (name: string) => name.padEnd(25, '0');
   const invite = (id: string, householdId: string, expiresAt: number, usedAt?: number): WithId<Invite> => ({
     id,
     householdId,
@@ -106,16 +107,18 @@ describe('Open invitations', () => {
 
   it('are those of the household that are neither used nor expired', () => {
     const invites = [
-      invite('OPEN11', 'home', 200),
-      invite('USED11', 'home', 200, 50),
-      invite('OLD111', 'home', 100),
-      invite('OTHER1', 'holiday', 200),
+      invite(link('open'), 'home', 200),
+      invite(link('used'), 'home', 200, 50),
+      invite(link('old'), 'home', 100),
+      invite(link('other'), 'holiday', 200),
+      // The short code belongs to its link.
+      invite('ABC234', 'home', 200),
     ];
-    expect(openInvites(invites, 'home', 100).map((i) => i.id)).toEqual(['OPEN11']);
+    expect(openInvites(invites, 'home', 100).map((i) => i.id)).toEqual([link('open')]);
   });
 
   it('list the one that expires last first', () => {
-    const invites = [invite('SOON11', 'home', 200), invite('LATER1', 'home', 300)];
-    expect(openInvites(invites, 'home', 100).map((i) => i.id)).toEqual(['LATER1', 'SOON11']);
+    const invites = [invite(link('soon'), 'home', 200), invite(link('late'), 'home', 300)];
+    expect(openInvites(invites, 'home', 100).map((i) => i.id)).toEqual([link('late'), link('soon')]);
   });
 });

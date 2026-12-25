@@ -6,8 +6,8 @@
     "node": "22"
   },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc && esbuild src/index.ts src/deleteEmptyHouseholds.ts --bundle --platform=node --target=node22 --external:firebase-admin --external:firebase-functions --sourcemap --outdir=lib",
+    "typecheck": "tsc",
     "delete-empty-households": "npm run build && node lib/deleteEmptyHouseholds.js"
   },
   "dependencies": {
@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
+    "esbuild": "^0.28.2",
     "typescript": "~6.0.3"
   }
 }

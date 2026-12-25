@@ -1,7 +1,7 @@
 import { gzipSync, strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { Recipe } from '../../schema';
-import { planFor, planImport, recipesFromFile, recipesFromText, toJson, toZip } from '../../src/modules/recipes/recipeFiles';
+import { importableText, planFor, planImport, recipesFromFile, recipesFromText, toJson, toZip } from '../../src/modules/recipes/recipeFiles';
 import { toRecipeMd } from '../../src/modules/recipes/recipeMd';
 
 // The example of the RecipeMD project.
@@ -111,5 +111,20 @@ describe('Files', () => {
     // Only what the chosen recipes need.
     expect(planFor(plan, (index) => index === 0).items.map((i) => i.name)).toEqual(['Onion']);
     expect(planFor(plan, (index) => index === 1).items.map((i) => i.name)).toEqual(['Onion', 'Salt']);
+  });
+});
+
+describe('importableText', () => {
+  it('takes the link out of a message', () => {
+    expect(importableText('Look at this! https://example.org/soup?a=1\nSent from my phone')).toBe('https://example.org/soup?a=1');
+  });
+
+  it('keeps a recipe, even if it has a link in it', () => {
+    const text = `${guacamole}\nhttps://example.org/guacamole`;
+    expect(importableText(text)).toBe(text);
+  });
+
+  it('keeps text without a link', () => {
+    expect(importableText('Soup')).toBe('Soup');
   });
 });

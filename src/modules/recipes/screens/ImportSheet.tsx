@@ -1,29 +1,35 @@
-import { useState } from 'react';
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { sendFeedback } from '../../../core/feedback';
+import { linkHosts } from '../../../core/webOrigin';
 import { useI18n } from '../../../i18n';
+import { linkFromUrl, screenPath } from '../../../lib/links';
 import { Button, Card, Input, Row } from '../../../ui/components';
 import { pickFile } from '../../../ui/files';
 import { Alert } from '../../../ui/messages';
-import { Sheet } from '../../../ui/sheets';
+import { Sheet, afterClosing } from '../../../ui/sheets';
 import { createStyles, spacing } from '../../../ui/theme';
 import { ImportError, fetchRecipe, normalizeUrl } from '../importRecipe';
-import { recipesFromFile, recipesFromText, type ImportResult } from '../recipeFiles';
+import { importableText, recipesFromFile, recipesFromText, type ImportResult } from '../recipeFiles';
 
 /** Browsers do not let one website read the pages of another. */
 const readsLinks = Platform.OS !== 'web';
 
 /** One way in for everything: a link, a recipe as text or a file. What it is, the app finds out. */
 export function ImportSheet({
+  initialText = '',
   onClose,
   onImported,
 }: {
+  /** From another app. It is read right away. */
+  initialText?: string;
   onClose: () => void;
   onImported: (result: ImportResult, url?: string) => void;
 }) {
   const { t } = useI18n();
   const styles = useStyles();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => importableText(initialText));
   const [loading, setLoading] = useState<'text' | 'file' | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The page the error is about, if it can be reported. */
@@ -50,6 +56,12 @@ export function ImportSheet({
   const submit = () =>
     run('text', async () => {
       const url = normalizeUrl(text);
+      const link = url && linkFromUrl(url, linkHosts);
+      if (link) {
+        onClose();
+        afterClosing(() => router.push(screenPath(link)));
+        return;
+      }
       if (url) {
         if (!readsLinks) throw new ImportError(t('import.noLinks'));
         const recipe = await fetchRecipe(url).catch((e) => {
@@ -63,6 +75,14 @@ export function ImportSheet({
       if (recipes.length === 0) throw new ImportError(t('import.unknownText'));
       onImported({ fromFile: false, recipes, unreadable: [] });
     });
+
+  // Whoever shares something with Fling has already decided to import it.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!initialText || started.current) return;
+    started.current = true;
+    void submit();
+  });
 
   const chooseFile = () =>
     run('file', async () => {

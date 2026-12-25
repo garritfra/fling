@@ -1,5 +1,5 @@
 import { Timestamp, doc, query, setDoc, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
-import { Recipe, RecipeDraft, type Ingredient, type RecipeDraftSource, type SchemaOrgRecipe, type WithId } from '../../../schema';
+import { Recipe, RecipeDraft, type Ingredient, type RecipeDraftSource, type SchemaOrgRecipe, type SharedRecipe, type WithId } from '../../../schema';
 import { createIngredient } from '../../catalog/api';
 import { db, fireAndForget, writeAll } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
@@ -8,6 +8,8 @@ import { normalizeName } from '../../lib/catalog';
 import type { Undo } from '../../lib/undo';
 import { addShoppingItems } from '../shopping/api';
 import { planImport, type ImportPlan } from './recipeFiles';
+import { restorePages } from './shareApi';
+import { fromSharedRecipe } from './sharing';
 import type { ShoppingCandidate } from './shopping';
 
 /**
@@ -90,7 +92,7 @@ export function planRecipes(householdId: string, recipes: SchemaOrgRecipe[], cat
  * Saves several recipes that were reviewed together, along with the items they need. Undo removes both,
  * because nobody asked for the items on their own.
  */
-export function importRecipes(householdId: string, plan: ImportPlan): Undo {
+export function importRecipes(householdId: string, plan: ImportPlan): { ids: string[]; undo: Undo } {
   const itemsCollection = householdCollection(householdId, 'ingredients');
   const items = plan.items.map(({ id, ...item }) => ({ ref: doc(itemsCollection, id), data: item }));
   const saved = plan.recipes.map((recipe) => ({
@@ -99,24 +101,37 @@ export function importRecipes(householdId: string, plan: ImportPlan): Undo {
   }));
   const all = [...items, ...saved];
   writeAll(all.map(({ ref, data }) => (batch) => void batch.set(ref, data)));
-  return () => writeAll(all.map(({ ref }) => (batch) => void batch.delete(ref)));
+  return {
+    ids: saved.map(({ ref }) => ref.id),
+    undo: () => writeAll(all.map(({ ref }) => (batch) => void batch.delete(ref))),
+  };
 }
 
-/** Replaces the whole recipe. setDoc instead of updateDoc, which would read keys like `@type` as field paths. */
+/** What saving a shared recipe would save. The page has shown all of it, so it needs no draft. */
+export function planSharedRecipe(householdId: string, shared: SharedRecipe, catalog: WithId<Ingredient>[]): ImportPlan {
+  const plan = planRecipes(householdId, [fromSharedRecipe(shared)], catalog);
+  return { ...plan, recipes: plan.recipes.map((recipe) => ({ ...recipe, fromLink: true })) };
+}
+
+/** Replaces the whole recipe, except its link. setDoc instead of updateDoc, which would read keys like `@type` as field paths. */
 export function updateRecipe(householdId: string, existing: WithId<Recipe>, recipe: Omit<Recipe, 'createdAt'>): void {
-  const entry: Recipe = { ...recipe, createdAt: existing.createdAt };
+  const { createdAt, share, fromLink } = existing;
+  const entry: Recipe = { ...recipe, ...(share && { share }), ...(fromLink && { fromLink }), createdAt };
   fireAndForget(setDoc(doc(recipesCollection(householdId), existing.id), entry));
 }
 
 export function deleteRecipes(householdId: string, recipes: WithId<Recipe>[]): Undo {
   const col = recipesCollection(householdId);
   writeAll(recipes.map((recipe) => (batch) => void batch.delete(doc(col, recipe.id))));
-  return () =>
+  return () => {
     writeAll(
       recipes.map(({ id, ...recipe }) => (batch) => {
         batch.set(doc(col, id), recipe);
       }),
     );
+    // Their links work again too.
+    restorePages(householdId, recipes);
+  };
 }
 
 /**

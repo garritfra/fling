@@ -13,6 +13,7 @@ vi.mock('@react-native-firebase/firestore', () => ({}));
 vi.mock('../../src/core/firebase', () => ({ db: {}, fireAndForget: () => undefined }));
 vi.mock('../../src/core/useQuery', () => ({ useQuery: () => undefined }));
 vi.mock('../../src/catalog/api', () => ({ createIngredient: vi.fn((_: string, name: string) => `new-${name}`) }));
+vi.mock('../../src/modules/recipes/shareApi', () => ({}));
 vi.mock('../../src/modules/shopping/api', () => ({ addShoppingItems: vi.fn(), setChecked: vi.fn() }));
 vi.mock('../../src/assistant/household', () => ({
   openActiveHousehold: async () => ({

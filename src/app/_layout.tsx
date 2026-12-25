@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useIngredients, useLabels, useLists } from '../catalog/api';
 import { reportRenderError } from '../core/crashReporting';
 import { EmulatorBadge } from '../core/EmulatorBadge';
+import { LinkOpener } from '../core/LinkOpener';
 import { NotificationSetup } from '../core/notifications';
 import { CrashScreen } from '../core/screens/CrashScreen';
 import { SessionProvider, usePeople, useSession, type SessionStatus } from '../core/session';
@@ -110,6 +111,8 @@ function RootNavigator() {
             <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false, contentStyle: fullWidth }} />
             <Stack.Screen name="settings" options={{ title: t('nav.settings') }} />
             <Stack.Screen name="delete-account" options={{ title: t('account.delete') }} />
+            <Stack.Screen name="shared-recipe/[id]" options={{ title: t('nav.sharedRecipe') }} />
+            <Stack.Screen name="invitation/[code]" options={{ title: t('invite.sheetTitle') }} />
             <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
           </Stack.Protected>
           {/* For everyone, also without an account: Google Play links to it. */}
@@ -119,6 +122,7 @@ function RootNavigator() {
       <UndoBar />
       <EmulatorBadge />
       <NotificationSetup />
+      <LinkOpener />
       <MessageHost />
     </ThemeProvider>
   );

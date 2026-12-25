@@ -6,10 +6,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
+import { joinPath } from '../../lib/links';
 import { modules } from '../../modules';
 import { Button, Card, Row, Section, SwitchRow } from '../../ui/components';
 import { Alert } from '../../ui/messages';
-import { shareText } from '../../ui/share';
+import { QrCode } from '../../ui/QrCode';
+import { shareLink } from '../../ui/share';
 import { afterClosing, NameSheet, Sheet } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import {
@@ -17,7 +19,7 @@ import {
   canOpenHousehold,
   createHousehold,
   createInvite,
-  INVITE_VALIDITY_HOURS,
+  inviteCode,
   leaveHousehold,
   renameHousehold,
   revokeInvite,
@@ -26,6 +28,7 @@ import {
 } from '../household';
 import { useReadySession } from '../session';
 import { useNow } from '../useNow';
+import { webOrigin } from '../webOrigin';
 import { FeedbackLink } from './FeedbackLink';
 import { PersonSheet } from './PersonSheet';
 
@@ -44,7 +47,9 @@ export function HouseholdScreen() {
   const colors = useColors();
   const styles = useStyles();
   const { user, households, household, setActiveHousehold, me, people } = useReadySession();
-  const invites = openInvites(useOwnInvites(user.uid).data, household.id, useNow());
+  const ownInvites = useOwnInvites(user.uid).data;
+  const now = useNow();
+  const invites = openInvites(ownInvites, household.id, now);
   const [open, setOpen] = useState<Open | null>(null);
   const [inviting, setInviting] = useState(false);
   /** A switch is being prepared. */
@@ -75,6 +80,7 @@ export function HouseholdScreen() {
     }
   }
 
+  const shortCode = open?.sheet === 'invite' ? inviteCode(open.invite, ownInvites, now) : undefined;
   const residents = residentsOf(household, people, user.uid);
   const selected = open?.sheet === 'person' ? residents.find((r) => r.key === open.key) : undefined;
   const guests = residents.filter((r) => r.role === 'guest').length;
@@ -124,7 +130,7 @@ export function HouseholdScreen() {
   async function invitePerson() {
     setInviting(true);
     try {
-      const invite = await createInvite(household.id, user.uid);
+      const invite = await createInvite(household, user.uid, me.displayName);
       follow({ sheet: 'invite', invite });
     } catch {
       Alert.alert(t('invite.failed'), t('invite.failedText'));
@@ -133,11 +139,11 @@ export function HouseholdScreen() {
     }
   }
 
+  const locale = language === 'de' ? 'de-DE' : 'en-GB';
+  const date = (invite: Invite) =>
+    new Date(invite.expiresAt.toMillis()).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
   const time = (invite: Invite) =>
-    new Date(invite.expiresAt.toMillis()).toLocaleTimeString(language === 'de' ? 'de-DE' : 'en-GB', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    new Date(invite.expiresAt.toMillis()).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
   const initial = (name: string) => [...name.trim()][0]?.toUpperCase();
 
@@ -190,8 +196,8 @@ export function HouseholdScreen() {
             {invites.map((invite) => (
               <Row
                 key={invite.id}
-                title={t('invite.code', { code: invite.id })}
-                detail={t('invite.open', { time: time(invite) })}
+                title={t('invite.open')}
+                detail={t('invite.openUntil', { date: date(invite) })}
                 leading={
                   <View style={styles.avatar}>
                     <Ionicons name="mail-outline" size={18} color={colors.muted} />
@@ -307,8 +313,8 @@ export function HouseholdScreen() {
         <Sheet title={t('household.addSomeone')} onClose={close}>
           <Card>
             <Row
-              title={t('household.inviteWithCode')}
-              detail={t('household.inviteWithCodeText', { hours: INVITE_VALIDITY_HOURS })}
+              title={t('household.invite')}
+              detail={t('household.inviteText')}
               icon="mail-outline"
               chevron
               loading={inviting}
@@ -334,23 +340,32 @@ export function HouseholdScreen() {
         />
       )}
       {open?.sheet === 'invite' && (
-        <Sheet title={t('invite.sheetTitle')} onClose={close}>
+        <Sheet title={t('invite.sheetTitle')} subtitle={t('invite.to', { name: household.name })} onClose={close}>
           <View style={styles.invite}>
-            <Text style={styles.code} selectable>
-              {open.invite.id}
-            </Text>
-            <Text style={styles.muted}>{t('invite.validUntil', { time: time(open.invite) })}</Text>
+            <QrCode value={webOrigin + joinPath(open.invite.id)} label={t('invite.qrCode')} />
+            <Text style={styles.scan}>{t('invite.scan')}</Text>
+            {shortCode && (
+              <>
+                <Text style={styles.muted}>{t('invite.orCode', { time: time(shortCode) })}</Text>
+                <Text style={styles.code} selectable>
+                  {shortCode.id}
+                </Text>
+              </>
+            )}
           </View>
           <View style={styles.sheetRows}>
             <Button
-              title={t('invite.share')}
-              onPress={() => shareText(t('invite.message', { code: open.invite.id, time: time(open.invite) }))}
+              title={t('invite.send')}
+              onPress={() =>
+                void shareLink(t('invite.message', { name: household.name }), webOrigin + joinPath(open.invite.id))
+              }
             />
+            <Text style={styles.valid}>{t('invite.validUntil', { date: date(open.invite) })}</Text>
             <Button
               title={t('invite.revoke')}
               variant="danger"
               onPress={() => {
-                revokeInvite(open.invite.id);
+                revokeInvite(open.invite);
                 close();
               }}
             />
@@ -391,7 +406,9 @@ const useStyles = createStyles((colors) => ({
   },
   avatarText: { fontSize: 16, fontWeight: '600', color: colors.primary },
   sheetRows: { gap: spacing.m },
-  invite: { alignItems: 'center', gap: spacing.s, paddingVertical: spacing.xl },
-  code: { fontSize: 40, fontWeight: '700', letterSpacing: 6, color: colors.text, fontVariant: ['tabular-nums'] },
+  invite: { alignItems: 'center', gap: spacing.s, paddingBottom: spacing.xl },
+  scan: { fontSize: 16, color: colors.text, marginBottom: spacing.s },
+  valid: { color: colors.muted, textAlign: 'center' },
+  code: { fontSize: 32, fontWeight: '700', letterSpacing: 6, color: colors.text, fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted },
 }));

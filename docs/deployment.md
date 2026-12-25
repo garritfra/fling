@@ -30,6 +30,10 @@ have passed. Nobody deploys from their own computer, so what runs in a project i
 The job `deploy-web` in `ci.yml` publishes the web app to https://fling-list.web.app on every push to `main`. It waits
 for the rules and functions of the same commit to be deployed to prod. If that fails, the web app stays as it is.
 
+The addresses of the public pages (`/r/`, `/view/`, `/join/`, `/about`) lead to the Cloud Function `pages`. Hosting
+connects them when the web app is deployed. The function has to exist by then: after deploying it to a project for the
+first time, deploy the web app again (for prod, repeat the job `deploy-web`).
+
 This is the one deploy with a stored key: the repository secret `FIREBASE_SERVICE_ACCOUNT_FLING_LIST`, a key of the
 service account `github-action-339972678@fling-list.iam.gserviceaccount.com`.
 
