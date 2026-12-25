@@ -1,7 +1,7 @@
 name: Deploy to prod
 
-# Deploys to the real project by hand, for a deploy that requires --force. Normally, ci.yml does the same for every push
-# to main.
+# Deploys security rules, indexes and Cloud Functions to the real project by hand, for a deploy that requires --force.
+# Normally, ci.yml does the same for every push to main.
 on:
   workflow_dispatch:
     inputs:
@@ -20,5 +20,4 @@ jobs:
     uses: ./.github/workflows/deploy-firebase.yml
     with:
       stage: prod
-      web: true
       force: ${{ inputs.force }}
