@@ -10,6 +10,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Import recipes from copied text and files, not only from a link: RecipeMD, schema.org JSON and whole collections from Nextcloud Cookbook or Paprika. This also works in the browser. A collection is reviewed as one list that shows what is new and what you already have
+- Share a recipe as text or as a file, and export several at once as a `.zip` for other recipe apps, for your notes or as a backup
 - Tap an ingredient of a recipe to tick it off while you cook
 - Each step of a recipe shows the ingredients it needs with their amounts, for the chosen number of servings
 - A recipe without steps offers to add them

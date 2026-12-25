@@ -26,6 +26,7 @@ import { deleteRecipes, usePendingDrafts, useRecipes } from '../api';
 import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
 import { matchesSearch } from '../search';
+import { ExportSheet } from './ExportSheet';
 
 interface Row {
   id: string;
@@ -61,6 +62,7 @@ export function RecipeListScreen() {
   const selection = useSelection(existing);
   useHiddenTabBar(selection.active);
   const [search, setSearch] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const hasAny = recipes.data.length > 0 || drafts.data.length > 0;
 
@@ -208,8 +210,18 @@ export function RecipeListScreen() {
         <SelectionActions
           actions={[
             { title: t('recipes.toList'), icon: 'cart-outline', disabled: !ids?.length, onPress: shopSelection },
+            { title: t('export.action'), icon: 'share-social-outline', disabled: !ids?.length, onPress: () => setExporting(true) },
             { title: t('common.delete'), icon: 'trash-outline', danger: true, disabled: !ids?.length, onPress: deleteSelection },
           ]}
+        />
+      )}
+      {exporting && ids && ids.length > 0 && (
+        <ExportSheet
+          recipes={recipes.data.filter((recipe) => ids.includes(recipe.id))}
+          onClose={() => {
+            setExporting(false);
+            selection.stop();
+          }}
         />
       )}
     </SafeAreaView>

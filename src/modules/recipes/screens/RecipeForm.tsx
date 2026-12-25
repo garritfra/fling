@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject 
 import { Keyboard, Text, View } from 'react-native';
 import Animated, { type AnimatedRef } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Ingredient, Recipe, WithId } from '../../../../schema';
+import type { Ingredient, Recipe, RecipeDraft, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/ArticleSheet';
 import { addAlias, createIngredient } from '../../../catalog/api';
 import { useI18n } from '../../../i18n';
@@ -64,6 +64,7 @@ export function RecipeForm({
   onSave,
   danger,
   onImport,
+  leftOut,
   autoFocusName,
 }: {
   householdId: string;
@@ -71,8 +72,10 @@ export function RecipeForm({
   catalog: WithId<Ingredient>[];
   onSave: (recipe: Omit<Recipe, 'createdAt'>) => void;
   danger?: DangerAction;
-  /** Only when creating: as long as nothing is typed, the form offers the import from a link. */
+  /** Only when creating: as long as nothing is typed, the form offers the import. */
   onImport?: () => void;
+  /** Only for a draft: what was in the source but cannot be saved. */
+  leftOut?: RecipeDraft['leftOut'];
   autoFocusName?: boolean;
 }) {
   const { t } = useI18n();
@@ -186,6 +189,22 @@ export function RecipeForm({
                 </Text>
               )}
             </View>
+
+            {leftOut && leftOut.tags.length + leftOut.headings.length > 0 && (
+              <Card>
+                <Row
+                  title={t('leftOut.title')}
+                  detail={[
+                    leftOut.tags.length > 0 && t('leftOut.tags', { names: leftOut.tags.join(', ') }),
+                    leftOut.headings.length > 0 &&
+                      t('leftOut.headings', { names: [...new Set(leftOut.headings)].join(', ') }),
+                  ]
+                    .filter(Boolean)
+                    .join('\n')}
+                  icon="information-circle-outline"
+                />
+              </Card>
+            )}
 
             <View style={wide ? styles.columns : styles.parts}>
               <View style={wide && styles.ingredientsColumn}>

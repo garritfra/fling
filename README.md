@@ -36,7 +36,8 @@ several recipes need, and keeps working when the supermarket has no reception.
 
 **Recipes**
 
-- Write your own, or import them from a link.
+- Write your own, or import them from a link, a copied text or a file, e.g. from Paprika or Nextcloud Cookbook.
+- Share a recipe as text, or export your collection for other apps and as a backup.
 - Scale the servings and put the ingredients on the shopping list. What you always have at home is left out.
 - Cooking mode shows one step at a time in large type and keeps the screen on.
 

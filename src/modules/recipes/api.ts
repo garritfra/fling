@@ -1,5 +1,5 @@
 import { Timestamp, doc, query, setDoc, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
-import { Recipe, RecipeDraft, type RecipeDraftSource, type WithId } from '../../../schema';
+import { Recipe, RecipeDraft, type Ingredient, type RecipeDraftSource, type SchemaOrgRecipe, type WithId } from '../../../schema';
 import { createIngredient } from '../../catalog/api';
 import { db, fireAndForget, writeAll } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
@@ -7,6 +7,7 @@ import { useQuery } from '../../core/useQuery';
 import { normalizeName } from '../../lib/catalog';
 import type { Undo } from '../../lib/undo';
 import { addShoppingItems } from '../shopping/api';
+import { planImport, type ImportPlan } from './recipeFiles';
 import type { ShoppingCandidate } from './shopping';
 
 /**
@@ -31,10 +32,21 @@ export function usePendingDrafts(householdId: string) {
   );
 }
 
-/** Everything that comes from outside starts as a draft. Returns the ID immediately. */
-export function createDraft(householdId: string, recipe: RecipeDraft['recipe'], source: RecipeDraftSource): string {
+/** A recipe that comes from outside starts as a draft. Returns the ID immediately. */
+export function createDraft(
+  householdId: string,
+  recipe: RecipeDraft['recipe'],
+  source: RecipeDraftSource,
+  leftOut?: RecipeDraft['leftOut'],
+): string {
   const ref = doc(draftsCollection(householdId));
-  const draft: RecipeDraft = { recipe, source, status: 'pending', createdAt: Timestamp.now() };
+  const draft: RecipeDraft = {
+    recipe,
+    source,
+    ...(leftOut ? { leftOut } : {}),
+    status: 'pending',
+    createdAt: Timestamp.now(),
+  };
   fireAndForget(setDoc(ref, draft));
   return ref.id;
 }
@@ -66,6 +78,28 @@ export function createRecipe(householdId: string, recipe: Omit<Recipe, 'createdA
   const entry: Recipe = { ...recipe, createdAt: Timestamp.now() };
   fireAndForget(setDoc(ref, entry));
   return ref.id;
+}
+
+/** What importing these recipes would save. Nothing is written yet. */
+export function planRecipes(householdId: string, recipes: SchemaOrgRecipe[], catalog: WithId<Ingredient>[]): ImportPlan {
+  const itemsCollection = householdCollection(householdId, 'ingredients');
+  return planImport(recipes, catalog, () => doc(itemsCollection).id);
+}
+
+/**
+ * Saves several recipes that were reviewed together, along with the items they need. Undo removes both,
+ * because nobody asked for the items on their own.
+ */
+export function importRecipes(householdId: string, plan: ImportPlan): Undo {
+  const itemsCollection = householdCollection(householdId, 'ingredients');
+  const items = plan.items.map(({ id, ...item }) => ({ ref: doc(itemsCollection, id), data: item }));
+  const saved = plan.recipes.map((recipe) => ({
+    ref: doc(recipesCollection(householdId)),
+    data: { ...recipe, createdAt: Timestamp.now() },
+  }));
+  const all = [...items, ...saved];
+  writeAll(all.map(({ ref, data }) => (batch) => void batch.set(ref, data)));
+  return () => writeAll(all.map(({ ref }) => (batch) => void batch.delete(ref)));
 }
 
 /** Replaces the whole recipe. setDoc instead of updateDoc, which would read keys like `@type` as field paths. */

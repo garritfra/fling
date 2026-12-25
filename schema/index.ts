@@ -226,6 +226,8 @@ export type Recipe = z.infer<typeof Recipe>;
 
 export const RecipeDraftSource = z.discriminatedUnion('type', [
   z.object({ type: z.literal('url'), url: z.string() }),
+  /** Pasted text or a chosen file. */
+  z.object({ type: z.literal('file'), name: z.string().optional() }),
   z.object({ type: z.literal('n8n'), input: z.enum(['image', 'text', 'url', 'search']) }),
 ]);
 export type RecipeDraftSource = z.infer<typeof RecipeDraftSource>;
@@ -234,6 +236,8 @@ export type RecipeDraftSource = z.infer<typeof RecipeDraftSource>;
 export const RecipeDraft = z.object({
   recipe: SchemaOrgRecipe.extend({ ext: RecipeExtension }),
   source: RecipeDraftSource,
+  /** What the source contains but Fling has no field for (tags, headings of groups). Shown in the review. */
+  leftOut: z.object({ tags: z.array(z.string()), headings: z.array(z.string()) }).optional(),
   status: z.enum(['pending', 'accepted', 'discarded']),
   createdAt: timestamp,
 });

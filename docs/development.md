@@ -28,7 +28,7 @@ src/catalog/             Catalog (shared by all modules): items, labels, lists, 
 src/i18n/                UI texts in English and German
 src/lib/                 Pure logic: parser, units, catalog matching, lists, starter content
 src/modules/shopping/    Shopping list module (api.ts = public interface for other modules)
-src/modules/recipes/     Recipes module: import, form, scaling, cooking mode, adding to the shopping list
+src/modules/recipes/     Recipes module: import and export, form, scaling, cooking mode, adding to the shopping list
 src/assistant/           What assistants such as Gemini can do in the app (runs without the UI)
 src/legacy/              Welcome and import of lists and templates from the Flutter app
 src/modules/index.ts     Module registry (one tab per module, controlled by household.activeModules)

@@ -28,7 +28,7 @@ export function RecipeFormHeader({ onSave, onImport }: { onSave: () => void; onI
       headerRight: () =>
         importing ? (
           <Pressable style={styles.button} accessibilityRole="button" onPress={() => handlers.current.onImport?.()}>
-            <Ionicons name="link-outline" size={20} color={colors.primary} />
+            <Ionicons name="download-outline" size={20} color={colors.primary} />
             <Text style={styles.importText}>{t('import.title')}</Text>
           </Pressable>
         ) : (

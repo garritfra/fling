@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Text } from 'react-native';
-import type { SchemaOrgRecipe } from '../../../../schema';
+import { Text } from 'react-native';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
@@ -12,22 +11,35 @@ import { createStyles } from '../../../ui/theme';
 import { createDraft, createRecipe, deleteRecipes, updateRecipe, useRecipes } from '../api';
 import { emptyRecipe } from '../editor';
 import { buildDraftRecipe } from '../importRecipe';
+import { setPendingImport } from '../pendingImport';
+import type { ImportResult } from '../recipeFiles';
 import { ImportSheet } from './ImportSheet';
 import { RecipeForm } from './RecipeForm';
 
 /**
  * Create a recipe. The main way is typing: the recipe does not come from outside and is saved
- * directly, without a draft. Importing from a link is the secondary way from the empty form.
+ * directly, without a draft. Importing is the secondary way from the empty form.
  */
 export function RecipeNewScreen() {
   const { household } = useReadySession();
   const ingredients = useIngredients(household.id);
   const [importOpen, setImportOpen] = useState(false);
 
-  function imported(recipe: SchemaOrgRecipe, url: string) {
-    // What comes from outside starts as a draft and is only saved after the review.
-    const id = createDraft(household.id, buildDraftRecipe(recipe, ingredients.data), { type: 'url', url });
+  function imported(result: ImportResult, url?: string) {
     setImportOpen(false);
+    if (result.recipes.length > 1) {
+      setPendingImport(result);
+      router.replace('/recipe-import');
+      return;
+    }
+    const [{ recipe, leftOut }] = result.recipes;
+    // A single recipe from outside starts as a draft and is only saved after the review.
+    const id = createDraft(
+      household.id,
+      buildDraftRecipe(recipe, ingredients.data),
+      url ? { type: 'url', url } : { type: 'file', ...(result.fileName ? { name: result.fileName } : {}) },
+      leftOut,
+    );
     router.replace({ pathname: '/recipe-draft/[id]', params: { id } });
   }
 
@@ -39,8 +51,7 @@ export function RecipeNewScreen() {
         base={emptyRecipe}
         catalog={ingredients.data}
         autoFocusName
-        // Browsers do not let one website read the pages of another.
-        onImport={Platform.OS === 'web' ? undefined : () => setImportOpen(true)}
+        onImport={() => setImportOpen(true)}
         onSave={(recipe) => {
           const id = createRecipe(household.id, recipe);
           router.replace({ pathname: '/recipe/[id]', params: { id } });

@@ -22,6 +22,7 @@ import { sourceHost } from '../importRecipe';
 import { resolveIngredient } from '../resolve';
 import { displayIngredient, scaleFactor, type DisplayIngredient } from '../scaling';
 import { ingredientsByStep } from '../stepIngredients';
+import { ExportSheet } from './ExportSheet';
 
 /** Width of the back button, edit and the menu in the header, including margins. */
 const HEADER_BUTTONS = 176;
@@ -433,6 +434,7 @@ function RecipeMenu({
   const { t } = useI18n();
   /** The items of the ingredients as a step of their own. */
   const [choosingItem, setChoosingItem] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const items = useMemo(() => {
     const found = recipe.ext.ingredients.flatMap((entry) => resolveIngredient(entry, catalog) ?? []);
     return [...new Map(found.map((item) => [item.id, item])).values()];
@@ -451,6 +453,7 @@ function RecipeMenu({
     });
   }
 
+  if (exporting) return <ExportSheet recipes={[recipe]} onBack={() => setExporting(false)} onClose={onClose} />;
   if (choosingItem) {
     return (
       <Sheet title={t('recipe.items')} subtitle={recipe.name} onBack={() => setChoosingItem(false)} onClose={onClose}>
@@ -474,6 +477,13 @@ function RecipeMenu({
       onClose={onClose}
       actions={[
         { title: t('recipe.edit'), icon: 'pencil-outline', onPress: () => editRecipe(recipe.id) },
+        {
+          title: t('export.title'),
+          icon: 'share-social-outline',
+          chevron: true,
+          staysOpen: true,
+          onPress: () => setExporting(true),
+        },
         {
           title: t('recipe.items'),
           detail: t('recipe.itemsDetail'),
