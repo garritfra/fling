@@ -13,6 +13,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) =>
     platform,
   );
 
+// PRIVACY.md is shown in the app.
+config.resolver.sourceExts.push('md');
+config.transformer.babelTransformerPath = require.resolve('./metro.markdown.js');
+
 // In the browser, the app config (with the Firebase project) becomes part of the cached code. Without its own cache,
 // a production build could contain the development project of the build before it.
 config.cacheVersion = process.env.APP_VARIANT === 'production' ? 'production' : 'development';

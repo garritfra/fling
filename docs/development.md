@@ -50,6 +50,13 @@ The app is available in English and German. To add a text, add its key to both `
 `src/i18n/de.ts`; the types enforce that both languages have every key. Code, comments and docs are
 in English.
 
+## Privacy policy
+
+The app shows [`PRIVACY.md`](../PRIVACY.md) itself: `metro.markdown.js` lets it import the file as text, and
+`src/lib/markdown.ts` reads the small part of Markdown the file uses. Update it, in both languages and with a new date,
+whenever Fling stores something new, sends data somewhere else or keeps it longer. `npm test` checks that both
+languages have the same structure.
+
 ## Firebase projects
 
 | Variant | `APP_VARIANT` | Firebase project | Android package | Configuration |

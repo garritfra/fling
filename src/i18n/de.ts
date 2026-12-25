@@ -504,6 +504,8 @@ export const de: Translations = {
   'nav.settings': 'Einstellungen',
   'settings.device': 'Dieses Gerät',
   'settings.app': 'Über Fling',
+  'privacy.title': 'Datenschutzerklärung',
+  'privacy.question': 'Was passiert mit deinen Daten?',
   'common.on': 'An',
   'common.off': 'Aus',
   'household.switch': 'Haushalt wechseln. Geöffnet: {name}',

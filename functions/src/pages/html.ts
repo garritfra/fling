@@ -51,8 +51,8 @@ export const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
 };
 
-/** Same as in the Google Play listing. */
-const PRIVACY_URL = 'https://garrit.xyz/privacy';
+/** A screen of the web app that needs no account. */
+const PRIVACY_URL = '/privacy';
 /** Not shown as long as there is none. */
 const IMPRINT_URL: string | undefined = undefined;
 

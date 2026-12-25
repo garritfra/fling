@@ -9,6 +9,7 @@ import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { resetPassword, signInWithEmail, signInWithGoogle } from '../auth';
 import { webOrigin } from '../webOrigin';
+import { PrivacyLink } from './PrivacyLink';
 import { WaitingLink } from './WaitingLink';
 
 export function SignInScreen() {
@@ -111,6 +112,7 @@ export function SignInScreen() {
               <Text style={styles.link}>{t('signIn.about')}</Text>
             </Pressable>
           )}
+          <PrivacyLink />
         </ScrollView>
       </KeyboardAvoid>
     </SafeAreaView>

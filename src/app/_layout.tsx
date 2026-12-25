@@ -10,7 +10,7 @@ import { EmulatorBadge } from '../core/EmulatorBadge';
 import { LinkOpener } from '../core/LinkOpener';
 import { NotificationSetup } from '../core/notifications';
 import { CrashScreen } from '../core/screens/CrashScreen';
-import { SessionProvider, usePeople, useSession } from '../core/session';
+import { SessionProvider, usePeople, useSession, type SessionStatus } from '../core/session';
 import { loadLanguage, useI18n } from '../i18n';
 import { LegacyImportProvider } from '../legacy/LegacyImport';
 import { useRecipes } from '../modules/recipes/api';
@@ -24,6 +24,14 @@ import { UndoBar } from '../ui/UndoBar';
 export const unstable_settings = { anchor: '(tabs)' };
 
 SplashScreen.preventAutoHideAsync();
+
+/** Where the app starts, and where it goes from a screen that is not available in the current state. */
+const startScreens: Record<Exclude<SessionStatus, 'loading'>, string> = {
+  signedOut: 'sign-in',
+  needsVerification: 'verify-email',
+  needsPerson: 'who-am-i',
+  ready: '(tabs)',
+};
 
 /**
  * When the app starts, loads what the tabs show as soon as the household is known. Otherwise, loading
@@ -71,22 +79,24 @@ function RootNavigator() {
   }, [status]);
 
   if (status === 'loading') return null;
+  // Otherwise, the router would pick any available screen, also the privacy policy.
+  const start = { name: startScreens[status] };
 
   return (
     <ThemeProvider value={navigationTheme}>
       <LegacyImportProvider>
         <Stack screenOptions={{ contentStyle: { ...fullWidth, ...column } }}>
-          <Stack.Protected guard={status === 'signedOut'}>
+          <Stack.Protected guard={status === 'signedOut'} redirectTo={start}>
             <Stack.Screen name="sign-in" options={{ headerShown: false }} />
             <Stack.Screen name="register" options={{ title: t('register.title') }} />
           </Stack.Protected>
-          <Stack.Protected guard={status === 'needsVerification'}>
+          <Stack.Protected guard={status === 'needsVerification'} redirectTo={start}>
             <Stack.Screen name="verify-email" options={{ headerShown: false }} />
           </Stack.Protected>
-          <Stack.Protected guard={status === 'needsPerson'}>
+          <Stack.Protected guard={status === 'needsPerson'} redirectTo={start}>
             <Stack.Screen name="who-am-i" options={{ headerShown: false }} />
           </Stack.Protected>
-          <Stack.Protected guard={status === 'ready'}>
+          <Stack.Protected guard={status === 'ready'} redirectTo={start}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: fullWidth }} />
             <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
             <Stack.Screen name="lists" options={{ title: t('nav.lists') }} />
@@ -105,6 +115,8 @@ function RootNavigator() {
             <Stack.Screen name="invitation/[code]" options={{ title: t('invite.sheetTitle') }} />
             <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
           </Stack.Protected>
+          {/* For everyone, also without an account: Google Play links to it. */}
+          <Stack.Screen name="privacy" options={{ title: t('privacy.title') }} />
         </Stack>
       </LegacyImportProvider>
       <UndoBar />
