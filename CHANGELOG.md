@@ -17,6 +17,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - A recipe without steps offers to add them
 - Give feedback directly in the app, at the end of each tab or in the settings, without a GitHub account and also offline. It is anonymous unless you allow a reply by email
 - When a recipe page cannot be imported, send its link with one tap so that we can support it
+- Read in the app what happens to your data: the privacy policy is in the settings and linked where you sign in. It is also at [fling-list.web.app/privacy](https://fling-list.web.app/privacy)
 - Put items on the shopping list right from the “Items” tab with “+”. Items that are already on it have a check mark
 - The search in “Items” recognizes typing mistakes and says under which other name it found an item
 

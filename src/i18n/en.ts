@@ -504,6 +504,8 @@ export const en = {
   'nav.settings': 'Settings',
   'settings.device': 'This device',
   'settings.app': 'About Fling',
+  'privacy.title': 'Privacy policy',
+  'privacy.question': 'What happens to your data?',
   'common.on': 'On',
   'common.off': 'Off',
   'household.switch': 'Switch household. Open: {name}',

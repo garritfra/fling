@@ -62,6 +62,11 @@ Household tab.
 Something is missing or broken? [Open an issue](https://github.com/garritfra/fling/issues), or use “Give feedback” in the
 app’s settings. [`CHANGELOG.md`](CHANGELOG.md) lists what is new. A meal plan is next on the roadmap.
 
+## Privacy
+
+Fling has no ads and no usage analytics. The [privacy policy](PRIVACY.md) says what is stored and who can see it. It is
+also in the app's settings and at [fling-list.web.app/privacy](https://fling-list.web.app/privacy).
+
 ## Development
 
 Fling is built with [Expo](https://expo.dev) (React Native, TypeScript) and Firebase. To try it out on your computer, you

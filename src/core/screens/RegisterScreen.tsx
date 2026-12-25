@@ -7,6 +7,7 @@ import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components
 import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { registerWithEmail, VerificationEmailError } from '../auth';
+import { PrivacyLink } from './PrivacyLink';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -84,6 +85,7 @@ export function RegisterScreen() {
         />
         <Text style={styles.muted}>{t('register.passwordHint', { min: MIN_PASSWORD_LENGTH })}</Text>
         <Button title={t('register.submit')} loading={busy} disabled={!complete} onPress={submit} />
+        <PrivacyLink />
       </ScrollView>
     </KeyboardAvoid>
   );

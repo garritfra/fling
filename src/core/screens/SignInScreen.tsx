@@ -8,6 +8,7 @@ import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components
 import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { resetPassword, signInWithEmail, signInWithGoogle } from '../auth';
+import { PrivacyLink } from './PrivacyLink';
 
 export function SignInScreen() {
   const { t } = useI18n();
@@ -102,6 +103,7 @@ export function SignInScreen() {
           <Pressable accessibilityRole="button" disabled={!!busy} hitSlop={8} onPress={() => router.push('/register')}>
             <Text style={styles.link}>{t('signIn.register')}</Text>
           </Pressable>
+          <PrivacyLink />
         </ScrollView>
       </KeyboardAvoid>
     </SafeAreaView>
