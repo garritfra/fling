@@ -29,6 +29,7 @@ src/i18n/                UI texts in English and German
 src/lib/                 Pure logic: parser, units, catalog matching, lists, starter content
 src/modules/shopping/    Shopping list module (api.ts = public interface for other modules)
 src/modules/recipes/     Recipes module: import and export, form, scaling, cooking mode, adding to the shopping list
+functions/src/pages/     Public pages of shared recipes and invitations, served by a Cloud Function
 src/assistant/           What assistants such as Gemini can do in the app (runs without the UI)
 src/legacy/              Welcome and import of lists and templates from the Flutter app
 src/modules/index.ts     Module registry (one tab per module, controlled by household.activeModules)
@@ -92,11 +93,29 @@ is open, it also works offline.
 
 CI deploys every push to `main` to [fling-list.web.app](https://fling-list.web.app).
 
+## Links and public pages
+
+Links to shared recipes (`/r/{id}`) and invitations (`/join/{code}`) lead to small pages of their own, not to the web app.
+The Cloud Function `pages` creates them (`functions/src/pages/`), and the rewrites in `firebase.json` pass their
+addresses on. They use the parser, the scaling and the texts of the app: esbuild bundles what they import from `src/`
+into the function. Everything a user wrote goes through the `html` template, which escapes it. Colors are copied from
+`src/ui/theme.ts`.
+
+- `src/lib/links.ts` knows all addresses. The domains per Firebase project are in `firebase/webHosts.json`. To move to
+  another domain, put it first and keep the old one, because links to it stay in use.
+- The Android app opens these links itself (`intentFilters` in `app.config.ts`). Android checks this against
+  `https://<domain>/.well-known/assetlinks.json`, which Firebase Hosting creates from the SHA-256 fingerprints registered
+  for the Android app in the Firebase console. For Google Play, that is the app signing key.
+  To see the result: `adb shell pm get-app-links de.garritfra.fling`.
+- To open a link without that: `adb shell am start -a android.intent.action.VIEW -d fling://r/<id>`.
+- With the emulators, links lead to the Hosting emulator on port 5050. For what comes after the page, it needs the web app:
+  `EXPO_PUBLIC_USE_EMULATOR=true npm run build:web`.
+
 ## With the emulator
 
 ```bash
 npm --prefix functions ci     # once
-npm run emulators             # Auth, Firestore, Functions and Cloud Tasks, keeps its data in .emulator-data/
+npm run emulators             # Auth, Firestore, Functions, Cloud Tasks and Hosting, keeps its data in .emulator-data/
 npm run start:emulator        # Metro; the app shows an "Emulator" badge
 # In the browser instead of the development build: EXPO_PUBLIC_USE_EMULATOR=true npm run web
 # Physical device instead of the Android emulator: EXPO_PUBLIC_EMULATOR_HOST=<IP of your computer>

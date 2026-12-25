@@ -107,7 +107,7 @@ export function WelcomeSheet({
                 <View style={styles.featureText}>
                   <Text style={styles.featureTitle}>{t(feature.title)}</Text>
                   <Text style={styles.muted}>{t(feature.text)}</Text>
-                  {feature.invite && (
+                  {feature.invite && target.memberUids.length === 1 && (
                     <Text style={styles.link} accessibilityRole="link" onPress={join}>
                       {t('welcome.haveCode')}
                     </Text>

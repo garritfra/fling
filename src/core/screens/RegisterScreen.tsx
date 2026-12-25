@@ -7,6 +7,7 @@ import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components
 import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { registerWithEmail, VerificationEmailError } from '../auth';
+import { WaitingLink } from './WaitingLink';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -43,6 +44,7 @@ export function RegisterScreen() {
   return (
     <KeyboardAvoid offset={headerHeight} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <WaitingLink />
         <Text style={styles.text}>{t('register.text')}</Text>
         <Input
           value={name}

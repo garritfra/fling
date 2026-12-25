@@ -2,7 +2,7 @@ import type { Language } from './message.js';
 
 /** The part of `Feedback` in schema/ that the notification shows. */
 export interface FeedbackData {
-  type: 'message' | 'crash' | 'import';
+  type: 'message' | 'crash' | 'import' | 'report';
   text?: string;
   url?: string;
 }
@@ -10,8 +10,8 @@ export interface FeedbackData {
 const MAX_BODY_LENGTH = 500;
 
 const titles: Record<Language, Record<FeedbackData['type'], string>> = {
-  en: { message: 'New feedback', crash: 'Feedback on a crash', import: 'Recipe page not supported' },
-  de: { message: 'Neues Feedback', crash: 'Feedback zu einem Absturz', import: 'Rezeptseite nicht unterstützt' },
+  en: { message: 'New feedback', crash: 'Feedback on a crash', import: 'Recipe page not supported', report: 'Shared recipe reported' },
+  de: { message: 'Neues Feedback', crash: 'Feedback zu einem Absturz', import: 'Rezeptseite nicht unterstützt', report: 'Geteiltes Rezept gemeldet' },
 };
 
 /** What to tell a maintainer about new feedback. */

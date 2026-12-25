@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { version } from './package.json';
+import hosts from './firebase/webHosts.json';
 
 // Two Firebase projects: `development` (tests, emulator) and `production` (the real list).
 // The variant is set via APP_VARIANT (eas.json sets it per build profile).
@@ -35,6 +36,14 @@ function readGoogleServices(file: string) {
 
 const easProjectId = process.env.EAS_PROJECT_ID;
 
+/** Shared recipes and invitations open the app right away. The other addresses stay with the browser. */
+function appLinks(projectId: string | undefined) {
+  const own = (projectId && (hosts as Record<string, string[]>)[projectId]) || [];
+  return own.flatMap((host) => ['/r/', '/join/'].map((pathPrefix) => ({ scheme: 'https', host, pathPrefix })));
+}
+
+const services = readGoogleServices(googleServicesFile);
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: isProd ? 'Fling' : 'Fling (dev)',
@@ -50,6 +59,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: isProd ? 'de.garritfra.fling' : 'de.garritfra.fling.dev',
     versionCode,
     googleServicesFile,
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        category: ['BROWSABLE', 'DEFAULT'],
+        data: appLinks(services.firebase?.projectId),
+      },
+    ],
     // Only the development build needs the overlay permission (error display); the app never needs file access.
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',
@@ -70,11 +87,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     '@react-native-firebase/crashlytics',
     '@react-native-google-signin/google-signin',
     ['expo-notifications', { icon: './assets/images/notification-icon.png', color: '#2F7D4F' }],
+    // Receives links and text that other apps share, to import a recipe.
+    ['expo-sharing', { android: { enabled: true, singleShareMimeTypes: ['text/plain'] } }],
   ],
   experiments: { typedRoutes: true },
   extra: {
     variant,
-    ...readGoogleServices(googleServicesFile),
+    ...services,
     eas: easProjectId ? { projectId: easProjectId } : undefined,
   },
 });

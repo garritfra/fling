@@ -1,0 +1,62 @@
+import { Timestamp, collection, deleteField, doc, getDocFromServer, updateDoc } from '@react-native-firebase/firestore';
+import { SharedRecipe, type Recipe, type RecipeShare, type SharedRecipeOwner, type WithId } from '../../../schema';
+import { commitInBatches, db, fireAndForget, writeAll, type Batch } from '../../core/firebase';
+import { newLinkToken } from '../../core/linkToken';
+import { householdCollection } from '../../core/paths';
+import { webOrigin } from '../../core/webOrigin';
+import { currentLanguage } from '../../i18n/core';
+import { recipePath, viewPath } from '../../lib/links';
+import type { Undo } from '../../lib/undo';
+import { toSharedRecipe } from './sharing';
+
+/** Sharing recipes by link. The public page comes from the Cloud Functions, see functions/src/pages. */
+
+const sharedRef = (id: string) => doc(collection(db, 'sharedRecipes'), id);
+
+export const recipeLink = (id: string) => webOrigin + recipePath(id);
+
+/** The same page under an address that the Android app does not open itself. */
+export const pageLink = (id: string) => webOrigin + viewPath(id);
+
+/** Puts the recipe as it is now on its page. */
+function publishing(householdId: string, recipe: WithId<Recipe>, share: RecipeShare): (batch: Batch) => void {
+  const owner: SharedRecipeOwner = { householdId, recipeId: recipe.id };
+  return (batch) => {
+    batch.set(doc(sharedRef(share.id), 'private', 'owner'), owner);
+    batch.set(sharedRef(share.id), toSharedRecipe(recipe, currentLanguage()));
+    batch.update(doc(householdCollection(householdId, 'recipes'), recipe.id), { share });
+  };
+}
+
+/**
+ * Creates the link of a recipe, or updates its page. Requires a connection: the link must work as soon as it is sent.
+ */
+export async function shareRecipe(householdId: string, recipe: WithId<Recipe>, personId: string): Promise<RecipeShare> {
+  const share: RecipeShare = { id: recipe.share?.id ?? newLinkToken(), sharedAt: Timestamp.now(), sharedBy: personId };
+  await commitInBatches([publishing(householdId, recipe, share)]);
+  return share;
+}
+
+/** The link stops working right away, see `firestore.rules`. A Cloud Function deletes the page. */
+export function stopSharing(householdId: string, recipe: WithId<Recipe>): Undo {
+  const { share } = recipe;
+  fireAndForget(updateDoc(doc(householdCollection(householdId, 'recipes'), recipe.id), { share: deleteField() }));
+  return () => share && writeAll([publishing(householdId, recipe, share)]);
+}
+
+/** Brings back the pages of recipes that were deleted and restored. */
+export function restorePages(householdId: string, recipes: WithId<Recipe>[]): void {
+  writeAll(recipes.flatMap((recipe) => (recipe.share ? [publishing(householdId, recipe, recipe.share)] : [])));
+}
+
+/** Reads a shared recipe, also without being signed in. */
+export async function loadSharedRecipe(id: string): Promise<{ recipe?: SharedRecipe; problem?: 'offline' | 'gone' }> {
+  try {
+    const parsed = SharedRecipe.safeParse((await getDocFromServer(sharedRef(id))).data());
+    return parsed.success ? { recipe: parsed.data } : { problem: 'gone' };
+  } catch (error) {
+    // The security rules reject links that no longer work.
+    const denied = String((error as { code?: string }).code).endsWith('permission-denied');
+    return { problem: denied ? 'gone' : 'offline' };
+  }
+}

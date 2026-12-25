@@ -1,12 +1,12 @@
 # Household app: specification
 
-As of December 23, 2026
+As of December 25, 2026
 
 ## 1. Goal and scope
 
 A cross-platform household management app for two people (Garrit and Lia), with a shared shopping list, recipes and a meal plan. More modules can be added later.
 
-- Built for our own household. SaaS is a possible later stage, but not a goal.
+- Built for our own household. SaaS is a possible later stage, but not a goal. Others are welcome to use Fling, and it should spread by being useful to share (see 6.8), not by advertising.
 - The **household** is the central unit from the start: every piece of data belongs to exactly one household.
 - Shopping happens in several stores: there is one shared shopping need; lists such as “Supermarket”, “dm” or “Hornbach” are views of it.
 - Guiding principle: **as simple as possible**. No additional service in the core.
@@ -30,7 +30,8 @@ Deliberately not part of the project (until further notice):
 - Lists with their own entries that are not shopping, e.g. packing lists (see section 9)
 - Recipes invented freely by AI
 - A plugin system with dynamically loaded modules
-- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2) and for deleting households without members (see 6.1)
+- Rewards for inviting others, public profiles, ratings or a feed of recipes
+- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2), for deleting households without members (see 6.1) and for the public pages (see 6.8)
 
 ## 3. Architecture decisions
 
@@ -55,13 +56,13 @@ Deliberately not part of the project (until further notice):
 
 These rules apply to the core and every module:
 
-1. **Everything lives under `households/{householdId}/`.** No data across households except invitations and feedback to the developers.
-   Feedback contains nothing from the household.
+1. **Everything lives under `households/{householdId}/`.** No data across households except invitations, recipes shared by link (see 6.8) and feedback to the developers.
+   Feedback contains nothing from the household. A shared recipe is a copy that says nothing about it.
 2. **Entries are appended, totals and states are computed.** Amounts on the shopping list, balances and progress are never stored as a jointly edited field. New documents never collide offline.
 3. **Modules refer to people (`personId`), never directly to accounts (`uid`).**
 4. **Modules do not change data of other modules.** The only exception: the shopping list provides a defined function for adding entries, which recipes and the meal plan use (see 6.2).
    The one-time import from the old app (see 6.6) is not a module and creates items, entries and recipes directly.
-5. **Everything that comes from outside (link, text or file import, n8n) is reviewed before it is saved.** It starts as a draft, except for a file or text with several recipes: these share one review and are then saved directly, with undo (see 6.3). Anything created by hand and the user's own templates from the old app are saved directly, as is what the user asks an assistant to add (see 6.7).
+5. **Everything that comes from outside (link, text or file import, n8n) is reviewed before it is saved.** It starts as a draft, except for a file or text with several recipes: these share one review and are then saved directly, with undo (see 6.3). Anything created by hand and the user's own templates from the old app are saved directly, as is what the user asks an assistant to add (see 6.7) and a recipe shared by link, which is shown in full before (see 6.8).
 
 ## 5. Data model (Firestore)
 
@@ -78,8 +79,11 @@ households/{householdId}
   recipeDrafts/{draftId}
   mealPlanEntries/{entryId}
   private/integration
-invites/{code}
+invites/{code}                   // the ID is a short code or the long token of a link
+sharedRecipes/{id}               // public page of a recipe (see 6.8)
+sharedRecipes/{id}/private/owner // householdId and recipeId, only for members
 feedback/{id}                    // feedback to the developers (see 6.1)
+stats/{YYYY-MM}                  // how many links were created and used (see 6.8), only for the Cloud Functions
 maintainers/{uid}                // who is notified about feedback, created by hand, only for the Cloud Functions
 users/{uid}/devices/{token}      // devices for push notifications: language, updatedAt
 shoppingBursts/{householdId}     // additions not reported yet, only for the Cloud Functions
@@ -167,20 +171,34 @@ interface MealPlanEntry {
 interface Invite {
   householdId: string;
   createdBy: string;           // uid
-  expiresAt: Timestamp;        // a few hours
+  expiresAt: Timestamp;        // a few hours for a code, a week for a link
   usedAt?: Timestamp;
+  pair?: string;               // the code of a link and the other way around: using one uses up both
+  householdName?: string;      // both only for links: what the invitation says
+  inviterName?: string;
 }
 
 interface Feedback {
-  type: 'message' | 'crash' | 'import';
+  type: 'message' | 'crash' | 'import' | 'report';  // report: from the public page of a recipe
   text?: string;               // what the user wrote
-  url?: string;                // the page, for a failed import
+  url?: string;                // the page, for a failed import or a report
   error?: string;              // for a crash or a failed import
   uid?: string;                // both only if the user allows a reply
   email?: string;
   app: string;                 // version and update status
   device?: string;
   createdAt: Timestamp;
+}
+
+interface SharedRecipe {       // a copy from when the recipe was shared
+  name: string;
+  description?: string;
+  totalTime?: string;
+  servings: number;
+  ingredients: string[];       // lines as written
+  steps: string[];             // empty for a recipe from another website
+  source?: string;
+  language: 'en' | 'de';       // of the units
 }
 ```
 
@@ -205,6 +223,8 @@ match /households/{hid}/{document=**} {
 
 Joining by invitation: a non-member may only add their own `uid` to `memberUids` and must write the invitation code along with it. The rule uses `get()` on `invites/{code}` to check that `householdId` matches, `expiresAt` is in the future and the person who created the code is still a member.
 
+Links contain a random token of about 122 bits, so having it is enough to read an invitation or a shared recipe without an account. A shared recipe can only be read as long as the recipe in the household names this link (`share.id`). Nobody can list them.
+
 Only admins may remove others from `memberUids` or change `adminUids`. Only the last member leaving may set `deletedAt`.
 
 ## 6. Features
@@ -215,20 +235,23 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - **Confirming the address:** Until the link has been opened, the app only shows a screen that asks for it, where the email can be sent again. The app checks when it is opened again and on request. No household is created before that.
 - Accounts created before December 23, 2026 do not have to confirm their address: they come from the Flutter app, which never asked for it. The app enforces the confirmation, not the security rules, because those cannot tell these accounts apart.
 - On first sign-in, a household is created automatically, with a person for the user.
-- Inviting: a member generates a short code or QR code. The other person signs in and enters the code.
+- **Inviting:** a member creates an invitation and sends its link, or shows its QR code. It is valid for a week and for one person. For someone nearby, there is also a short code to type in, valid for four hours. Using one uses up both.
+  - The link says who invites to which household, before signing in. Opening it changes nothing; only “Join” does.
+  - It survives everything in between: installing the app, creating an account and confirming the address. The sign-in screens show what is waiting. The welcome pop-up comes afterwards.
+  - An invitation that is used, expired or withdrawn says so and names whom to ask for a new one.
 - A household that was created automatically on first sign-in and is still empty is discarded when joining another one.
 - A user can have several households, e.g. a separate one for a vacation with friends. The Household tab shows the open household. Tapping its name at the top lists all of them, to switch, create or join one. Leaving applies to the open household. Joining adds a household, the existing ones stay.
 - The active household applies per device. With several households, its name is shown above the shopping list. Without a connection, you can only switch to a household that has been loaded on the device before.
 - When the last member leaves a household, it is marked as deleted (`deletedAt`), and a Cloud Function deletes it with everything in it. This cannot be undone. Households of the Flutter app are not affected. You cannot leave your only household.
 - People without an account (e.g. friends on vacation) can be added. If such a person joins later, `uid` is set on their existing person; all previous entries then automatically belong to them.
-- **Managing people:** the Household tab lists everyone who belongs to the household: yourself first, then admins, members and guests. Tapping a person opens a sheet to rename or remove them. “Add someone” below the list offers both ways in: an invitation code, or a guest without the app. Invitations the user created that are still open are listed with the people, so that the code can be shared again or withdrawn, also after a restart.
+- **Managing people:** the Household tab lists everyone who belongs to the household: yourself first, then admins, members and guests. Tapping a person opens a sheet to rename or remove them. “Add someone” below the list offers both ways in: an invitation, or a guest without the app. Invitations the user created that are still open are listed with the people, so that they can be sent again or withdrawn, also after a restart.
   - Whoever creates a household is its admin. Admins can remove members, appoint other admins and dismiss them; one admin always remains. Every member can invite others and add, rename and remove guests.
   - If no admin is left, or none was ever stored (households from before admins existed), the longest-standing member is admin. When the last admin leaves, the app names the successor beforehand.
   - Removed members lose access immediately and are told so in the app. If it was their only household, they get a new, empty one. To return, they need a new invitation.
   - The people themselves are kept in Firestore (guests with `removedAt`), so that their entries still show their name. Anyone who joins again gets their previous person back.
 - Modules (e.g. recipes) are turned on and off per household in the Household tab (`activeModules`).
 - **Settings:** What belongs to the device or the account rather than to a household is on its own screen, opened with the gear icon in the Household tab: language, notifications, signing out, feedback, the import from the old app and deleting the account.
-- **Deleting the account:** The settings offer it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
+- **Deleting the account:** The settings offer it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay, and links to recipes they shared stop working. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
 - **Language:** The UI is available in English and German, switchable in the settings. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.
 - **Feedback:** The app offers it where something is missing or broken, and never asks for it on its own: no pop-ups, no ratings, no floating button.
   - A quiet line at the end of each tab (“An idea or a problem? Tell us”) and a row in the settings open a sheet with a text field. The line scrolls with the content and is hidden while selecting several entries. App version, update status and device are sent along, nothing from the household, and the sheet says so. No GitHub account is needed, and it can be sent offline. Text that was not sent is kept until the app is closed.
@@ -254,6 +277,8 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - Checked entries appear under “Done”; a list only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current list shows.
 - If a recipe needs an item that is already checked off, a new, open entry is created.
 - The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)` and `removeShoppingItemsBySource(mealPlanEntryId)`. Other modules never write to `shoppingItems` directly.
+
+- Selected entries can be sent as text (“2 l Milk”, one per line), e.g. to someone without Fling.
 
 #### Lists
 
@@ -285,8 +310,9 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - **One recipe** becomes a draft that is reviewed in the same form.
   - **Several recipes** share one review: a list to choose from, how many new items they add, and which files could not be read. Recipes the household already has (same name or same link) are listed separately and deselected. The chosen ones are saved directly, along with their new items; undo removes both.
   - Tags and headings such as “Dough” have no field yet. The review lists them as “Not imported”, so that nothing goes missing silently.
-- **Export:** a single recipe from its menu (“Share recipe”), several from the selection (“Export”). Selecting all of them is also the way to a backup.
-  - One recipe: as text to send, as a RecipeMD file or as a schema.org JSON file. Several: one `.zip` with a `recipe.json` per folder, laid out like the folder of Nextcloud Cookbook, or one with RecipeMD files.
+- Links and texts that other Android apps share with Fling open the import. A link to a shared recipe opens that recipe instead.
+- **Export:** a single recipe with the share icon next to the pencil (“Share recipe”), several from the selection (“Export”). Selecting all of them is also the way to a backup.
+  - One recipe: as a link (see 6.8), as text to send, as a RecipeMD file or as a schema.org JSON file. Several: one `.zip` with a `recipe.json` per folder, laid out like the folder of Nextcloud Cookbook, or one with RecipeMD files.
   - RecipeMD has no field for the total time and the source. They are written as lines of the description (“Time: 35 min”) and read back from there.
   - Amounts are exported as written, for the saved servings. Labels, pantry settings and links to items stay in the household.
 - **One shared form** is used for creating, for reviewing a draft and for editing. Only a recipe that comes from outside starts as a draft; recipes created by hand are saved directly. When a draft is accepted, the recipe gets the ID of the draft.
@@ -322,7 +348,6 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - **Cooking mode:** one step per screen, large type, the display stays on, swipe to the next step. The ingredients of the step are at the top. If the recipe lacks this link, it is determined by matching names in the step text; if several ingredients match the same words, the closest one counts (“canned tomatoes”, not “tomato paste”).
 - Image: link from the schema.org data. The user's own photos only later (requires an image picker, Storage and a new native build).
 - If a page can be loaded but not imported, a tap sends its link as feedback (see 6.1), so that the import can be improved. Without a connection, this is not offered.
-- Conceivable later: passing links and files from other apps to Fling via “Share”.
 
 ### 6.4 Meal plan
 
@@ -370,7 +395,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 ### 6.6 Welcome and import from the old app
 
-- On first start, a pop-up introduces the new app: shared shopping list, recipes, shared household. It also leads to entering an invitation code. It appears once per device and account; without a connection, it waits for the next start.
+- On first start, a pop-up introduces the new app: shared shopping list, recipes, shared household. Those who are alone in their household can enter an invitation code from there. It appears once per device and account; without a connection, it waits for the next start, and after opening a link until that is done.
 - If the account has data from the Flutter app (0.11.x), the pop-up offers to import it into the current household. Anyone with several old households chooses among them. Anyone who declines can still find the import in the settings.
 
 | Old | New |
@@ -406,6 +431,33 @@ Assistants on the phone, such as Gemini, can use the app through Android AppFunc
 - Adding a recipe has no review step; its defaults apply, so pantry items are left out. The answer names them.
 - Offline, the functions use the cache, and changes sync later.
 - Which assistants may call the functions is decided by Android, not by the app.
+
+### 6.8 Sharing by link
+
+Fling spreads when someone gets something useful from it. That is why everything that is shared works for the recipient first, without an account, and only then leads to the app.
+
+**Sharing a recipe**
+
+- “Send a link” comes first in “Share recipe”. It creates a public page with a copy of the recipe. Changes only appear there when the link is sent again.
+- As long as a recipe has a link, the sheet also offers to view the page and to stop sharing. The page then disappears within five minutes, because it is cached that long. The same applies when the recipe, the household or the account of whoever shared it is deleted. Copies that others saved stay.
+- The page contains name, note, time, servings, ingredients, preparation and source, but nothing about the household or who shared it.
+- **A recipe from another website** belongs to its author. Its page shows the ingredients and leads there for the preparation, without note or steps. Images are never shown, because they are never the user's own.
+
+**The page** (`/r/{id}`)
+
+- It is good to cook from: servings can be changed, ingredients ticked off and copied, and the screen stays on.
+- Buttons are in the language of the reader, the recipe is as written. Messengers show a preview with time, servings and number of ingredients.
+- One main button: “Save in Fling”. On Android, it offers Google Play or the browser; elsewhere, it leads to the web app without mentioning Google Play. There are no banners and no pop-ups.
+- It sets no cookies, loads nothing from other servers and does not appear in search engines. At the end, it can be reported; the maintainers are notified as about feedback.
+- In the app, the link opens the recipe to read. “Save recipe” saves it right away, with undo. If the household already has it, that one opens.
+
+**Links and the app**
+
+- The Android app opens `/r/` and `/join/` directly, everything else on this address stays in the browser. The page itself is also at `/view/{id}`, which the app does not open.
+- If the app has to be installed first, Google Play hands the link over to it.
+- `/about` explains Fling to those who come across it. It is the only page for search engines.
+
+**Counting:** Cloud Functions count per month how many recipe links were created, recipes saved from a link and invitations used (`stats/{YYYY-MM}`). Only numbers, nothing about people or recipes. Google Play shows which of the pages installations come from.
 
 ## 7. Recipe format
 
@@ -443,6 +495,8 @@ interface RecipeExtension {
 ```
 
 If the user edits an ingredient line, `recipeIngredient` and `raw` change together.
+
+A saved recipe can also have `share: { id, sharedAt, sharedBy }`, its public link, and `fromLink: true` if it was saved from one (see 6.8). Neither is exported.
 
 ### Drafts
 

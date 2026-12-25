@@ -3,7 +3,6 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
-  deleteDoc,
   doc,
   getDocFromServer,
   getDocsFromCache,
@@ -16,9 +15,10 @@ import {
 } from '@react-native-firebase/firestore';
 import { Invite, type Household, type Person, type WithId } from '../../schema';
 import { seedNewHousehold } from './seed';
-import { t } from '../i18n/core';
+import { t, type TranslationKey } from '../i18n/core';
 import { adminsOf } from '../lib/households';
-import { db, fireAndForget } from './firebase';
+import { commitInBatches, db, fireAndForget, writeAll, type Batch } from './firebase';
+import { newLinkToken } from './linkToken';
 import { householdCollection, householdRef, inviteRef } from './paths';
 import { useQuery } from './useQuery';
 
@@ -125,7 +125,11 @@ export function setAdmin(household: WithId<Household>, uid: string, admin: boole
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // without 0/O and 1/I
 const INVITE_LENGTH = 6;
-export const INVITE_VALIDITY_HOURS = 4;
+/** A short code could be guessed, so it does not last long. A link cannot. */
+const CODE_VALIDITY_HOURS = 4;
+export const INVITE_VALIDITY_DAYS = 7;
+
+const inHours = (hours: number) => Timestamp.fromMillis(Date.now() + hours * 3600_000);
 
 function randomCode(): string {
   let code = '';
@@ -139,20 +143,31 @@ export function normalizeInviteCode(input: string): string {
   return input.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-/** Creates a short code that is valid for a few hours. Requires a connection (confirmed by the server). */
-export async function createInvite(householdId: string, uid: string): Promise<WithId<Invite>> {
-  const invite: Invite = {
-    householdId,
-    createdBy: uid,
-    expiresAt: Timestamp.fromMillis(Date.now() + INVITE_VALIDITY_HOURS * 3600_000),
-  };
+/**
+ * Creates an invitation: a link to send or scan and a short code to read out. Requires a connection (confirmed by the
+ * server). Returns the invitation of the link, the code is its `pair`.
+ */
+export async function createInvite(household: WithId<Household>, uid: string, inviterName: string): Promise<WithId<Invite>> {
+  const token = newLinkToken();
   const code = randomCode();
-  // Offline, setDoc would never resolve, so give up after a short time.
-  await Promise.race([
-    setDoc(inviteRef(code), invite),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out')), 10_000)),
+  const base = { householdId: household.id, createdBy: uid };
+  const invite: Invite = {
+    ...base,
+    expiresAt: inHours(INVITE_VALIDITY_DAYS * 24),
+    pair: code,
+    householdName: household.name.slice(0, 200),
+    inviterName: inviterName.slice(0, 200),
+  };
+  await commitInBatches([
+    (batch) => void batch.set(inviteRef(token), invite),
+    (batch) => void batch.set(inviteRef(code), { ...base, expiresAt: inHours(CODE_VALIDITY_HOURS), pair: token }),
   ]);
-  return { ...invite, id: code };
+  return { ...invite, id: token };
+}
+
+/** The short code of a link, as long as it can be used. */
+export function inviteCode(invite: WithId<Invite>, invites: WithId<Invite>[], now: number): WithId<Invite> | undefined {
+  return invites.find((other) => other.id === invite.pair && !other.usedAt && other.expiresAt.toMillis() > now);
 }
 
 /**
@@ -163,41 +178,61 @@ export function useOwnInvites(uid: string) {
   return useQuery(`invites:${uid}`, () => query(collection(db, 'invites'), where('createdBy', '==', uid)), Invite);
 }
 
-/** Withdraws an invitation, e.g. because the code went to the wrong person. */
-export function revokeInvite(code: string): void {
-  fireAndForget(deleteDoc(inviteRef(code)));
+/** Withdraws an invitation, e.g. because it went to the wrong person. */
+export function revokeInvite(invite: WithId<Invite>): void {
+  writeAll([invite.id, invite.pair].flatMap((id) => (id ? [(batch: Batch) => void batch.delete(inviteRef(id))] : [])));
 }
+
+export type InviteProblem = 'offline' | 'unknown' | 'used' | 'expired';
+
+/** Reads an invitation, also before signing in if it is a link. Opening it does not use it up. */
+export async function loadInvite(id: string): Promise<{ invite?: WithId<Invite>; problem?: InviteProblem }> {
+  let snapshot;
+  try {
+    snapshot = await getDocFromServer(inviteRef(id));
+  } catch {
+    return { problem: 'offline' };
+  }
+  const parsed = Invite.safeParse(snapshot.data());
+  if (!snapshot.exists() || !parsed.success) return { problem: 'unknown' };
+  const invite = { ...parsed.data, id };
+  if (invite.usedAt) return { invite, problem: 'used' };
+  if (invite.expiresAt.toMillis() < Date.now()) return { invite, problem: 'expired' };
+  return { invite };
+}
+
+const problemKeys = {
+  offline: 'join.offline',
+  unknown: 'join.unknownCode',
+  used: 'join.usedCode',
+  expired: 'join.expiredCode',
+} as const satisfies Record<InviteProblem, TranslationKey>;
 
 /** The message is shown to the user and is already translated. */
 export class JoinError extends Error {}
 
 /**
- * Joins the household of the code and returns its id. The existing households (`households`) are kept.
+ * Joins the household of the invitation (its code or the token of its link) and returns its id. The existing households
+ * (`households`) are kept.
  */
-export async function joinHousehold(code: string, uid: string, households: WithId<Household>[]): Promise<string> {
-  let snapshot;
-  try {
-    snapshot = await getDocFromServer(inviteRef(code));
-  } catch {
-    throw new JoinError(t('join.offline'));
-  }
-  const parsed = Invite.safeParse(snapshot.data());
-  if (!snapshot.exists() || !parsed.success) throw new JoinError(t('join.unknownCode'));
-  const invite = parsed.data;
-  if (invite.usedAt) throw new JoinError(t('join.usedCode'));
-  if (invite.expiresAt.toMillis() < Date.now()) throw new JoinError(t('join.expiredCode'));
+export async function joinHousehold(id: string, uid: string, households: WithId<Household>[]): Promise<string> {
+  const { invite, problem } = await loadInvite(id);
+  if (problem || !invite) throw new JoinError(t(problemKeys[problem ?? 'unknown']));
   if (households.some((h) => h.id === invite.householdId)) {
     throw new JoinError(t('join.alreadyMember'));
   }
 
+  const usedAt = Timestamp.now();
   const batch = writeBatch(db);
-  batch.update(householdRef(invite.householdId), { memberUids: arrayUnion(uid), inviteCode: code });
-  batch.update(inviteRef(code), { usedAt: Timestamp.now() });
+  batch.update(householdRef(invite.householdId), { memberUids: arrayUnion(uid), inviteCode: id });
+  batch.update(inviteRef(id), { usedAt });
   try {
     await batch.commit();
   } catch {
     throw new JoinError(t('join.rejected'));
   }
+  // Not in the batch: it may be withdrawn or used already, which must not keep anyone from joining.
+  if (invite.pair) fireAndForget(updateDoc(inviteRef(invite.pair), { usedAt }));
 
   return invite.householdId;
 }

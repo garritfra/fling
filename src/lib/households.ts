@@ -1,4 +1,5 @@
 import type { Household, Invite, Person, WithId } from '../../schema';
+import { isLinkToken } from './links';
 
 /** All households that are not deleted, oldest first. */
 export function openHouseholds(households: WithId<Household>[]): WithId<Household>[] {
@@ -77,11 +78,12 @@ export function residentsOf(
 }
 
 /**
- * The invitations into a household that can still be used, the one that expires last first.
- * `invites` are the user's own, for all their households.
+ * The invitations into a household that can still be used, the one that expires last first. The short code of
+ * a link is left out, it belongs to the same invitation. `invites` are the user's own, for all their households.
  */
 export function openInvites(invites: WithId<Invite>[], householdId: string, now: number): WithId<Invite>[] {
   return invites
     .filter((invite) => invite.householdId === householdId && !invite.usedAt && invite.expiresAt.toMillis() > now)
+    .filter((invite) => isLinkToken(invite.id))
     .sort((a, b) => b.expiresAt.toMillis() - a.expiresAt.toMillis() || a.id.localeCompare(b.id));
 }

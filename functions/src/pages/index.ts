@@ -1,0 +1,81 @@
+import type { Request, Response } from 'express';
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { Invite, SharedRecipe, type Feedback, type SharedRecipeOwner } from '../../../schema/index.js';
+import { languageFromLocale, type Language } from '../../../src/i18n/core.js';
+import { isLinkToken, recipePath } from '../../../src/lib/links.js';
+import { aboutPage } from './about.js';
+import { webOrigin } from './app.js';
+import { securityHeaders } from './html.js';
+import { joinPage } from './join.js';
+import { goneRecipePage, recipePage, reportedPage, reportPage } from './recipe.js';
+
+/** Together for all reports about a page on one day, so that nobody can fill up the database. */
+const MAX_REPORT_LENGTH = 10_000;
+
+/** The shared recipe, as long as its link works. Same condition as in firestore.rules. */
+export async function findSharedRecipe(db: Firestore, id: string): Promise<SharedRecipe | undefined> {
+  const ref = db.doc(`sharedRecipes/${id}`);
+  const [page, owner] = await db.getAll(ref, ref.collection('private').doc('owner'));
+  if (!page.exists || !owner.exists) return undefined;
+  const { householdId, recipeId } = owner.data() as SharedRecipeOwner;
+  const recipe = await db.doc(`households/${householdId}/recipes/${recipeId}`).get();
+  if (recipe.get('share.id') !== id) return undefined;
+  return SharedRecipe.safeParse(page.data()).data;
+}
+
+/** Keeps a report as feedback, which tells the maintainers about the first one for a page each day. */
+export async function saveReport(db: Firestore, id: string, text: string, email: string, now: Date): Promise<void> {
+  const ref = db.doc(`feedback/report_${id}_${now.toISOString().slice(0, 10)}`);
+  const report = [text.trim().slice(0, 4000), email.trim().slice(0, 200)].filter(Boolean).join('\n');
+  await db.runTransaction(async (transaction) => {
+    const before = (await transaction.get(ref)).data() as Feedback | undefined;
+    const all = before?.text ? `${before.text}\n\n${report}` : report;
+    if (all.length > MAX_REPORT_LENGTH) return;
+    transaction.set(
+      ref,
+      { type: 'report', text: all, url: webOrigin + recipePath(id), ...(before ? {} : { createdAt: FieldValue.serverTimestamp() }) },
+      { merge: true },
+    );
+  });
+}
+
+const field = (value: unknown) => (typeof value === 'string' ? value : '');
+
+/** The public pages under /r, /view, /join and /about, see the rewrites in firebase.json. */
+export async function servePage(db: Firestore, request: Request, response: Response): Promise<void> {
+  const language: Language = languageFromLocale(request.acceptsLanguages()[0]);
+  const send = (status: number, body: string, cache = 'no-store') => {
+    response.status(status).set({
+      ...securityHeaders,
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Language': language,
+      'Cache-Control': cache,
+      Vary: 'Accept-Language',
+    });
+    if (!request.path.startsWith('/about')) response.set('X-Robots-Tag', 'noindex');
+    response.send(body);
+  };
+
+  const [, kind, id = '', action, ...rest] = request.path.replace(/\/$/, '').split('/');
+  if (kind === 'about' && !id) return send(200, aboutPage(language), 'public, max-age=0, s-maxage=3600');
+
+  if (kind === 'join' && !action) {
+    // Codes to type in are short enough to be guessed, so only links have a page.
+    const data = isLinkToken(id) ? (await db.doc(`invites/${id}`).get()).data() : undefined;
+    const invite = Invite.safeParse(data).data;
+    const body = joinPage(isLinkToken(id) ? id : '', invite, language, request.get('user-agent') ?? '', Date.now());
+    return send(invite ? 200 : 404, body);
+  }
+
+  const isRecipe = kind === 'r' || kind === 'view';
+  const recipe = isRecipe && isLinkToken(id) ? await findSharedRecipe(db, id) : undefined;
+  if (!recipe) return send(404, goneRecipePage(isLinkToken(id) ? id : '', language));
+  if (!action) return send(200, recipePage(id, recipe, language), 'public, max-age=0, s-maxage=300');
+  if (action !== 'report' || rest.length > 0) return send(404, goneRecipePage(id, language));
+  if (request.method !== 'POST') return send(200, reportPage(id, recipe.name, language));
+
+  const text = field(request.body?.text);
+  if (!text.trim()) return send(400, reportPage(id, recipe.name, language));
+  await saveReport(db, id, text, field(request.body?.email), new Date());
+  send(200, reportedPage(id, language));
+}

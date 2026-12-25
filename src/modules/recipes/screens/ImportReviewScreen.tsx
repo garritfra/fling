@@ -100,7 +100,7 @@ function Review({ result }: { result: ImportResult }) {
   }
 
   function save() {
-    const undo = importRecipes(household.id, plan);
+    const { undo } = importRecipes(household.id, plan);
     router.dismissAll();
     offerUndo(t('importReview.done', { count: plan.recipes.length }), undo);
   }

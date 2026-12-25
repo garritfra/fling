@@ -1,46 +1,25 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useIngredients } from '../../catalog/api';
 import { useI18n } from '../../i18n';
-import { useRecipes } from '../../modules/recipes/api';
-import { useShoppingItems } from '../../modules/shopping/api';
+import { linkFromUrl, screenPath } from '../../lib/links';
 import { Button, Input } from '../../ui/components';
-import { Alert } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
-import { JoinError, joinHousehold, leaveHousehold, normalizeInviteCode } from '../household';
-import { useReadySession } from '../session';
+import { normalizeInviteCode } from '../household';
+import { linkHosts } from '../webOrigin';
+import { useJoin } from './useJoin';
 
 export function JoinScreen() {
   const { t } = useI18n();
   const styles = useStyles();
-  const { user, households, household, setActiveHousehold, people } = useReadySession();
+  const { join, joining } = useJoin();
   const [code, setCode] = useState('');
-  const [joining, setJoining] = useState(false);
 
-  // The household created automatically on first sign-in is silently discarded on joining if it is
-  // still empty. Users with several households created them on purpose.
-  const items = useShoppingItems(household.id);
-  const ingredients = useIngredients(household.id, true);
-  const recipes = useRecipes(household.id, true);
-  const discardCurrent =
-    households.length === 1 &&
-    [items, ingredients, recipes].every((q) => q.loaded && !q.fromCache && q.data.length === 0) &&
-    people.length === 1 &&
-    household.memberUids.length === 1;
-
-  async function join() {
-    setJoining(true);
-    try {
-      // The session then switches the household, and the route guards in the root layout
-      // navigate on their own (e.g. to the "who am I" screen).
-      const joinedId = await joinHousehold(normalizeInviteCode(code), user.uid, households);
-      setActiveHousehold(joinedId);
-      if (discardCurrent) leaveHousehold(household, user.uid);
-    } catch (error) {
-      Alert.alert(t('join.failed'), error instanceof JoinError ? error.message : String(error));
-    } finally {
-      setJoining(false);
-    }
+  function submit() {
+    // Some paste the whole link they received instead of tapping it.
+    const link = linkFromUrl(code, linkHosts);
+    if (link) router.replace(screenPath(link));
+    else void join(normalizeInviteCode(code));
   }
 
   return (
@@ -54,13 +33,12 @@ export function JoinScreen() {
         autoCapitalize="characters"
         autoCorrect={false}
         autoFocus
-        maxLength={8}
       />
       <Button
         title={t('join.submit')}
         loading={joining}
         disabled={normalizeInviteCode(code).length < 6}
-        onPress={join}
+        onPress={submit}
       />
     </View>
   );

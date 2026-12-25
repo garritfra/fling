@@ -31,6 +31,10 @@ The job `deploy-web` in `ci.yml` publishes the web app to https://fling-list.web
 without approval. It uses the **prod** project, whose rules and functions only follow with the next version tag. A
 change that needs new rules therefore needs a deploy to prod right after merging, see above.
 
+The addresses of the public pages (`/r/`, `/view/`, `/join/`, `/about`) lead to the Cloud Function `pages`. Hosting
+connects them when the web app is deployed. The function has to exist by then: after deploying it to a project for the
+first time, deploy the web app again (for prod, repeat the job `deploy-web`).
+
 This is the one deploy with a stored key: the repository secret `FIREBASE_SERVICE_ACCOUNT_FLING_LIST`, a key of the
 service account `github-action-339972678@fling-list.iam.gserviceaccount.com`. The accounts without a key only work in
 the GitHub environment `prod`, which this job does not use.

@@ -11,3 +11,21 @@ export async function shareText(message: string): Promise<void> {
   await navigator.clipboard.writeText(message);
   showToast(t('common.copied'));
 }
+
+/**
+ * Sends a link with a short text, or copies the link. Returns `false` if the browser did not allow either: some only do
+ * so right after a tap, and creating a link takes a moment.
+ */
+export async function shareLink(text: string, url: string): Promise<boolean> {
+  try {
+    if (typeof navigator.share === 'function') await navigator.share({ text, url });
+    else {
+      await navigator.clipboard.writeText(url);
+      showToast(t('common.linkCopied'));
+    }
+    return true;
+  } catch (error) {
+    // The user closed the share sheet.
+    return (error as { name?: string }).name === 'AbortError';
+  }
+}

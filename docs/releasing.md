@@ -32,6 +32,9 @@ Google Sign-In only works if the SHA-1 of the Play app signing key is registered
 `fling-list` (it has been since 1.0.0). After that, `firebase/prod/google-services.json` must be
 downloaded again.
 
+Links to shared recipes and invitations only open in the app if the SHA-256 of the Play app signing key is registered
+there as well, see “Links and public pages” in [`development.md`](development.md).
+
 The app icon is stored as SVG in `assets/icon-src/`; the PNGs in `assets/images/` are generated from it
 with `rsvg-convert -w 1024 -h 1024`.
 
@@ -44,8 +47,8 @@ EAS is not set up; `eas.json` only contains a profile for development builds. EA
 
 ## Cloud Functions
 
-The Cloud Functions in `functions/` report additions to the shopping list, tell the maintainers about new feedback
-and delete households that everyone has left. CI tests them (`npm run test:functions`) and deploys them together with the rules, see
+The Cloud Functions in `functions/` report additions to the shopping list, tell the maintainers about new feedback,
+serve the public pages of shared recipes and invitations, and delete households that everyone has left. CI tests them (`npm run test:functions`) and deploys them together with the rules, see
 [`deployment.md`](deployment.md).
 
 They are a codebase of their own (`notifications`), so deploying them leaves the functions of the old app

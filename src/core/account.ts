@@ -1,5 +1,5 @@
 import { deleteUser, type User } from '@react-native-firebase/auth';
-import { arrayRemove, collection, getDocsFromServer, query, where } from '@react-native-firebase/firestore';
+import { arrayRemove, collection, deleteField, getDocsFromServer, query, where } from '@react-native-firebase/firestore';
 import { forgetGoogleAccount, reauthenticate, signOut } from './auth';
 import { deleteDevices } from './devices';
 import { deleteFeedback } from './feedback';
@@ -20,10 +20,17 @@ async function deleteHousehold(householdId: string): Promise<void> {
   );
 }
 
-/** Leaves a shared household and removes the user's person. Their entries stay for the others. */
+/**
+ * Leaves a shared household and removes the user's person. Their entries stay for the others, but links to recipes
+ * that they shared stop working: they put them on the internet, and nobody else may know of them.
+ */
 async function leaveSharedHousehold(householdId: string, uid: string): Promise<void> {
   const people = await getDocsFromServer(query(householdCollection(householdId, 'people'), where('uid', '==', uid)));
+  const personIds = people.docs.map((d) => d.id);
+  const recipes = await getDocsFromServer(householdCollection(householdId, 'recipes'));
+  const shared = recipes.docs.filter((d) => personIds.includes(d.data().share?.sharedBy));
   await commitInBatches([
+    ...shared.map((d) => (batch: Batch) => void batch.update(d.ref, { share: deleteField() })),
     ...people.docs.map((d) => (batch: Batch) => void batch.delete(d.ref)),
     (batch) => void batch.update(householdRef(householdId), { memberUids: arrayRemove(uid), adminUids: arrayRemove(uid) }),
   ]);

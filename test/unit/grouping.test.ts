@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ingredient, Label, ShoppingItem, WithId } from '../../schema';
 import { newIngredient } from '../../src/lib/catalog';
-import { buildListView, formatTotals } from '../../src/modules/shopping/grouping';
+import { buildListView, formatTotals, groupsAsText } from '../../src/modules/shopping/grouping';
 
 const ts = (ms: number) => ({ toMillis: () => ms });
 
@@ -110,5 +110,15 @@ describe('buildListView', () => {
     const view = buildListView([item('i1', 'milk')], catalog, labels, supermarket);
     expect(formatTotals(view.sections[0].groups[0].totals)).toBe('');
     expect(formatTotals(view.sections[0].groups[0].totals, 'de')).toBe('');
+  });
+});
+
+describe('groupsAsText', () => {
+  it('writes one line per item, with the amount if there is one', () => {
+    const groups = [
+      { name: 'Milk', totals: [{ amount: 2, unit: 'l' as const }] },
+      { name: 'Apple', totals: [] },
+    ].map((group) => ({ ...group, ingredientId: group.name, items: [], labelIds: [] }));
+    expect(groupsAsText(groups, 'en')).toBe('2 l Milk\nApple');
   });
 });

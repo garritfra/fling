@@ -22,8 +22,10 @@ import { RecipeForm } from './RecipeForm';
  */
 export function RecipeNewScreen() {
   const { household } = useReadySession();
+  /** What another app shared with Fling, see `LinkOpener`. */
+  const { import: shared } = useLocalSearchParams<{ import?: string }>();
   const ingredients = useIngredients(household.id);
-  const [importOpen, setImportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(!!shared);
 
   function imported(result: ImportResult, url?: string) {
     setImportOpen(false);
@@ -50,14 +52,14 @@ export function RecipeNewScreen() {
         householdId={household.id}
         base={emptyRecipe}
         catalog={ingredients.data}
-        autoFocusName
+        autoFocusName={!shared}
         onImport={() => setImportOpen(true)}
         onSave={(recipe) => {
           const id = createRecipe(household.id, recipe);
           router.replace({ pathname: '/recipe/[id]', params: { id } });
         }}
       />
-      {importOpen && <ImportSheet onClose={() => setImportOpen(false)} onImported={imported} />}
+      {importOpen && <ImportSheet initialText={shared} onClose={() => setImportOpen(false)} onImported={imported} />}
     </>
   );
 }

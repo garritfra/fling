@@ -16,6 +16,9 @@ const host = emulatorHost(Constants.expoConfig?.extra?.variant, {
 /** Whether the app talks to the local Firebase emulators instead of a real project (`npm run start:emulator`). */
 export const usesEmulator = host !== null;
 
+/** Host of the emulators, `null` for a real project. */
+export const emulatorAddress = host;
+
 if (host !== null) {
   // The warning in the browser would cover the tab bar.
   connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });

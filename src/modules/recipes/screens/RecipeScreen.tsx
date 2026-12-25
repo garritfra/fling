@@ -24,8 +24,8 @@ import { displayIngredient, scaleFactor, type DisplayIngredient } from '../scali
 import { ingredientsByStep } from '../stepIngredients';
 import { ExportSheet } from './ExportSheet';
 
-/** Width of the back button, edit and the menu in the header, including margins. */
-const HEADER_BUTTONS = 176;
+/** Width of the back button, share, edit and the menu in the header, including margins. */
+const HEADER_BUTTONS = 224;
 
 type IngredientEntry = Recipe['ext']['ingredients'][number];
 
@@ -56,8 +56,10 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
   // Only the display is scaled, the base servings of the recipe stay unchanged.
   const [chosenServings, setChosenServings] = useState<number | null>(null);
   const [openedArticle, setOpenedArticle] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const openMenu = useCallback(() => setMenuOpen(true), []);
+  /** The menu, or right away what the share button opens. */
+  const [menu, setMenu] = useState<'actions' | 'share' | null>(null);
+  const openMenu = useCallback(() => setMenu('actions'), []);
+  const openShare = useCallback(() => setMenu('share'), []);
   const [titleBottom, setTitleBottom] = useState(Infinity);
   const [titleGone, setTitleGone] = useState(false);
 
@@ -68,7 +70,7 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
-      <RecipeHeader recipe={recipe} showName={titleGone} onMenu={openMenu} />
+      <RecipeHeader recipe={recipe} showName={titleGone} onShare={openShare} onMenu={openMenu} />
       <ScrollView
         contentContainerStyle={styles.content}
         scrollEventThrottle={32}
@@ -97,13 +99,14 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
         onCook={recipe.recipeInstructions.length > 0 ? () => router.push({ pathname: '/cook/[id]', params }) : undefined}
       />
 
-      {menuOpen && (
+      {menu === 'share' && <ExportSheet recipes={[recipe]} onClose={() => setMenu(null)} />}
+      {menu === 'actions' && (
         <RecipeMenu
           householdId={householdId}
           recipe={recipe}
           catalog={catalog.data}
           onOpenItem={setOpenedArticle}
-          onClose={() => setMenuOpen(false)}
+          onClose={() => setMenu(null)}
         />
       )}
       {openedArticle && (
@@ -115,8 +118,18 @@ function RecipeView({ householdId, recipe }: { householdId: string; recipe: With
 
 const editRecipe = (id: string) => router.push({ pathname: '/recipe-edit/[id]', params: { id } });
 
-/** Edit and menu, no matter how long the recipe is. The name moves here once it has scrolled away. */
-function RecipeHeader({ recipe, showName, onMenu }: { recipe: WithId<Recipe>; showName: boolean; onMenu: () => void }) {
+/** Share, edit and menu, no matter how long the recipe is. The name moves here once it has scrolled away. */
+function RecipeHeader({
+  recipe,
+  showName,
+  onShare,
+  onMenu,
+}: {
+  recipe: WithId<Recipe>;
+  showName: boolean;
+  onShare: () => void;
+  onMenu: () => void;
+}) {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
@@ -134,10 +147,18 @@ function RecipeHeader({ recipe, showName, onMenu }: { recipe: WithId<Recipe>; sh
     const shownName = showName ? name : '';
     return {
       title: name,
-      // Browsers do not keep a long title clear of the two buttons.
+      // Browsers do not keep a long title clear of the buttons.
       headerTitle: showName && Platform.OS === 'web' ? webTitle : shownName,
       headerRight: () => (
         <View style={styles.headerActions}>
+          <Pressable
+            style={styles.headerIcon}
+            accessibilityRole="button"
+            accessibilityLabel={t('export.title')}
+            onPress={onShare}
+          >
+            <Ionicons name="share-social-outline" size={22} color={colors.primary} />
+          </Pressable>
           <Pressable
             style={styles.headerIcon}
             accessibilityRole="button"
@@ -151,13 +172,13 @@ function RecipeHeader({ recipe, showName, onMenu }: { recipe: WithId<Recipe>; sh
       ),
       ...(wide && { contentStyle: { backgroundColor: colors.background, paddingHorizontal } }),
     };
-  }, [id, name, showName, onMenu, t, wide, paddingHorizontal, width, colors, styles]);
+  }, [id, name, showName, onShare, onMenu, t, wide, paddingHorizontal, width, colors, styles]);
 
   return <Stack.Screen options={options} />;
 }
 
 /** What helps to decide: image, name, time, source and description. */
-function Intro({ recipe, onTitleBottom }: { recipe: Recipe; onTitleBottom: (y: number) => void }) {
+export function Intro({ recipe, onTitleBottom }: { recipe: Recipe; onTitleBottom: (y: number) => void }) {
   const styles = useStyles();
   const { wide } = useLayout();
   return (
@@ -242,7 +263,7 @@ function PartHeader({ title, children }: { title: string; children?: ReactNode }
   );
 }
 
-function Ingredients({
+export function Ingredients({
   recipe,
   lines,
   servings,
@@ -254,7 +275,8 @@ function Ingredients({
   servings: number;
   /** `null`: back to the servings of the recipe. */
   onServings: (servings: number | null) => void;
-  onOpenItem: (entry: IngredientEntry) => void;
+  /** Missing for a recipe that is not in the household. */
+  onOpenItem?: (entry: IngredientEntry) => void;
 }) {
   const { t, language } = useI18n();
   const styles = useStyles();
@@ -298,7 +320,7 @@ function Ingredients({
               line={lines[index]}
               done={done}
               onPress={() => setTicked(done ? ticked.filter((raw) => raw !== entry.raw) : [...ticked, entry.raw])}
-              onLongPress={() => onOpenItem(entry)}
+              onLongPress={onOpenItem && (() => onOpenItem(entry))}
             />
           );
         })}
@@ -317,7 +339,7 @@ function IngredientRow({
   done: boolean;
   onPress: () => void;
   /** A shortcut to the item, which is also in the menu. */
-  onLongPress: () => void;
+  onLongPress?: () => void;
 }) {
   const colors = useColors();
   const styles = useStyles();
@@ -344,7 +366,7 @@ function IngredientRow({
   );
 }
 
-function Steps({
+export function Steps({
   recipe,
   lines,
   catalog,

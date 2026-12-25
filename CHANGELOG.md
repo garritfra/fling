@@ -10,6 +10,11 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Share a recipe with a link. It opens for everyone, without an account: with adjustable servings, ingredients to tick off, and a button to save it in Fling. You can stop sharing at any time. For recipes from another website, the page shows the ingredients and leads there for the preparation
+- Invite others with a link or a QR code. They see who invites them, and the invitation waits for them until they have installed the app and signed in. A short code to type in is still there
+- Links to recipes and invitations open directly in the Android app
+- Share a link or text from another Android app with Fling to import a recipe
+- Send selected items of the shopping list as text
 - Import recipes from copied text and files, not only from a link: RecipeMD, schema.org JSON and whole collections from Nextcloud Cookbook or Paprika. This also works in the browser. A collection is reviewed as one list that shows what is new and what you already have
 - Share a recipe as text or as a file, and export several at once as a `.zip` for other recipe apps, for your notes or as a backup
 - Tap an ingredient of a recipe to tick it off while you cook
