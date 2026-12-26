@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 import type { Recipe, WithId } from '../../../../schema';
 import { useReadySession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
+import { serverErrorText } from '../../../lib/serverErrors';
 import { offerUndo } from '../../../lib/undo';
 import { formatNumber } from '../../../lib/units';
 import { notify } from '../../../ui/confirm';
@@ -13,7 +14,7 @@ import { ActionRows, Sheet, type MenuAction } from '../../../ui/sheets';
 import { sourceHost } from '../importRecipe';
 import { safeFileName, toJson, toMarkdownZip, toZip } from '../recipeFiles';
 import { toRecipeMd, type RecipeMdLabels } from '../recipeMd';
-import { pageLink, recipeLink, shareRecipe, stopSharing } from '../shareApi';
+import { RecipeTooLongError, pageLink, recipeLink, shareRecipe, stopSharing } from '../shareApi';
 import { isFromWebsite } from '../sharing';
 
 /** One recipe: as a link, as text or as a file. Several: always as one archive. The rows say what each is good for. */
@@ -54,11 +55,15 @@ export function ExportSheet({
     setSending(true);
     try {
       const { id } = await shareRecipe(household.id, recipe, me.id);
-      if (await shareLink(recipe.name, recipeLink(id))) onClose();
+      const sent = await shareLink(recipe.name, recipeLink(id)).catch((error) => {
+        console.warn('Could not open the share sheet', error);
+        return false;
+      });
+      if (sent) onClose();
       else showToast(t('export.linkReady'));
     } catch (error) {
       console.warn('Could not share the recipe', error);
-      notify(t('export.linkFailed'), t('export.linkFailedText'));
+      notify(t('export.linkFailed'), error instanceof RecipeTooLongError ? t('export.linkTooLong') : serverErrorText(error));
     } finally {
       setSending(false);
     }
