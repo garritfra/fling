@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Ingredient, Recipe, WithId } from '../../../../schema';
+import type { Ingredient, Recipe, ShoppingSource, WithId } from '../../../../schema';
 import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
@@ -44,34 +44,52 @@ export function RecipeShoppingScreen() {
       </Centered>
     );
   }
+  // Only for a single recipe: the servings chosen in the recipe view.
+  const chosenServings = selected.length === 1 ? Number(servings) || undefined : undefined;
   return (
-    <Checklist
+    <ShoppingChecklist
       householdId={household.id}
       personId={me.id}
-      recipes={selected}
+      dishes={selected.map((recipe) => ({ key: recipe.id, recipe, servings: chosenServings }))}
       catalog={ingredients.data}
       onList={onList}
-      initialServings={Number(servings) || undefined}
     />
   );
 }
 
-function Checklist({
+/** A recipe in the review step. */
+export interface ShoppingDish {
+  /** Unique in the review step: the meal plan can hold a recipe on two days. */
+  key: string;
+  recipe: WithId<Recipe>;
+  /** Above the name, e.g. the day it is planned for. */
+  label?: string;
+  /** Instead of the base servings of the recipe. */
+  servings?: number;
+  /** Where the entries come from, if not from the recipe itself. */
+  source?: ShoppingSource;
+}
+
+/** The review step itself. The meal plan uses it for its dishes. */
+export function ShoppingChecklist({
   householdId,
   personId,
-  recipes,
+  dishes,
   catalog,
   onList,
-  initialServings,
+  optional = false,
+  onAdded,
 }: {
   householdId: string;
   personId: string;
-  recipes: WithId<Recipe>[];
+  dishes: ShoppingDish[];
   catalog: WithId<Ingredient>[];
   /** Note per item that is already open on the shopping list. */
   onList: Map<string, string>;
-  /** Only for a single recipe: the servings chosen in the recipe view. */
-  initialServings?: number;
+  /** Each dish can be left out as a whole, to shop for it later. */
+  optional?: boolean;
+  /** The dishes that were added, with the servings chosen for them. */
+  onAdded?: (added: { key: string; servings: number }[]) => void;
 }) {
   const { t, language } = useI18n();
   const colors = useColors();
@@ -79,24 +97,25 @@ function Checklist({
   const [servings, setServings] = useState<Record<string, number>>({});
   /** Deviations from the default (everything except pantry items is checked). */
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  /** Dishes that are left out as a whole. */
+  const [skipped, setSkipped] = useState<Record<string, boolean>>({});
   /** The notes at the time of adding. Otherwise the new entries would immediately count as "already on the list". */
   const [onListWhenAdded, setOnListWhenAdded] = useState<Map<string, string> | null>(null);
   const notes = onListWhenAdded ?? onList;
 
-  const servingsOf = (recipe: WithId<Recipe>) =>
-    servings[recipe.id] ?? (recipes.length === 1 && initialServings ? initialServings : recipe.ext.servings);
+  const servingsOf = (dish: ShoppingDish) => servings[dish.key] ?? dish.servings ?? dish.recipe.ext.servings;
 
-  const groups = recipes.map((recipe) => ({
-    recipe,
-    candidates: shoppingCandidates(recipe, servingsOf(recipe), catalog),
-  }));
+  const groups = dishes
+    .filter((dish) => !skipped[dish.key])
+    .map((dish) => ({ dish, candidates: shoppingCandidates(dish.recipe, servingsOf(dish), catalog) }));
+  const candidatesOf = (dish: ShoppingDish) => groups.find((group) => group.dish === dish)?.candidates ?? [];
 
-  const id = (recipe: WithId<Recipe>, candidate: ShoppingCandidate) => `${recipe.id}:${candidate.key}`;
-  const isChecked = (recipe: WithId<Recipe>, candidate: ShoppingCandidate) =>
-    toggled[id(recipe, candidate)] ?? !candidate.pantryStaple;
+  const id = (dish: ShoppingDish, candidate: ShoppingCandidate) => `${dish.key}:${candidate.key}`;
+  const isChecked = (dish: ShoppingDish, candidate: ShoppingCandidate) =>
+    toggled[id(dish, candidate)] ?? !candidate.pantryStaple;
 
   const count = groups.reduce(
-    (sum, { recipe, candidates }) => sum + candidates.filter((c) => isChecked(recipe, c)).length,
+    (sum, { dish, candidates }) => sum + candidates.filter((c) => isChecked(dish, c)).length,
     0,
   );
 
@@ -104,12 +123,14 @@ function Checklist({
     setOnListWhenAdded(onList);
     addCandidatesToShoppingList(
       householdId,
-      groups.map(({ recipe, candidates }) => ({
-        recipeId: recipe.id,
-        candidates: candidates.filter((candidate) => isChecked(recipe, candidate)),
+      groups.map(({ dish, candidates }) => ({
+        recipeId: dish.recipe.id,
+        source: dish.source,
+        candidates: candidates.filter((candidate) => isChecked(dish, candidate)),
       })),
       personId,
     );
+    onAdded?.(groups.map(({ dish }) => ({ key: dish.key, servings: servingsOf(dish) })));
     showToast(t('recipeShopping.added', { count }));
     router.back();
   }
@@ -118,45 +139,68 @@ function Checklist({
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.muted}>{t('recipeShopping.hint')}</Text>
-        {groups.map(({ recipe, candidates }) => (
-          <View key={recipe.id} style={styles.group}>
-            <View style={styles.groupHeader}>
-              <View style={styles.groupTitle}>
-                <Text style={styles.recipeName}>{recipe.name}</Text>
-                <Text style={styles.muted}>{t('recipe.servings')}</Text>
+        {dishes.map((dish) => {
+          const { recipe } = dish;
+          const included = !skipped[dish.key];
+          const candidates = candidatesOf(dish);
+          return (
+            <View key={dish.key} style={styles.group}>
+              <View style={styles.groupHeader}>
+                {optional && (
+                  <Pressable
+                    hitSlop={8}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: included }}
+                    accessibilityLabel={recipe.name}
+                    onPress={() => setSkipped({ ...skipped, [dish.key]: included })}
+                  >
+                    <Ionicons
+                      name={included ? 'checkbox' : 'square-outline'}
+                      size={24}
+                      color={included ? colors.primary : colors.muted}
+                    />
+                  </Pressable>
+                )}
+                <View style={styles.groupTitle}>
+                  {dish.label && <Text style={styles.muted}>{dish.label}</Text>}
+                  <Text style={[styles.recipeName, !included && styles.unchecked]}>{recipe.name}</Text>
+                  {included && <Text style={styles.muted}>{t('recipe.servings')}</Text>}
+                </View>
+                {included && (
+                  <Stepper value={servingsOf(dish)} onChange={(value) => setServings({ ...servings, [dish.key]: value })} />
+                )}
               </View>
-              <Stepper value={servingsOf(recipe)} onChange={(value) => setServings({ ...servings, [recipe.id]: value })} />
+              {included && candidates.length === 0 && <Text style={styles.muted}>{t('recipe.noIngredients')}</Text>}
+              {candidates.map((candidate) => {
+                const checked = isChecked(dish, candidate);
+                const note = candidate.ingredientId ? notes.get(candidate.ingredientId) : undefined;
+                return (
+                  <Pressable
+                    key={candidate.key}
+                    style={styles.row}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked }}
+                    onPress={() => setToggled({ ...toggled, [id(dish, candidate)]: !checked })}
+                  >
+                    <Ionicons
+                      name={checked ? 'checkbox' : 'square-outline'}
+                      size={24}
+                      color={checked ? colors.primary : colors.muted}
+                    />
+                    <View style={styles.rowText}>
+                      <Text style={[styles.name, !checked && styles.unchecked]}>{candidate.name}</Text>
+                      {note && <Text style={styles.note}>{note}</Text>}
+                    </View>
+                    {candidate.pantryStaple && <Text style={styles.tag}>{t('items.pantry')}</Text>}
+                    {candidate.amount !== undefined && candidate.unit && (
+                      <Text style={styles.amount}>{formatAmount(candidate.amount, candidate.unit, language)}</Text>
+                    )}
+                  </Pressable>
+                );
+              })}
             </View>
-            {candidates.length === 0 && <Text style={styles.muted}>{t('recipe.noIngredients')}</Text>}
-            {candidates.map((candidate) => {
-              const checked = isChecked(recipe, candidate);
-              const note = candidate.ingredientId ? notes.get(candidate.ingredientId) : undefined;
-              return (
-                <Pressable
-                  key={candidate.key}
-                  style={styles.row}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
-                  onPress={() => setToggled({ ...toggled, [id(recipe, candidate)]: !checked })}
-                >
-                  <Ionicons
-                    name={checked ? 'checkbox' : 'square-outline'}
-                    size={24}
-                    color={checked ? colors.primary : colors.muted}
-                  />
-                  <View style={styles.rowText}>
-                    <Text style={[styles.name, !checked && styles.unchecked]}>{candidate.name}</Text>
-                    {note && <Text style={styles.note}>{note}</Text>}
-                  </View>
-                  {candidate.pantryStaple && <Text style={styles.tag}>{t('items.pantry')}</Text>}
-                  {candidate.amount !== undefined && candidate.unit && (
-                    <Text style={styles.amount}>{formatAmount(candidate.amount, candidate.unit, language)}</Text>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -179,9 +223,10 @@ const useStyles = createStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.m,
     marginBottom: spacing.s,
   },
-  groupTitle: { flex: 1, marginRight: spacing.m },
+  groupTitle: { flex: 1 },
   recipeName: { fontSize: 19, fontWeight: '700', color: colors.text },
   row: {
     flexDirection: 'row',

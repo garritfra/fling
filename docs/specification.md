@@ -78,6 +78,8 @@ households/{householdId}
   recipes/{recipeId}
   recipeDrafts/{draftId}
   mealPlanEntries/{entryId}
+  mealPlanDays/{date}             // what is different about a day, 'YYYY-MM-DD'
+  mealPlanRecipes/{recipeId}      // what the plan knows about a recipe
   private/integration
 invites/{code}                   // the ID is a short code or the long token of a link
 sharedRecipes/{id}               // public page of a recipe (see 6.8)
@@ -155,17 +157,33 @@ interface ShoppingItem {
   restored?: boolean;          // brought back with “Undo”: neither reported nor marked as new
 }
 
-type MealPlanStatus = 'suggested' | 'planned' | 'transferred' | 'cooked';
-
+// A dish on a day. It has no status: it counts as cooked once its day has passed.
 interface MealPlanEntry {
+  date: string;                // 'YYYY-MM-DD'
   recipeId?: string;           // set for a recipe
-  recipeDraftId?: string;      // set when n8n suggests a new recipe
   title?: string;              // free text without a recipe ("order pizza")
-  servings?: number;
-  date?: string;               // 'YYYY-MM-DD', optional
-  status: MealPlanStatus;
-  suggestedBy?: 'n8n';
+  leftoverOf?: string;         // entryId of the day before: this day eats its leftovers
+  suggested?: boolean;         // chosen by the plan, so the plan may replace it
+  shoppedAt?: Timestamp;       // on the shopping list since then
+  servings?: number;           // what was shopped for; before that, computed from the people of its days
   createdAt: Timestamp;
+  createdBy: string;           // personId
+}
+
+// What is different about a day. Without anything set, the document does not exist.
+interface MealPlanDay {
+  people?: number;             // instead of the size of the household
+  littleTime?: boolean;        // only quick dishes or leftovers
+  noMeal?: boolean;            // nothing to cook: away or eating out
+}
+
+// What the household said about a recipe in the plan. Rhythm and season are computed from the entries
+// unless they are set here.
+interface MealPlanRecipe {
+  keeps?: boolean;             // enough for a second day
+  restMonths?: number[];       // 1 to 12: not suggested in these months
+  everyDays?: number;          // comes back after this many days
+  never?: boolean;             // not suggested at all
 }
 
 interface Invite {
@@ -352,19 +370,27 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 ### 6.4 Meal plan
 
-- A list of planned dishes, date optional. Free-text entries without a recipe are allowed and do not create shopping list entries.
-- Status transitions:
-  - `suggested` → `planned` (accept) or delete
-  - `planned` → `transferred` (added to the shopping list)
-  - `transferred` → `cooked`
+The plan is a list of days from today on, a week at a time. It is built so that a week takes one tap, and only what is different about it has to be said.
+
+- **A day** holds dishes: a recipe, or free text without a recipe ("eating out"), which creates no shopping list entries. A dish counts as cooked once its day has passed. There is nothing to tick off.
+- **What is different about a day** is set on the day, also for several days at once ("until"): how many people eat (default: the people of the household), little time, nothing to cook.
+- **Suggest:** one button fills the open days from the household's own recipes. Suggestions go straight into the plan and can be taken back with "Undo". They are computed in the app from the cooking history, the same plan always gives the same suggestions, and nothing is sent anywhere.
+  - **Rhythm:** a dish comes back when its usual gap has passed: the median gap between its cookings in the last twelve months, once it was cooked three times. Until then four weeks are assumed. Dishes that are longest overdue come first, recipes never cooked in between. A dish cooked in the last three days is not suggested, the day stays open instead.
+  - **Season:** once the first cooking is a year back and there are at least four, a dish that was only ever cooked within six months in a row is only suggested in those months and the one before and after. "Not at this time of year" rests a dish in the month of its day and the ones around it.
+  - **Little time:** only recipes with a total time of 30 minutes or less, or the leftovers of the day before if that dish keeps.
+  - **Keeps:** "Also for the next day" cooks a dish double and shows leftovers on the next day. This is also how the plan learns that a dish keeps.
+  - Each suggested dish says in one line why it is there ("About every 2 weeks", "Not cooked since February").
+- **Changing a day** replaces suggestions that no longer fit. Dishes someone chose themselves stay.
+- **One dish:** something else (three alternatives or the search), also for the next day, move to the next day, remove, not at this time of year, do not suggest it again. What the plan knows about a recipe (rhythm, season, keeps) can be looked at and set right on a screen of its own, reached from the dish and from the recipe.
 - **Adding to the shopping list:**
-  1. Collect all entries with status `planned` and a recipe.
-  2. Scale ingredient amounts by `servings / recipe.servings`.
+  1. Collect the dishes from today on that have a recipe and are not on the list yet. Each can be left out.
+  2. Servings are the people of its day plus those of the day that eats its leftovers. Scale ingredient amounts by `servings / recipe.servings`.
   3. Review step as in 6.3: a checkbox per item, pantry items are deselected but visible. The rules for amounts and the note about open entries apply as described there.
   4. Create one `ShoppingItem` with `source.type = 'mealPlan'` per item and plan entry.
-  5. Set the plan entries to `transferred`.
-- If a plan entry is removed, its shopping list entries are deleted. Entries from other sources are not affected.
+  5. Set `shoppedAt` and `servings` on the plan entries.
+- If a plan entry is removed or replaced, or the number of people it is cooked for changes, its open shopping list entries are deleted and it can be added again. What was checked off stays. Entries from other sources are not affected.
 - Writing and deleting go through the shopping list's functions (see 6.2).
+- Not built yet: diets and preferences such as vegetarian or high in protein. They need to know what is in an ingredient, which the catalog does not say (see 11).
 
 ### 6.5 Items and labels
 
@@ -543,11 +569,8 @@ On acceptance, every `ingredientId: null` is resolved automatically: if an exist
 - Output: `recipeDrafts` with a complete schema.org/Recipe including `ext` (ideally with `stepIndices`)
 
 **Suggest meal plan**
-- Input: number of dishes and a free-form requirement, e.g. `{ count: 4, constraints: "high in fiber" }`
-- Output: `mealPlanEntries` with status `suggested`
-- Sources, in this order of priority:
-  1. The household's own recipe collection. Variety based on the entries most recently marked as `cooked`.
-  2. Only if the collection is not enough: web search for real recipe pages, import via schema.org, stored as a `recipeDraft`. The plan entry then refers to it via `recipeDraftId`.
+- Suggestions from the household's own recipe collection are computed in the app (see 6.4) and need no workflow.
+- Still open for a workflow: new recipes when the collection is not enough. Web search for real recipe pages, import via schema.org, stored as a `recipeDraft`.
 
 ## 9. Module convention
 
@@ -562,11 +585,12 @@ The core only comprises sign-in, household, people, the item catalog with labels
 
 ### Navigation
 
-Four tabs:
+Five tabs:
 
 | Tab | Content |
 |---|---|
 | Shopping | Shopping list with the chip bar of lists; lists are edited from there (see 6.2) |
+| Meal plan | The days from today on with their dishes, suggestions and adding to the shopping list (see 6.4) |
 | Recipes | Recipe collection with search, form, cooking mode and adding to the shopping list (see 6.3) |
 | Items | Catalog and label management (see 6.5) |
 | Household | Create, switch and leave households, people, invitation, turn modules on and off, language (see 6.1) |
@@ -600,11 +624,12 @@ Each step is only done when its success criterion is met in everyday life.
    - Scope: URL import and creation by hand through a shared form, editing, search, servings, cooking mode, adding to the shopping list with a review step
    - Success: You cook at least one recipe from the app.
 3. **Meal plan**
-   - Scope: plan entries, adding to the shopping list with the same review step, labels for recipes
+   - Scope: plan entries, suggestions from the household's own cooking (rhythm, season, little time, leftovers), adding to the shopping list with the same review step
+   - Later: diets and preferences (vegetarian, high in protein …) from a reference list of ingredients, labels for recipes
    - Success: A complete week runs through the app.
 4. **n8n workflows**
-   - Scope: photo and text parsing, automatic meal plan
-   - Success: A plan from “4 dishes, high in fiber” is accepted and cooked.
+   - Scope: photo and text parsing, new recipes for the meal plan
+   - Success: A recipe from a photo is saved and cooked.
 5. **More modules**
    - Scope: finances, notes, plants, packing lists
    - Success: to be defined for each as needed

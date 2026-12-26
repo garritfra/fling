@@ -17,5 +17,6 @@ export interface ModuleDefinition {
 
 export const modules: ModuleDefinition[] = [
   { id: 'shopping', route: 'index', titleKey: 'module.shopping', icon: 'cart-outline' },
+  { id: 'mealplan', route: 'plan', titleKey: 'module.mealplan', icon: 'calendar-outline' },
   { id: 'recipes', route: 'recipes', titleKey: 'module.recipes', icon: 'restaurant-outline' },
 ];

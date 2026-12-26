@@ -107,6 +107,8 @@ function RootNavigator() {
             <Stack.Screen name="recipe-new" options={{ title: t('nav.newRecipe') }} />
             <Stack.Screen name="recipe-edit/[id]" options={{ title: t('nav.editRecipe') }} />
             <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
+            <Stack.Screen name="plan-shopping" options={{ title: t('nav.toShoppingList') }} />
+            <Stack.Screen name="plan-dish/[id]" options={{ title: t('dish.title') }} />
             {/* In cook mode, swiping moves between steps instead of going back. */}
             <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false, contentStyle: fullWidth }} />
             <Stack.Screen name="settings" options={{ title: t('nav.settings') }} />

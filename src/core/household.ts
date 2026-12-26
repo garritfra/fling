@@ -23,7 +23,7 @@ import { newLinkToken } from './linkToken';
 import { householdCollection, householdRef, inviteRef } from './paths';
 import { useQuery } from './useQuery';
 
-const defaultModules = ['shopping', 'recipes'];
+const defaultModules = ['shopping', 'mealplan', 'recipes'];
 
 /** Creates a household with a person for the user. This happens automatically on first sign-in. */
 export function createHousehold(

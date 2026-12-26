@@ -41,6 +41,12 @@ several recipes need, and keeps working when the supermarket has no reception.
 - Scale the servings and put the ingredients on the shopping list. What you always have at home is left out.
 - Cooking mode shows one step at a time in large type and keeps the screen on.
 
+**Meal plan**
+
+- One tap suggests dishes for the week from your own recipes. Fling learns from what you cook how often a dish comes back and at which time of year.
+- Say only what is different: guests, a day with little time, days away. Cook a dish for two days when the next one is busy.
+- Put the whole week on the shopping list, each dish for the right number of people.
+
 **Household**
 
 - Invite others with a link or QR code, or add people who don’t use the app.
@@ -60,7 +66,7 @@ Sign in with Google or an email address. Your household is created automatically
 Household tab.
 
 Something is missing or broken? [Open an issue](https://github.com/garritfra/fling/issues), or use “Give feedback” in the
-app’s settings. [`CHANGELOG.md`](CHANGELOG.md) lists what is new. A meal plan is next on the roadmap.
+app’s settings. [`CHANGELOG.md`](CHANGELOG.md) lists what is new.
 
 ## Privacy
 
