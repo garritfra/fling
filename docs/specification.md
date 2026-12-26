@@ -549,6 +549,8 @@ A party, a trip, a present: some lists are for people who have no business in th
 - **Without an account**, a guest only has the list in this browser. There are no tabs, only a line at the bottom that offers an account. Creating one or signing in to an existing one takes the lists and entries along, even if the link has been turned off since. On another device, the page of the link asks “Are you on this list already?” and offers the names. Whoever has the link is trusted with this: they could pass themselves off as another guest without an account, but not as someone who has one.
 - The shopping list cannot be shared this way. It consists of the items, labels and shops of the household, and for shopping together there are households.
 
+![Before sharing, a list next to one's own, a guest's list in German and dark mode, and an address without access](screenshots/list-sharing-more.png)
+
 #### Addresses
 
 - Each list has its own address, `/lists/{id}`. In the browser, reloading stays on the list, and the title of the tab says which one it is. `/` is the shopping list.
