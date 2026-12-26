@@ -43,7 +43,7 @@ export function ListsScreen() {
     const undo = deleteLists(hid, targets);
     selection.stop();
     offerUndo(
-      targets.length === 1 ? t('undo.deleted', { name: targets[0].name }) : t('lists.deleted', { count: targets.length }),
+      targets.length === 1 ? t('undo.deleted', { name: targets[0].name }) : t('shops.deleted', { count: targets.length }),
       undo,
     );
   }
@@ -74,12 +74,12 @@ export function ListsScreen() {
       <KeyboardAvoid offset={headerHeight}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.intro}>
-            {t('lists.intro')}
+            {t('shops.intro')}
           </Text>
 
           <View style={styles.rows}>
             <Inert when={selection.active}>
-              <ListRow name={t('list.all')} detail={t('lists.builtIn')} onPress={() => open(ALL_LIST_ID)} />
+              <ListRow name={t('list.all')} detail={t('shops.builtIn')} onPress={() => open(ALL_LIST_ID)} />
             </Inert>
             {own.map((list) => {
               const names = listLabelIds(list.id, list, labels.data).map((id) => labelNames.get(id) ?? '');
@@ -87,7 +87,7 @@ export function ListsScreen() {
                 <ListRow
                   key={list.id}
                   name={list.name}
-                  detail={names.length > 0 ? names.join(' → ') : t('lists.noLabels')}
+                  detail={names.length > 0 ? names.join(' → ') : t('shops.noLabels')}
                   selected={selection.active ? selection.ids?.includes(list.id) : undefined}
                   onPress={() => (selection.active ? selection.toggle(list.id) : open(list.id))}
                   onLongPress={() => (selection.active ? selection.toggle(list.id) : selection.start(list.id))}
@@ -102,7 +102,7 @@ export function ListsScreen() {
               <Input
                 value={newName}
                 onChangeText={setNewName}
-                placeholder={t('lists.newPlaceholder')}
+                placeholder={t('shops.newPlaceholder')}
                 returnKeyType="done"
                 onSubmitEditing={create}
               />
@@ -167,7 +167,7 @@ function ListMenu({
   return (
     <SheetFrame onBack={back} onClose={onClose}>
       {renaming ? (
-        <NamePage title={t('lists.rename')} value={list.name} onSave={onRename} onBack={back} onClose={onClose} />
+        <NamePage title={t('shops.rename')} value={list.name} onSave={onRename} onBack={back} onClose={onClose} />
       ) : (
         <MenuPage
           title={list.name}
@@ -177,7 +177,7 @@ function ListMenu({
             // Moving by several places without opening the menu again.
             { title: t('common.moveUp'), icon: 'arrow-up', disabled: first, staysOpen: true, onPress: () => onMove(-1) },
             { title: t('common.moveDown'), icon: 'arrow-down', disabled: last, staysOpen: true, onPress: () => onMove(1) },
-            { title: t('common.delete'), detail: t('lists.deleteDetail'), icon: 'trash-outline', danger: true, onPress: onDelete },
+            { title: t('common.delete'), detail: t('shops.deleteDetail'), icon: 'trash-outline', danger: true, onPress: onDelete },
           ]}
         />
       )}

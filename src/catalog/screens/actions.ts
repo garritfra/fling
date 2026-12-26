@@ -122,7 +122,7 @@ export function useArticleActions(householdId: string) {
 function consequences(t: Translate, articleCount: number, listCount: number): string {
   const places: string[] = [];
   if (articleCount > 0) places.push(t('labels.fromItems', { count: articleCount }));
-  if (listCount > 0) places.push(t('labels.fromLists', { count: listCount }));
+  if (listCount > 0) places.push(t('labels.fromShops', { count: listCount }));
   if (places.length === 0) return t('labels.unused');
   const removed = t('labels.removedFrom', { places: places.join(t('common.and')) });
   return articleCount > 0 ? `${removed} ${t('labels.itemsKept')}` : removed;

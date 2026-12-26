@@ -100,8 +100,8 @@ function RootNavigator() {
           <Stack.Protected guard={status === 'ready'} redirectTo={start}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: fullWidth }} />
             <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
-            <Stack.Screen name="lists" options={{ title: t('nav.lists') }} />
-            <Stack.Screen name="list/[id]" options={{ title: t('nav.editList') }} />
+            <Stack.Screen name="lists" options={{ title: t('nav.shops') }} />
+            <Stack.Screen name="list/[id]" options={{ title: t('nav.editShop') }} />
             <Stack.Screen name="recipe/[id]" options={{ title: t('nav.recipe') }} />
             <Stack.Screen name="recipe-draft/[id]" options={{ title: t('nav.reviewRecipe') }} />
             <Stack.Screen name="recipe-import" options={{ title: t('nav.importRecipes') }} />

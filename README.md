@@ -34,6 +34,11 @@ several recipes need, and keeps working when the supermarket has no reception.
 - Works offline and syncs as soon as you are connected again.
 - See what others have added since you last looked, and get a notification about it.
 
+**Other lists**
+
+- Keep to-dos, packing lists and anything else next to the shopping list, shared with your household.
+- Check things off together, and put everything back on the list to use it again.
+
 **Recipes**
 
 - Write your own, or import them from a link, a copied text or a file, e.g. from Paprika or Nextcloud Cookbook.
