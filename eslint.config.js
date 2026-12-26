@@ -45,5 +45,10 @@ module.exports = defineConfig([
     files: ['schema/**'],
     rules: { '@typescript-eslint/no-redeclare': 'off' },
   },
+  {
+    // Has its own packages, which may not be installed. Its type check finds imports that do not exist.
+    files: ['functions/**'],
+    rules: { 'import/no-unresolved': 'off' },
+  },
   { ignores: ['dist/*', 'node_modules/*', 'functions/lib/*', 'functions/node_modules/*'] },
 ]);
