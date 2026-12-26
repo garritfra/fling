@@ -2,8 +2,9 @@ import { useMemo } from 'react';
 import { Pressable, Text } from 'react-native';
 import type { Ingredient, WithId } from '../../../../schema';
 import { useI18n } from '../../../i18n';
+import { similarIngredients } from '../../../lib/catalog';
 import { createStyles, spacing } from '../../../ui/theme';
-import { isObvious, recognizedText, similarIngredients, type EditorLine } from '../editor';
+import { isObvious, recognizedText, type EditorLine } from '../editor';
 
 /** Below an ingredient line: what was recognized, unless that only repeats the line, and a similar item. */
 export function IngredientInfo({

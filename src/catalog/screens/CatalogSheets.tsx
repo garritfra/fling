@@ -1,17 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import type { Ingredient, Label, WithId } from '../../schema';
-import { useI18n } from '../i18n';
-import { normalizeName } from '../lib/catalog';
-import { labelsInDefaultOrder } from '../lib/lists';
-import { shareOf, type Share } from '../lib/selection';
-import { offerUndo } from '../lib/undo';
-import { Button, Chip, Input, Section } from '../ui/components';
-import { afterClosing, MenuSheet, NameSheet, Sheet, type MenuAction } from '../ui/sheets';
-import { createStyles, spacing, useColors } from '../ui/theme';
+import type { Ingredient, Label, WithId } from '../../../schema';
+import { useI18n } from '../../i18n';
+import { normalizeName } from '../../lib/catalog';
+import { labelsInDefaultOrder } from '../../lib/lists';
+import { shareOf, type Share } from '../../lib/selection';
+import { offerUndo } from '../../lib/undo';
+import { Button, Chip, Input, Section } from '../../ui/components';
+import { afterClosing, MenuSheet, NameSheet, Sheet, type MenuAction } from '../../ui/sheets';
+import { createStyles, spacing, useColors } from '../../ui/theme';
 import { useLabelActions } from './actions';
-import { changeIngredients, createLabel, useLabels, useLists } from './api';
+import { changeIngredients, createLabel, useLabels, useLists } from '../api';
 
 /** Labels and pantry of several items at once. Nothing changes until "Apply": a wrong tap would affect many items. */
 export function BulkEditSheet({

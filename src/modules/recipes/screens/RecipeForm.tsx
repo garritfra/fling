@@ -5,7 +5,7 @@ import { Keyboard, Text, View } from 'react-native';
 import Animated, { type AnimatedRef } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, RecipeDraft, WithId } from '../../../../schema';
-import { ArticleSheet } from '../../../catalog/ArticleSheet';
+import { ArticleSheet } from '../../../catalog/screens/ArticleSheet';
 import { addAlias, createIngredient } from '../../../catalog/api';
 import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';

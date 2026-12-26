@@ -1,21 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import type { Ingredient, Label, WithId } from '../../schema';
-import { useInstant } from '../core/useInstant';
-import { useI18n } from '../i18n';
-import { normalizeName, suggestIngredients } from '../lib/catalog';
-import { toggled } from '../lib/selection';
-import { offerUndo } from '../lib/undo';
-import { useRecipes } from '../modules/recipes/api';
-import { recipesUsing } from '../modules/recipes/resolve';
-import { Button, Card, Input, Row, Section } from '../ui/components';
-import { SelectionMark } from '../ui/selection';
-import { SheetPage } from '../ui/sheets';
-import { createStyles, spacing, useColors } from '../ui/theme';
-import { addAlias, createIngredient, removeAlias, setIngredientLabel, useIngredients } from './api';
+import type { Ingredient, Label, WithId } from '../../../schema';
+import { useInstant } from '../../core/useInstant';
+import { useI18n } from '../../i18n';
+import { normalizeName, suggestIngredients } from '../../lib/catalog';
+import { toggled } from '../../lib/selection';
+import { offerUndo } from '../../lib/undo';
+import { useRecipes } from '../../modules/recipes/api';
+import { recipesUsing } from '../../modules/recipes/resolve';
+import { Button, Card, Input, Row, Section } from '../../ui/components';
+import { SelectionMark } from '../../ui/selection';
+import { SheetPage } from '../../ui/sheets';
+import { createStyles, spacing, useColors } from '../../ui/theme';
+import { addAlias, createIngredient, removeAlias, setIngredientLabel, useIngredients } from '../api';
 import { NewLabelInput } from './NewLabelInput';
-import { resemblingItems, searchItems } from './search';
+import { resemblingItems, searchItems } from '../search';
 
 /** The steps of the item sheet (`ArticleSheet`). What they have in common: */
 interface StepProps {

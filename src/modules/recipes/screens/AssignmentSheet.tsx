@@ -4,11 +4,11 @@ import { Pressable, ScrollView, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Ingredient, WithId } from '../../../../schema';
 import { useI18n } from '../../../i18n';
-import { normalizeName } from '../../../lib/catalog';
+import { normalizeName, similarIngredients } from '../../../lib/catalog';
 import { Button, Input, Section } from '../../../ui/components';
 import { SheetFrame } from '../../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { similarIngredients, targetForName, type EditorLine, type EditorTarget } from '../editor';
+import { targetForName, type EditorLine, type EditorTarget } from '../editor';
 
 /** The item a line belongs to. The text of the line is changed directly in the form. */
 export function AssignmentSheet({

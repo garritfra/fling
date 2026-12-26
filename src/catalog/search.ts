@@ -1,6 +1,5 @@
 import type { Ingredient, WithId } from '../../schema';
-import { findIngredient, misspelledIngredients, suggestIngredients } from '../lib/catalog';
-import { similarIngredients } from '../modules/recipes/editor';
+import { findIngredient, misspelledIngredients, similarIngredients, suggestIngredients } from '../lib/catalog';
 
 /** Items that may be the same thing under another name: typing mistakes first, then names that contain each other. */
 export function resemblingItems<T extends Ingredient>(name: string, catalog: WithId<T>[], limit = 5): WithId<T>[] {

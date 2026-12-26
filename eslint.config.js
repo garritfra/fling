@@ -26,14 +26,24 @@ module.exports = defineConfig([
               message: 'Only the screens of the core may use the catalog, modules and the import.',
             },
             {
-              target: './src/catalog/api.ts',
+              target: './src/catalog/*.{ts,tsx}',
               from: ['./src/modules', './src/legacy', './src/assistant', './src/app'],
-              message: 'The modules build on the data of the catalog, not the other way around.',
+              message: 'Only the screens of the catalog may use the modules, because they build on its data.',
+            },
+            {
+              target: './src/modules/shopping',
+              from: './src/modules/recipes',
+              message: 'Recipes use the shopping list, not the other way around.',
             },
           ],
         },
       ],
     },
+  },
+  {
+    // A schema and its type share a name.
+    files: ['schema/**'],
+    rules: { '@typescript-eslint/no-redeclare': 'off' },
   },
   { ignores: ['dist/*', 'node_modules/*', 'functions/lib/*', 'functions/node_modules/*'] },
 ]);

@@ -1,6 +1,6 @@
 import type { Ingredient, Recipe, RecipeDraft, Unit, WithId } from '../../../schema';
-import { compareText, type Language } from '../../i18n/core';
-import { findIngredient, normalizeName } from '../../lib/catalog';
+import type { Language } from '../../i18n/core';
+import { findIngredient, isPlural, normalizeName } from '../../lib/catalog';
 import { formatAmount } from '../../lib/units';
 import { parseDuration, toIsoDuration } from './duration';
 import { parseRecipeLine } from './ingredientLine';
@@ -109,14 +109,6 @@ export function editedLine(line: EditorLine, text: string, catalog: WithId<Ingre
   return assignedByHand && sameName ? { ...derived, target } : derived;
 }
 
-const PLURAL_ENDINGS = ['e', 'er', 'en', 'n', 's', 'es'];
-
-/** An added "s" only counts from three letters on: German "Ei" (egg) and "Eis" (ice cream) are different things. */
-function isPlural(singular: string, plural: string): boolean {
-  const ending = plural.slice(singular.length);
-  return PLURAL_ENDINGS.includes(ending) && (singular.length >= 3 || !ending.endsWith('s'));
-}
-
 /** What was understood of a line, e.g. "200 g · Flour". */
 export function recognizedText(line: EditorLine, itemName: string, language: Language): string {
   const amount = line.amount !== undefined ? formatAmount(line.amount, line.unit ?? 'stk', language) : undefined;
@@ -137,47 +129,6 @@ export function isObvious(line: EditorLine, itemName: string, language: Language
   const shown = line.unit === undefined || line.unit === 'stk' ? amount.split(' ')[0] : amount;
   const compact = (text: string) => text.toLowerCase().replace(/\s/g, '');
   return compact(line.raw).startsWith(compact(shown));
-}
-
-/**
- * Items that resemble a name, the best one first. Basis for the suggestion below a "new" line
- * ("or wheat flour?"). It is only assigned if the user taps it.
- *
- * Whole words and the start or end of a word count ("flour" -> "wheat flour", "garlic cloves" ->
- * "garlic"), not arbitrary substrings: "ice" should not suggest "spices".
- */
-export function similarIngredients<T extends Ingredient>(name: string, catalog: WithId<T>[]): WithId<T>[] {
-  const query = normalizeName(name);
-  if (query.length < 2) return [];
-  const queryWords = query.split(' ');
-
-  const rank = (candidate: string): number | undefined => {
-    if (candidate === query) return 0;
-    // A whole word matches: "fresh parsley" and "parsley".
-    if (queryWords.includes(candidate) || candidate.split(' ').includes(query)) return 1;
-    // Singular and plural where the catalog matching does not apply, e.g. for very short words.
-    const [shorter, longer] = candidate.length < query.length ? [candidate, query] : [query, candidate];
-    if (longer.startsWith(shorter) && isPlural(shorter, longer)) return 1;
-    // The item is a kind of what was typed: "berries" and "strawberries".
-    if (candidate.endsWith(query) || (query.length >= 3 && candidate.startsWith(query))) return 2;
-    // What was typed builds on the item: "cornstarch" and "corn".
-    if (candidate.length >= 4 && (query.startsWith(candidate) || query.endsWith(candidate))) return 3;
-    return undefined;
-  };
-
-  return catalog
-    .flatMap((ingredient) => {
-      const ranks = [ingredient.nameNormalized, ...ingredient.aliases].map(rank).filter((r) => r !== undefined);
-      return ranks.length > 0 ? [{ ingredient, rank: Math.min(...ranks) }] : [];
-    })
-    .sort(
-      (a, b) =>
-        a.rank - b.rank ||
-        Math.abs(a.ingredient.nameNormalized.length - query.length) -
-          Math.abs(b.ingredient.nameNormalized.length - query.length) ||
-        compareText(a.ingredient.name, b.ingredient.name),
-    )
-    .map(({ ingredient }) => ingredient);
 }
 
 /** Names of the items that are created on save, once per name. */
