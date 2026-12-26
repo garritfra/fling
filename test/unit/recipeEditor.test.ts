@@ -45,6 +45,11 @@ const draft: RecipeDraft['recipe'] = {
   },
 };
 
+/** For recipes whose items all exist. */
+const notNeeded = (name: string): string => {
+  throw new Error(`Unexpected item: ${name}`);
+};
+
 describe('Recipe form', () => {
   const lines = initialLines(draft, catalog);
 
@@ -104,13 +109,10 @@ describe('Recipe form', () => {
     expect(splitLines(' \n ')).toEqual([]);
   });
 
-  const ids = new Map([
-    ['butter', 'new-butter'],
-    ['water', 'new-water'],
-  ]);
+  const itemFor = (name: string) => `new-${name}`;
 
   it('builds the recipe', () => {
-    const recipe = buildRecipe(draft, { ...initialFields(draft), name: " Grandma's cake ", servings: 10, lines }, ids);
+    const recipe = buildRecipe(draft, { ...initialFields(draft), name: " Grandma's cake ", servings: 10, lines }, itemFor);
     expect(Recipe.omit({ createdAt: true }).safeParse(recipe).success).toBe(true);
     expect(recipe).toEqual({
       '@context': 'https://schema.org',
@@ -134,7 +136,7 @@ describe('Recipe form', () => {
   });
 
   it('discards references to steps if the steps change', () => {
-    const recipe = buildRecipe(draft, { ...initialFields(draft), lines, steps: ['Mix everything.', 'Bake.'] }, ids);
+    const recipe = buildRecipe(draft, { ...initialFields(draft), lines, steps: ['Mix everything.', 'Bake.'] }, itemFor);
     expect(recipe.ext.ingredients[3].stepIndices).toBeUndefined();
   });
 
@@ -145,14 +147,10 @@ describe('Recipe form', () => {
     ];
     expect(newIngredients(typed)).toEqual(['eggs', 'salt']);
     expect(aliasesToLearn(typed, catalog)).toEqual([]);
-    const created = new Map([
-      ['eggs', 'egg'],
-      ['salt', 'salt'],
-    ]);
     const recipe = buildRecipe(
       emptyRecipe,
       { ...initialFields(emptyRecipe), name: 'Pancakes', lines: typed, steps: ['Mix.'] },
-      created,
+      (name) => (name === 'eggs' ? 'egg' : name),
     );
     expect(Recipe.omit({ createdAt: true }).safeParse(recipe).success).toBe(true);
     expect(recipe.recipeIngredient).toEqual(['200 g flour', '2 eggs', '1 pinch of salt']);
@@ -162,7 +160,7 @@ describe('Recipe form', () => {
     const reopened = initialLines(recipe, saved);
     expect(newIngredients(reopened)).toEqual([]);
     expect(aliasesToLearn(reopened, saved)).toEqual([]);
-    const again = buildRecipe(recipe, { ...initialFields(recipe), lines: reopened }, new Map());
+    const again = buildRecipe(recipe, { ...initialFields(recipe), lines: reopened }, notNeeded);
     expect(again).toEqual(recipe);
   });
 });
@@ -185,12 +183,12 @@ describe('Time, source and note', () => {
     const recipe = buildRecipe(
       emptyRecipe,
       { ...fields, totalMinutes: 90, source: ' The Bread Book, p. 84 ', note: ' Less salt. ' },
-      new Map(),
+      notNeeded,
     );
     expect(Recipe.omit({ createdAt: true }).safeParse(recipe).success).toBe(true);
     expect(recipe).toMatchObject({ totalTime: 'PT1H30M', isBasedOn: 'The Bread Book, p. 84', description: 'Less salt.' });
 
-    const cleared = buildRecipe(recipe, { ...fields, source: ' ', note: '' }, new Map());
+    const cleared = buildRecipe(recipe, { ...fields, source: ' ', note: '' }, notNeeded);
     expect(cleared).not.toHaveProperty('totalTime');
     expect(cleared).not.toHaveProperty('isBasedOn');
     expect(cleared).not.toHaveProperty('description');
@@ -328,7 +326,7 @@ describe('Remembering assignments', () => {
 
   it('matches automatically afterwards, and editing again leaves everything as it is', () => {
     const lines = [assigned('2 garlic cloves', 'garlic')];
-    const recipe = buildRecipe(emptyRecipe, { ...initialFields(emptyRecipe), name: 'Aioli', lines }, new Map());
+    const recipe = buildRecipe(emptyRecipe, { ...initialFields(emptyRecipe), name: 'Aioli', lines }, notNeeded);
     const learned = plain.map((i) =>
       i.id === 'garlic' ? { ...i, aliases: aliasesToLearn(lines, plain).map(({ alias }) => alias) } : i,
     );
@@ -338,7 +336,7 @@ describe('Remembering assignments', () => {
     const reopened = initialLines(recipe, learned);
     expect(newIngredients(reopened)).toEqual([]);
     expect(aliasesToLearn(reopened, learned)).toEqual([]);
-    expect(buildRecipe(recipe, { ...initialFields(recipe), lines: reopened }, new Map())).toEqual(recipe);
+    expect(buildRecipe(recipe, { ...initialFields(recipe), lines: reopened }, notNeeded)).toEqual(recipe);
   });
 
   it('learns nothing if the text already matches automatically', () => {

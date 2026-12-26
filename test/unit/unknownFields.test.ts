@@ -56,7 +56,7 @@ const path = 'households/h1/recipes/r1';
 
 function save(changes: Partial<EditorFields>, line = '500 g flour') {
   const lines = initialLines(recipe, catalog).map((l) => editedLine(l, line, catalog));
-  updateRecipe('h1', recipe, buildRecipe(recipe, { ...initialFields(recipe), lines, ...changes }, new Map()));
+  updateRecipe('h1', recipe, buildRecipe(recipe, { ...initialFields(recipe), lines, ...changes }, (name) => name));
   return written.get(path);
 }
 

@@ -46,6 +46,17 @@ export function createIngredient(householdId: string, name: string, labelIds: st
   return ref.id;
 }
 
+/** For an item that is saved later, along with what refers to it. */
+export function newIngredientId(householdId: string): string {
+  return doc(ingredientsCollection(householdId)).id;
+}
+
+/** Saves items that have an id already, as part of the caller's writes. */
+export function ingredientWrites(householdId: string, ingredients: WithId<Ingredient>[]): ((batch: Batch) => void)[] {
+  const col = ingredientsCollection(householdId);
+  return ingredients.map((ingredient) => (batch) => void batch.set(doc(col, ingredient.id), withoutId(ingredient)));
+}
+
 export function updateIngredient(
   householdId: string,
   ingredientId: string,
@@ -134,7 +145,7 @@ export function mergeIngredientsInto(householdId: string, target: WithId<Ingredi
 export function deleteIngredients(householdId: string, ingredients: WithId<Ingredient>[]): Undo {
   const col = ingredientsCollection(householdId);
   writeAll(ingredients.map((ingredient) => (batch) => void batch.delete(doc(col, ingredient.id))));
-  return () => writeAll(ingredients.map((ingredient) => (batch) => void batch.set(doc(col, ingredient.id), withoutId(ingredient))));
+  return () => writeAll(ingredientWrites(householdId, ingredients));
 }
 
 // ---------------------------------------------------------------------------

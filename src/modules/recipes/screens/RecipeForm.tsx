@@ -8,7 +8,7 @@ import type { Ingredient, Recipe, RecipeDraft, WithId } from '../../../../schema
 import { ArticleSheet } from '../../../catalog/screens/ArticleSheet';
 import { addAlias, createIngredient } from '../../../catalog/api';
 import { useI18n } from '../../../i18n';
-import { normalizeName } from '../../../lib/catalog';
+import { oncePerName } from '../../../lib/catalog';
 import { Card, KeyboardAvoid, Row, Stepper, type InputRef } from '../../../ui/components';
 import { useLayout } from '../../../ui/layout';
 import { Alert } from '../../../ui/messages';
@@ -129,10 +129,6 @@ export function RecipeForm({
       return;
     }
     const lines = ingredients.values;
-    const createdIds = new Map<string, string>();
-    for (const ingredientName of newIngredients(lines)) {
-      createdIds.set(normalizeName(ingredientName), createIngredient(householdId, ingredientName));
-    }
     // Remember manual assignments so that the next recipe matches on its own.
     for (const { ingredientId, alias } of aliasesToLearn(lines, catalog)) addAlias(householdId, ingredientId, alias);
     const { time, source, note, image } = details;
@@ -140,7 +136,7 @@ export function RecipeForm({
     const recipe = buildRecipe(
       { ...base, image },
       { name, servings, ...(totalMinutes ? { totalMinutes } : {}), source, note, steps: steps.values, lines },
-      createdIds,
+      oncePerName((ingredientName) => createIngredient(householdId, ingredientName)),
     );
     leave(() => onSave(recipe));
   }

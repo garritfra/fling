@@ -203,31 +203,25 @@ export function initialFields(base: EditorBase): EditorFields {
 }
 
 /**
- * Builds the recipe from the form. `createdIds` contains the IDs of the newly created items, the key
- * is the normalized name.
+ * Builds the recipe from the form. `itemFor` creates the item for a new name and returns its id, see `oncePerName`.
  */
 export function buildRecipe(
   base: EditorBase,
   edits: EditorFields & { lines: EditorLine[] },
-  createdIds: Map<string, string>,
+  itemFor: (name: string) => string,
 ): Omit<Recipe, 'createdAt'> {
   // References to steps are only correct as long as the steps have not changed.
   const stepsUnchanged =
     edits.steps.length === base.recipeInstructions.length &&
     edits.steps.every((text, i) => text === base.recipeInstructions[i].text);
 
-  const ingredients = edits.lines.map((line) => {
-    const ingredientId =
-      line.target.type === 'existing' ? line.target.ingredientId : createdIds.get(normalizeName(line.target.name));
-    if (!ingredientId) throw new Error(`Ingredient not assigned: ${line.raw}`);
-    return {
-      ...line.unknown,
-      raw: line.raw,
-      ingredientId,
-      ...(line.amount !== undefined ? { amount: line.amount, unit: line.unit ?? 'stk' } : {}),
-      ...(line.stepIndices && stepsUnchanged ? { stepIndices: line.stepIndices } : {}),
-    };
-  });
+  const ingredients = edits.lines.map((line) => ({
+    ...line.unknown,
+    raw: line.raw,
+    ingredientId: line.target.type === 'existing' ? line.target.ingredientId : itemFor(line.target.name),
+    ...(line.amount !== undefined ? { amount: line.amount, unit: line.unit ?? 'stk' } : {}),
+    ...(line.stepIndices && stepsUnchanged ? { stepIndices: line.stepIndices } : {}),
+  }));
 
   return {
     '@context': base['@context'] ?? 'https://schema.org',

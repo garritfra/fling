@@ -174,6 +174,17 @@ export function newIngredient(name: string, labelIds: string[] = [], pantryStapl
   };
 }
 
+/** Creates an item the first time a name comes up and returns the same id from then on. `create` returns the id. */
+export function oncePerName(create: (name: string) => string): (name: string) => string {
+  const ids = new Map<string, string>();
+  return (name) => {
+    const key = normalizeName(name);
+    const id = ids.get(key) ?? create(name);
+    ids.set(key, id);
+    return id;
+  };
+}
+
 /** Merging: `source` becomes an alias of `target`. Returns the new aliases of `target`. */
 export function mergedAliases(target: Ingredient, source: Ingredient): string[] {
   const all = new Set([...target.aliases, source.nameNormalized, ...source.aliases]);

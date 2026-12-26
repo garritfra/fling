@@ -9,6 +9,7 @@ import {
   nameOwner,
   newIngredient,
   normalizeName,
+  oncePerName,
   similarIngredients,
   suggestIngredients,
 } from '../../src/lib/catalog';
@@ -234,4 +235,11 @@ describe('Suggesting similar items', () => {
     const catalogWithAlias = [{ id: 'tomato', ...newIngredient('Paradeiser'), aliases: ['tomaten'] }];
     expect(similarIngredients('Tomatenmark', catalogWithAlias).map((i) => i.id)).toEqual(['tomato']);
   });
+});
+
+it('creates an item once per name, however it is written', () => {
+  const created: string[] = [];
+  const itemFor = oncePerName((name) => `id${created.push(name)}`);
+  expect(['Red  onion', 'Salt', 'red onion '].map(itemFor)).toEqual(['id1', 'id2', 'id1']);
+  expect(created).toEqual(['Red  onion', 'Salt']);
 });
