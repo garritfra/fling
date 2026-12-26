@@ -20,18 +20,8 @@ export interface ArticleSection {
   data: Article[];
 }
 
-/** No label, and nobody has decided yet that none fits. */
-export const isUnsorted = ({ ingredient, labels }: Article) => labels.length === 0 && !ingredient.fitsNoLabel;
-
-/**
- * A section per label in the order of the list "All", then what fits none and what still has to be sorted.
- * Like on the shopping list, an item is only under its first label.
- */
-export function sectionsByLabel(
-  articles: Article[],
-  labels: WithId<Label>[],
-  titles: { other: string; unlabeled: string },
-): ArticleSection[] {
+/** A section per label in the order of the list "All". Like on the shopping list, an item is only under its first label. */
+export function sectionsByLabel(articles: Article[], labels: WithId<Label>[], unlabeledTitle: string): ArticleSection[] {
   const byLabel = new Map<string | undefined, Article[]>();
   for (const article of articles) {
     const key = article.labels[0]?.id;
@@ -39,16 +29,13 @@ export function sectionsByLabel(
     if (section) section.push(article);
     else byLabel.set(key, [article]);
   }
-  const withoutLabel = byLabel.get(undefined) ?? [];
-  const other = withoutLabel.filter((article) => !isUnsorted(article));
-  const unlabeled = withoutLabel.filter(isUnsorted);
+  const unlabeled = byLabel.get(undefined);
   return [
     ...labels.flatMap((label) => {
       const data = byLabel.get(label.id);
       return data ? [{ key: label.id, title: label.name, data }] : [];
     }),
-    ...(other.length > 0 ? [{ key: 'other', title: titles.other, data: other }] : []),
-    ...(unlabeled.length > 0 ? [{ key: 'unlabeled', title: titles.unlabeled, data: unlabeled }] : []),
+    ...(unlabeled ? [{ key: 'unlabeled', title: unlabeledTitle, data: unlabeled }] : []),
   ];
 }
 

@@ -4,7 +4,6 @@ import {
   findIngredient,
   matchedAlias,
   mergedAliases,
-  mergedFitsNoLabel,
   mergedLabelIds,
   misspelledIngredients,
   nameOwner,
@@ -84,15 +83,6 @@ describe('Catalog matching', () => {
     const target = { ...newIngredient('Detergent', ['toiletries']) };
     const source = { ...newIngredient('Persil', ['household', 'toiletries']) };
     expect(mergedLabelIds(target, source)).toEqual(['toiletries', 'household']);
-  });
-
-  it('keeps the decision that no label fits when merging, unless one of them has a label', () => {
-    const open = newIngredient('Stamp');
-    const other = { ...newIngredient('Stamps'), fitsNoLabel: true };
-    expect(mergedFitsNoLabel(open, other)).toBe(true);
-    expect(mergedFitsNoLabel(other, open)).toBe(true);
-    expect(mergedFitsNoLabel(open, open)).toBe(false);
-    expect(mergedFitsNoLabel(other, newIngredient('Postage', ['household']))).toBe(false);
   });
 });
 

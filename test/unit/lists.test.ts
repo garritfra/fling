@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Label, List, WithId } from '../../schema';
 import { languages, translators } from '../../src/i18n/core';
-import { ALL_LIST_ID, customLists, isOther, labelsInDefaultOrder, listLabelIds, movedId, placement, reinsertedIds, replacedLabelIds } from '../../src/lib/lists';
+import { ALL_LIST_ID, customLists, labelsInDefaultOrder, listLabelIds, movedId, placement, reinsertedIds, replacedLabelIds } from '../../src/lib/lists';
 import { legacyCategoryLabelIds, seedLabels, seedList } from '../../src/lib/seed';
 
 const ts = (ms: number) => ({ toMillis: () => ms });
@@ -42,29 +42,16 @@ describe('Placement of an item in a list', () => {
   const existing = new Set(['a', 'b', 'c']);
 
   it('is under the first label of the list that it carries', () => {
-    expect(placement({ labelIds: ['c', 'b'] }, ['a', 'b', 'c'], existing)).toEqual({ type: 'label', labelId: 'b' });
+    expect(placement(['c', 'b'], ['a', 'b', 'c'], existing)).toEqual({ type: 'label', labelId: 'b' });
   });
 
   it('is at the end of every list without a label', () => {
-    expect(placement({ labelIds: [] }, ['a'], existing)).toEqual({ type: 'unlabeled' });
-    expect(placement({ labelIds: ['gone'] }, ['a'], existing)).toEqual({ type: 'unlabeled' });
-  });
-
-  it('is under “Other” in every list if somebody decided that no label fits', () => {
-    expect(placement({ labelIds: [], fitsNoLabel: true }, ['a'], existing)).toEqual({ type: 'other' });
-    expect(placement({ labelIds: ['gone'], fitsNoLabel: true }, ['a'], existing)).toEqual({ type: 'other' });
-    expect(isOther({ labelIds: ['gone'], fitsNoLabel: true }, labels)).toBe(true);
-    expect(isOther({ labelIds: [] }, labels)).toBe(false);
-  });
-
-  it('goes by its label if it also has one, e.g. given by somebody else at the same time', () => {
-    expect(placement({ labelIds: ['a'], fitsNoLabel: true }, ['a'], existing)).toEqual({ type: 'label', labelId: 'a' });
-    expect(placement({ labelIds: ['c'], fitsNoLabel: true }, ['a'], existing)).toEqual({ type: 'hidden' });
-    expect(isOther({ labelIds: ['a'], fitsNoLabel: true }, labels)).toBe(false);
+    expect(placement([], ['a'], existing)).toEqual({ type: 'unlabeled' });
+    expect(placement(['gone'], ['a'], existing)).toEqual({ type: 'unlabeled' });
   });
 
   it('is missing from lists that have none of its labels', () => {
-    expect(placement({ labelIds: ['c'] }, ['a', 'b'], existing)).toEqual({ type: 'hidden' });
+    expect(placement(['c'], ['a', 'b'], existing)).toEqual({ type: 'hidden' });
   });
 });
 
@@ -87,7 +74,8 @@ describe('Starter content', () => {
   it('turns the former category, stored in German, into the first label', () => {
     expect(legacyCategoryLabelIds('Kühlregal')).toEqual(['kuehlregal']);
     expect(legacyCategoryLabelIds('Vorrat')).toEqual(['trockenwaren']);
-    expect(legacyCategoryLabelIds('Sonstiges')).toEqual([]);
+    expect(legacyCategoryLabelIds('Sonstiges')).toEqual(['sonstiges']);
+    expect(legacyCategoryLabelIds('Unknown')).toEqual([]);
     expect(legacyCategoryLabelIds(undefined)).toEqual([]);
   });
 });

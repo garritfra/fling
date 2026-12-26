@@ -72,9 +72,7 @@ export interface ListSection {
 export interface ListView {
   /** Open entries per label, in the walking order of the list. Empty sections are left out. */
   sections: ListSection[];
-  /** Open entries whose item fits no label. They appear at the end of every list. */
-  other: ShoppingGroup[];
-  /** Open entries whose item still has to be sorted. They come after `other`. */
+  /** Open entries whose item has no label. They appear at the end of every list. */
   unlabeled: ShoppingGroup[];
   /** Checked entries that belong to this list. */
   done: ShoppingGroup[];
@@ -98,16 +96,14 @@ export function buildListView(
   const catalog = new Map(ingredients.map((i) => [i.id, i]));
   const labelNames = new Map(labels.map((label) => [label.id, label.name]));
   const existing = new Set(labelNames.keys());
-  const place = (group: ShoppingGroup) => placement(group.ingredient, orderedLabelIds, existing);
+  const place = (group: ShoppingGroup) => placement(group.ingredient?.labelIds ?? [], orderedLabelIds, existing);
 
   const byLabel = new Map<string, ShoppingGroup[]>();
-  const other: ShoppingGroup[] = [];
   const unlabeled: ShoppingGroup[] = [];
   let hiddenCount = 0;
   for (const group of groupByIngredient(items.filter((i) => !i.checkedAt), catalog)) {
     const where = place(group);
     if (where.type === 'hidden') hiddenCount++;
-    else if (where.type === 'other') other.push(group);
     else if (where.type === 'unlabeled') unlabeled.push(group);
     else byLabel.set(where.labelId, [...(byLabel.get(where.labelId) ?? []), group]);
   }
@@ -117,7 +113,6 @@ export function buildListView(
       const groups = byLabel.get(labelId);
       return groups ? [{ labelId, title: labelNames.get(labelId) ?? '', groups }] : [];
     }),
-    other,
     unlabeled,
     done: groupByIngredient(items.filter((i) => !!i.checkedAt), catalog).filter((group) => place(group).type !== 'hidden'),
     hiddenCount,

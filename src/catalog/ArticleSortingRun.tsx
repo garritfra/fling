@@ -3,24 +3,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useInstant } from '../core/useInstant';
 import { useI18n } from '../i18n';
-import { isOther, labelsInDefaultOrder, placement } from '../lib/lists';
+import { labelsInDefaultOrder } from '../lib/lists';
 import { Button } from '../ui/components';
 import { SheetFrame, SheetPage } from '../ui/sheets';
 import { createStyles, spacing, useColors } from '../ui/theme';
-import { setFitsNoLabel, setIngredientLabel, useIngredients, useLabels, useLists } from './api';
+import { setIngredientLabel, useIngredients, useLabels, useLists } from './api';
 import { NewLabelInput } from './NewLabelInput';
 
 /** Nobody has read the name of the next item this soon. A tap is then the second half of a double tap. */
 const DOUBLE_TAP_MS = 300;
 
-/** The answer that no label fits. */
-const OTHER = Symbol('other');
-type Answer = string | typeof OTHER;
-
 /**
- * Sorting run: asks for the label of the given items, one after another. One tap on a label, or on "Other",
- * is enough and leads to the next item. The back button takes back the last answer. After the last item,
- * it says what has been done.
+ * Sorting run: asks for the label of the given items, one after another. One tap on a label is enough
+ * and leads to the next item. The back button takes back the last answer. After the last item, it says
+ * what has been done.
  */
 export function ArticleSortingRun({
   householdId,
@@ -36,15 +32,14 @@ export function ArticleSortingRun({
   const ingredients = useIngredients(householdId);
   const labels = useLabels(householdId);
   const lists = useLists(householdId);
-  const existing = useMemo(() => new Set(labels.data.map((label) => label.id)), [labels.data]);
   const ordered = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
 
   // The order is fixed at the start, otherwise sorted items would drop out in the middle of the run.
   const [queue] = useState(ingredientIds);
   /** Position in the queue, after the last item its length. */
   const [index, setIndex] = useState(0);
-  /** Answers given in this run, per position in the queue. */
-  const [given, setGiven] = useState<Record<number, Answer[]>>({});
+  /** Labels given in this run, per position in the queue. */
+  const [given, setGiven] = useState<Record<number, string[]>>({});
   /** The current item gets several labels, so a tap does not lead to the next one. */
   const [several, setSeveral] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -60,7 +55,6 @@ export function ArticleSortingRun({
   const id = queue[index];
   const ingredient = ingredients.data.find((i) => i.id === id);
   const remaining = queue.length - index - 1;
-  const finished = index >= queue.length;
   const sorted = queue.filter((_, position) => given[position]?.length).length;
 
   function goTo(next: number) {
@@ -70,34 +64,27 @@ export function ArticleSortingRun({
     setCreating(false);
   }
 
-  function store(position: number, answer: Answer, selected: boolean) {
-    const item = ingredients.data.find((i) => i.id === queue[position]);
-    if (!item) return;
-    if (answer === OTHER) setFitsNoLabel(householdId, item, selected);
-    else setIngredientLabel(householdId, item.id, answer, selected);
-  }
-
-  function choose(answer: Answer, selected: boolean) {
-    store(index, answer, selected);
-    const others = (given[index] ?? []).filter((other) => other !== answer);
-    setGiven({ ...given, [index]: selected ? [...others, answer] : others });
+  function choose(labelId: string, selected: boolean) {
+    setIngredientLabel(householdId, id, labelId, selected);
+    const others = (given[index] ?? []).filter((other) => other !== labelId);
+    setGiven({ ...given, [index]: selected ? [...others, labelId] : others });
     if (!several) goTo(index + 1);
   }
 
   function back() {
     const previous = index - 1;
-    (given[previous] ?? []).forEach((answer) => store(previous, answer, false));
+    (given[previous] ?? []).forEach((labelId) => setIngredientLabel(householdId, queue[previous], labelId, false));
     setGiven({ ...given, [previous]: [] });
     goTo(previous);
   }
 
   const onBack = index > 0 ? back : undefined;
 
-  if (finished) {
+  if (index >= queue.length) {
     // Somebody else may have sorted or deleted some of the skipped items in the meantime.
     const left = queue.filter((itemId, position) => {
       const item = ingredients.data.find((i) => i.id === itemId);
-      return item && !given[position]?.length && placement(item, [], existing).type === 'unlabeled';
+      return item && !given[position]?.length && !ordered.some((label) => item.labelIds.includes(label.id));
     }).length;
     // The second half of a double tap on the last label must not close this right away.
     const close = settling ? () => {} : onClose;
@@ -154,16 +141,6 @@ export function ArticleSortingRun({
                 onPress={(selected) => choose(label.id, selected)}
               />
             ))}
-            {/* Does not go together with other labels. */}
-            {!several && (
-              <LabelButton
-                key={`${id}:other`}
-                name={t('labels.other')}
-                selected={isOther(ingredient, labels.data)}
-                disabled={settling}
-                onPress={(selected) => choose(OTHER, selected)}
-              />
-            )}
             {!creating && (
               <Pressable style={styles.label} accessibilityRole="button" onPress={() => setCreating(true)}>
                 <Text style={styles.newLabel}>{`+ ${t('labels.new')}`}</Text>

@@ -134,8 +134,6 @@ export const Ingredient = z.object({
   aliases: z.array(z.string()),
   /** Any number; empty means "No label". */
   labelIds: z.array(z.string()).default([]),
-  /** Somebody decided that no label fits, so it is sorted under "Other". Only counts while it has no label. */
-  fitsNoLabel: z.boolean().optional(),
   defaultUnit: Unit.optional(),
   /** Pantry: always at home. Deselected in the review step before the shopping list. */
   pantryStaple: z.boolean(),

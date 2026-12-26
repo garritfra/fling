@@ -132,11 +132,6 @@ export function mergedAliases(target: Ingredient, source: Ingredient): string[] 
   return [...all];
 }
 
-/** Merging: a label wins. Without one, it is enough if somebody decided for either of them that none fits. */
-export function mergedFitsNoLabel(target: Ingredient, source: Ingredient): boolean {
-  return mergedLabelIds(target, source).length === 0 && !!(target.fitsNoLabel || source.fitsNoLabel);
-}
-
 /** Merging: `target` also receives the labels of `source`. */
 export function mergedLabelIds(target: Ingredient, source: Ingredient): string[] {
   return [...new Set([...target.labelIds, ...source.labelIds])];

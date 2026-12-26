@@ -5,7 +5,7 @@ import type { Ingredient, Label, Recipe, ShoppingItem, WithId } from '../../sche
 import { useReadySession } from '../core/session';
 import { useInstant } from '../core/useInstant';
 import { compareText, useI18n } from '../i18n';
-import { isOther, labelsInDefaultOrder } from '../lib/lists';
+import { labelsInDefaultOrder } from '../lib/lists';
 import { offerUndo } from '../lib/undo';
 import { useRecipes } from '../modules/recipes/api';
 import { recipesUsing } from '../modules/recipes/resolve';
@@ -17,7 +17,7 @@ import { ActionRows, MoreButton, SheetFrame, SheetPage } from '../ui/sheets';
 import { createStyles, spacing } from '../ui/theme';
 import { useAddToList, useArticleActions } from './actions';
 import { AliasesPage, ChooseItemPage, LabelsPage, MergePage, RenamePage } from './ArticleSteps';
-import { setFitsNoLabel, setIngredientLabel, updateIngredient, useIngredients, useLabels, useLists } from './api';
+import { setIngredientLabel, updateIngredient, useIngredients, useLabels, useLists } from './api';
 import { NewLabelInput } from './NewLabelInput';
 
 type Step = 'item' | 'labels' | 'aliases' | 'menu' | 'rename' | 'merge' | 'reassign';
@@ -251,12 +251,12 @@ function ItemPage({
   const { t, language } = useI18n();
   const styles = useStyles();
   const recipes = useRecipes(householdId);
-  const { id, name, aliases, pantryStaple, labelIds, fitsNoLabel } = ingredient;
+  const { id, name, aliases, pantryStaple, labelIds } = ingredient;
 
   const [group] = groupByIngredient(entries, new Map([[id, ingredient]]));
   const labelNames = labels.filter((label) => labelIds.includes(label.id)).map((label) => label.name);
   /** Nothing to read yet, so the labels can be chosen right here. They stay while several are being chosen. */
-  const [choosing] = useState(labelNames.length === 0 && !fitsNoLabel);
+  const [choosing] = useState(labelNames.length === 0);
   const usedIn = useMemo(
     () => recipesUsing(recipes.data, id).sort((a, b) => compareText(a.name, b.name, language)),
     [recipes.data, id, language],
@@ -283,12 +283,7 @@ function ItemPage({
       <View style={styles.group}>
         <Card>
           {!choosing && (
-            <Row
-              title={t('nav.labels')}
-              detail={labelNames.join(', ') || t(fitsNoLabel ? 'labels.other' : 'labels.none')}
-              chevron
-              onPress={() => onStep('labels')}
-            />
+            <Row title={t('nav.labels')} detail={labelNames.join(', ') || t('labels.none')} chevron onPress={() => onStep('labels')} />
           )}
           <Row
             title={t('item.aliases')}
@@ -342,7 +337,7 @@ function UsedIn({ recipes, onClose }: { recipes: WithId<Recipe>[]; onClose: () =
   );
 }
 
-/** All labels as chips, for an item that has none yet, and "Other" if none fits. The last chip creates a new label. */
+/** All labels as chips, for an item that has none yet. The last chip creates a new label. */
 function LabelChips({
   householdId,
   ingredient,
@@ -367,11 +362,6 @@ function LabelChips({
             onChange={(selected) => change(label.id, selected)}
           />
         ))}
-        <ToggleChip
-          label={t('labels.other')}
-          selected={isOther(ingredient, labels)}
-          onChange={(selected) => setFitsNoLabel(householdId, ingredient, selected)}
-        />
         {!creating && (
           <Chip label={`+ ${t('labels.new')}`} accessibilityLabel={t('labels.new')} onPress={() => setCreating(true)} />
         )}

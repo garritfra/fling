@@ -11,7 +11,7 @@ import { formatTotals, type ShoppingGroup } from '../grouping';
 
 export interface Section {
   key: string;
-  kind: 'label' | 'other' | 'unlabeled' | 'hidden' | 'done';
+  kind: 'label' | 'unlabeled' | 'hidden' | 'done';
   title: string;
   data: ShoppingGroup[];
 }

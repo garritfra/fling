@@ -10,7 +10,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Items that fit no label can be sorted under “Other”. They no longer count as items without a label, and appear at the end of every list
+- New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your lists
 - After sorting items into labels, Fling says how many you have sorted and how many are left
 
 ### Changed
