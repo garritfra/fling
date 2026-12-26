@@ -1,7 +1,18 @@
 import type { MealPlanDay, MealPlanEntry, MealPlanRecipe, WithId } from '../../../schema';
 import { addDays, daysBetween, monthOf } from './dates';
 import { restAround } from './rotation';
-import { isQuick, leftoversOf, openDays, rankDishes, standingOf, suggest, type PlanState } from './suggest';
+import {
+  isQuick,
+  isSuggestion,
+  leftoversOf,
+  openDays,
+  openSuggestions,
+  rankDishes,
+  servingsNeeded,
+  standingOf,
+  suggest,
+  type PlanState,
+} from './suggest';
 
 /**
  * What an action in the plan changes, as a list of changes. Computing them is pure, `applyChanges` in
@@ -95,19 +106,80 @@ export function replaceDish(
   ];
 }
 
-/** Moves a dish to another day. Its leftovers keep their distance. */
-export function moveEntry(state: PlanState, entry: Entry, date: string): PlanChange[] {
-  const days = daysBetween(entry.date, date);
-  return [entry, ...leftoversOf(state, entry.id)].map((moved) => ({
-    type: 'update' as const,
-    entry: moved,
-    fields: { date: addDays(moved.date, days) },
-  }));
+/** The one dish that is cooked on `date`, if it is exactly one: the dish another one trades places with. */
+export function dishOn(state: PlanState, date: string): Entry | undefined {
+  const cooked = state.entries.filter((entry) => entry.date === date && !entry.leftoverOf);
+  return cooked.length === 1 ? cooked[0] : undefined;
 }
 
-/** Suggestions that may be replaced: Fling chose them, and nobody has shopped for them. */
-function replaceable(entry: Entry): boolean {
-  return entry.suggested === true && !entry.shoppedAt;
+/**
+ * Moves a dish to another day. Its leftovers keep their distance. If that day has one dish, the two trade
+ * places. Moving a suggestion keeps it. A dish is cooked for the people of its new day, so what was shopped
+ * for it may no longer fit.
+ */
+export function moveEntry(state: PlanState, entry: Entry, date: string): PlanChange[] {
+  if (date === entry.date) return [];
+  const other = dishOn(state, date);
+  const moves: [Entry, string][] = other ? [[entry, date], [other, entry.date]] : [[entry, date]];
+  const changes: PlanChange[] = moves.flatMap(([dish, to]) => {
+    const days = daysBetween(dish.date, to);
+    return [dish, ...leftoversOf(state, dish.id)].map((part) => ({
+      type: 'update' as const,
+      entry: part,
+      fields: { date: addDays(part.date, days), ...(dish === entry && part.suggested ? { suggested: null } : {}) },
+    }));
+  });
+  const after = withChanges(state, changes);
+  const moved = (now: PlanState, dish: Entry) => now.entries.find((candidate) => candidate.id === dish.id) ?? dish;
+  for (const [dish] of moves) {
+    if (dish.shoppedAt && dish.servings !== undefined && servingsNeeded(after, moved(after, dish)) !== dish.servings) {
+      changes.push(...reset(dish));
+    }
+  }
+  return changes;
+}
+
+/** "Keep": the suggestions from today on are planned dishes from now on. */
+export function keepSuggestions(state: PlanState): PlanChange[] {
+  return openSuggestions(state).map((entry) => ({ type: 'update', entry, fields: { suggested: null } }));
+}
+
+/** "Discard": takes the suggestions from today on out of the plan again. */
+export function discardSuggestions(state: PlanState): PlanChange[] {
+  const open = openSuggestions(state);
+  const ids = new Set(open.map((entry) => entry.id));
+  const removed = new Set<string>();
+  const changes: PlanChange[] = [];
+  for (const entry of open) {
+    // Leftovers go with their dish.
+    if (entry.leftoverOf && ids.has(entry.leftoverOf)) continue;
+    for (const change of removeEntry(state, entry)) {
+      if (change.type === 'remove' && removed.has(change.entry.id)) continue;
+      if (change.type === 'remove') removed.add(change.entry.id);
+      changes.push(change);
+    }
+  }
+  return changes;
+}
+
+/**
+ * Another dish in the place of a suggestion: the next one in the order the plan suggests dishes for that
+ * day, beginning again after the last. A day that ate its leftovers gets a suggestion of its own.
+ * Empty if no other dish fits.
+ */
+export function nextSuggestion(state: PlanState, entry: Entry, newId: () => string): PlanChange[] {
+  // Ranked as if this dish was not planned, so that its own day does not stand in the way.
+  const without = withChanges(state, [{ type: 'remove', entry }]);
+  const ranked = rankDishes(without, entry.date).map(({ dish }) => dish.id);
+  const next = ranked[(ranked.indexOf(entry.recipeId ?? '') + 1) % ranked.length];
+  if (next === undefined || next === entry.recipeId) return [];
+  const freed = leftoversOf(state, entry.id)
+    .filter(isSuggestion)
+    .map((leftover) => leftover.date)
+    .sort();
+  const changes = replaceDish(state, entry, { recipeId: next, suggested: true });
+  // Not the dish that was just sent away.
+  return [...changes, ...fill(withChanges(state, changes), freed, newId, entry.recipeId ? [entry.recipeId] : [])];
 }
 
 /**
@@ -117,8 +189,10 @@ function replaceable(entry: Entry): boolean {
 export function cookForNextDay(state: PlanState, entry: Entry, id: string): PlanChange[] {
   const next = addDays(entry.date, 1);
   const changes: PlanChange[] = [{ type: 'add', id, entry: { date: next, leftoverOf: entry.id } }, ...reset(entry)];
+  // Deciding how long a suggestion lasts keeps it.
+  if (entry.suggested) changes.push({ type: 'update', entry, fields: { suggested: null } });
   state.entries
-    .filter((other) => other.date === next && replaceable(other) && !other.leftoverOf)
+    .filter((other) => other.date === next && isSuggestion(other) && !other.leftoverOf)
     .forEach((other) => changes.push(...removeEntry(state, other)));
   const before = entry.recipeId ? state.facts.get(entry.recipeId) : undefined;
   if (entry.recipeId && !before?.keeps) {
@@ -131,11 +205,11 @@ export function cookForOneDay(state: PlanState, entry: Entry): PlanChange[] {
   return [...leftoversOf(state, entry.id).map((leftover) => ({ type: 'remove' as const, entry: leftover })), ...reset(entry)];
 }
 
-/** Fills the open days among `dates` with suggestions. */
-export function fill(state: PlanState, dates: readonly string[], newId: () => string): PlanChange[] {
+/** Fills the open days among `dates` with suggestions. `exclude`: recipes that are not to be chosen. */
+export function fill(state: PlanState, dates: readonly string[], newId: () => string, exclude: readonly string[] = []): PlanChange[] {
   const changes: PlanChange[] = [];
   const added = new Map<string, string>();
-  for (const step of suggest(state, openDays(state, dates))) {
+  for (const step of suggest(state, openDays(state, dates), exclude)) {
     const id = newId();
     if (step.kind === 'dish') {
       added.set(step.date, id);
@@ -193,7 +267,7 @@ export function changeDays(state: PlanState, dates: readonly string[], patch: Da
     return on(date).filter((entry) => {
       // Leftovers were only suggested if the dish they belong to was not shopped for either.
       const source = entry.leftoverOf ? state.entries.find((other) => other.id === entry.leftoverOf) : undefined;
-      if (entry.suggested !== true || entry.shoppedAt || source?.shoppedAt) return false;
+      if (!isSuggestion(entry) || source?.shoppedAt) return false;
       if (day?.noMeal) return true;
       const dish = state.dishes.find((candidate) => candidate.id === entry.recipeId);
       return day?.littleTime === true && patch.littleTime === true && dish !== undefined && !isQuick(dish);

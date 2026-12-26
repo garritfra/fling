@@ -10,7 +10,7 @@ import { useRecipes } from '../recipes/api';
 import { deleteShoppingItems } from '../shopping/api';
 import type { EntryFields, PlanChange } from './changes';
 import { dayOf } from './dates';
-import { dishOf, type PlanState } from './suggest';
+import { dishOf, planEntries, type PlanState } from './suggest';
 
 /**
  * Data of the meal plan. As everywhere: writes without await, they reach the local cache immediately
@@ -48,7 +48,7 @@ export function usePlanState(householdId: string, householdSize: number): PlanSt
         ? {
             today,
             dishes: recipes.data.map(dishOf),
-            entries: entries.data,
+            entries: planEntries(entries.data, today),
             days: new Map(days.data.map(({ id, ...day }) => [id, day])),
             facts: new Map(facts.data.map(({ id, ...fact }) => [id, fact])),
             householdSize: Math.max(1, householdSize),

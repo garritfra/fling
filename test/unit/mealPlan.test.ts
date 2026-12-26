@@ -5,8 +5,11 @@ import {
   cookForNextDay,
   cookForOneDay,
   daysFilled,
+  discardSuggestions,
   fill,
+  keepSuggestions,
   moveEntry,
+  nextSuggestion,
   removeEntry,
   replaceDish,
   setAside,
@@ -17,6 +20,8 @@ import { addDays, daysBetween, daysFrom, monthOf, shortDay } from '../../src/mod
 import { monthRuns, otherMonths, restAround, rhythmOf, seasonOf } from '../../src/modules/mealplan/rotation';
 import {
   openDays,
+  openSuggestions,
+  planEntries,
   rankDishes,
   reasonFor,
   servingsOf,
@@ -24,8 +29,8 @@ import {
   type Dish,
   type PlanState,
 } from '../../src/modules/mealplan/suggest';
-import { daysText, dayMarks, dishDetail, monthsText, reasonText, rhythmText } from '../../src/modules/mealplan/texts';
-import { dayGroups, dishesToShop, hasEarlierDays, planWindow } from '../../src/modules/mealplan/view';
+import { daysText, dayMarks, dishDetail, monthsText, movedText, reasonText, rhythmText } from '../../src/modules/mealplan/texts';
+import { dayGroups, dishesToShop, hasEarlierDays, planLength, planWindow } from '../../src/modules/mealplan/view';
 
 /** A Monday. */
 const TODAY = '2026-06-15';
@@ -368,6 +373,84 @@ describe('Changes to the plan', () => {
     expect(after.entries.map(({ date }) => date)).toEqual([day(1), day(2)]);
   });
 
+  it('trades places if the other day has one dish, and keeps a suggestion that is moved', () => {
+    const curry = entry(day(4), 'curry', { suggested: true });
+    const chili = entry(day(1), 'chili', { suggested: true });
+    const leftovers = entry(day(2), undefined, { leftoverOf: chili.id, suggested: true });
+    const state = plan({ dishes: [dish('curry'), dish('chili')], entries: [curry, chili, leftovers] });
+    const changes = moveEntry(state, curry, day(1));
+    const after = withChanges(state, changes);
+    expect(after.entries.map(({ id, date }) => [id, date])).toEqual([
+      [curry.id, day(1)],
+      [chili.id, day(4)],
+      [leftovers.id, day(5)],
+    ]);
+    // The dish someone moved is planned. The one that made room is still a suggestion.
+    expect(openSuggestions(after).map(({ id }) => id)).toEqual([chili.id, leftovers.id]);
+    expect(movedText(state, curry, day(1), 'en')).toBe('curry and chili traded places');
+    expect(movedText(state, curry, day(3), 'en')).toBe(`curry moved to ${shortDay(day(3), 'en')}`);
+    expect(moveEntry(state, curry, day(4))).toEqual([]);
+  });
+
+  it('takes a dish off the shopping list if it moves to a day with other people', () => {
+    const curry = entry(day(1), 'curry', { shoppedAt: stamp(1), servings: 2 });
+    const state = plan({ dishes: [dish('curry')], entries: [curry], days: { [day(3)]: { people: 6 } } });
+    expect(moveEntry(state, curry, day(2))).toEqual([{ type: 'update', entry: curry, fields: { date: day(2) } }]);
+    expect(moveEntry(state, curry, day(3))).toEqual([
+      { type: 'update', entry: curry, fields: { date: day(3) } },
+      { type: 'unshop', entryId: curry.id },
+      { type: 'update', entry: curry, fields: { shoppedAt: null, servings: null } },
+    ]);
+  });
+
+  it('keeps or discards the suggestions from today on, and nothing else', () => {
+    const chili = entry(day(0), 'chili', { suggested: true });
+    const leftovers = entry(day(1), undefined, { leftoverOf: chili.id, suggested: true });
+    const chosen = entry(day(2), 'pasta');
+    const shopped = entry(day(3), 'soup', { suggested: true, shoppedAt: stamp(1) });
+    const state = plan({ dishes: [dish('chili'), dish('pasta'), dish('soup')], entries: [chili, leftovers, chosen, shopped] });
+    expect(openSuggestions(state).map(({ id }) => id)).toEqual([chili.id, leftovers.id]);
+    expect(openSuggestions(withChanges(state, keepSuggestions(state)))).toEqual([]);
+    expect(withChanges(state, keepSuggestions(state)).entries).toHaveLength(4);
+    expect(discardSuggestions(state)).toEqual([
+      { type: 'remove', entry: chili },
+      { type: 'remove', entry: leftovers },
+    ]);
+  });
+
+  it('puts the next suggestion in the place of one, in the order of the plan, and begins again after the last', () => {
+    const first = entry(day(0), 'a', { suggested: true });
+    const state = plan({ dishes: [dish('a', 20, 1), dish('b', 20, 2), dish('c', 20, 3)], entries: [first, entry(day(1), 'c')] });
+    // "c" is planned for tomorrow, so it is not offered for today.
+    const second = withChanges(state, nextSuggestion(state, first, ids()));
+    expect(second.entries[0]).toMatchObject({ id: first.id, recipeId: 'b', suggested: true });
+    const third = withChanges(second, nextSuggestion(second, second.entries[0], ids()));
+    expect(third.entries[0]).toMatchObject({ recipeId: 'a', suggested: true });
+    const alone = plan({ dishes: [dish('a')], entries: [first] });
+    expect(nextSuggestion(alone, first, ids())).toEqual([]);
+  });
+
+  it('gives a day that ate the leftovers of a replaced suggestion a suggestion of its own', () => {
+    const chili = entry(day(0), 'chili', { suggested: true });
+    const leftovers = entry(day(1), undefined, { leftoverOf: chili.id, suggested: true });
+    const state = plan({
+      dishes: [dish('chili', 30, 1), dish('omelette', 15, 2), dish('shakshuka', 25, 3)],
+      entries: [chili, leftovers],
+      days: { [day(0)]: { littleTime: true }, [day(1)]: { littleTime: true } },
+      facts: { chili: { keeps: true } },
+    });
+    const changes = nextSuggestion(state, chili, ids());
+    expect(removed(changes)).toEqual([leftovers.id]);
+    expect(added(changes)).toEqual([[day(1), 'shakshuka']]);
+    expect(withChanges(state, changes).entries[0]).toMatchObject({ recipeId: 'omelette' });
+  });
+
+  it('keeps a suggestion that is cooked for two days', () => {
+    const chili = entry(day(0), 'chili', { suggested: true });
+    const state = plan({ dishes: [dish('chili')], entries: [chili] });
+    expect(openSuggestions(withChanges(state, cookForNextDay(state, chili, 'new1')))).toEqual([]);
+  });
+
   it('puts another dish or a few words in the place of an entry', () => {
     const soup = entry(day(0), 'soup', { suggested: true });
     const state = plan({ dishes: [dish('soup'), dish('pasta')], entries: [soup] });
@@ -442,6 +525,26 @@ describe('The Plan tab', () => {
     expect(dayGroups(state, false, 14).map(({ first }) => first)).toEqual(daysFrom(TODAY, 14));
   });
 
+  it('forgets a suggestion nobody kept once its day has passed, with its leftovers', () => {
+    const ignored = entry(day(-2), 'soup', { suggested: true });
+    const itsLeftovers = entry(day(-1), undefined, { leftoverOf: ignored.id, suggested: true });
+    const kept = entry(day(-3), 'pasta');
+    const shopped = entry(day(-4), 'chili', { suggested: true, shoppedAt: stamp(1) });
+    const today = entry(day(0), 'curry', { suggested: true });
+    expect(planEntries([ignored, itsLeftovers, kept, shopped, today], TODAY)).toEqual([kept, shopped, today]);
+  });
+
+  it('shows a week, or up to the day chosen with "Plan until" while that day is ahead', () => {
+    expect(planLength(TODAY, null)).toBe(7);
+    expect(planLength(TODAY, undefined)).toBe(7);
+    expect(planLength(TODAY, day(11))).toBe(12);
+    expect(planLength(TODAY, day(0))).toBe(1);
+    // Passed, out of reach, or not a day at all.
+    expect(planLength(TODAY, day(-1))).toBe(7);
+    expect(planLength(TODAY, day(28))).toBe(7);
+    expect(planLength(TODAY, 'soon')).toBe(7);
+  });
+
   it('shops for the dishes from today on that are not on the list yet', () => {
     const soup = entry(day(0), 'soup');
     const state = plan({
@@ -453,12 +556,14 @@ describe('The Plan tab', () => {
         entry(day(2), undefined, { title: 'Eating out' }),
         entry(day(3), 'pasta', { shoppedAt: stamp(1) }),
         entry(day(4), 'deleted'),
+        // Still a suggestion: kept or discarded first.
+        entry(day(5), 'pasta', { suggested: true }),
       ],
     });
     expect(dishesToShop(state)).toEqual([soup]);
   });
 
-  it('says below a dish why it is there, until it is on the shopping list', () => {
+  it('says below a suggestion why it is there, and below a planned dish what matters for cooking', () => {
     const chili = entry(day(1), 'chili', { suggested: true });
     const state = plan({
       dishes: [dish('chili', 30), dish('soup', 45)],
@@ -475,13 +580,14 @@ describe('The Plan tab', () => {
       const shown = state.entries[index];
       return dishDetail(state, shown, state.dishes.find(({ id }) => id === shown.recipeId), 'en');
     };
-    // Little time: how long it takes, and that it feeds the next day.
-    expect(line(0)).toBe('30 min · also for Wednesday');
+    // Little time: how long it takes, and that it feeds the next day. For the people of both days.
+    expect(line(0)).toBe('30 min · also for Wednesday · for 4');
     // A suggestion: why. The reason looks at the cooking before it.
-    expect(line(2)).toBe('Cooked only 5 days ago');
-    // Chosen by someone, or already cooked: nothing to explain.
-    expect(line(3)).toBe('');
+    expect(line(2)).toBe('Cooked only 5 days ago · for 2');
+    // Chosen by someone: nothing to explain, only for how many. Already cooked: nothing at all.
+    expect(line(3)).toBe('For 2');
     expect(line(4)).toBe('');
+    expect(dishDetail(state, { ...chili, suggested: undefined }, state.dishes[0], 'en')).toBe('For 4 · 30 min · also for Wednesday');
     expect(dishDetail(state, { ...chili, shoppedAt: stamp(1) }, state.dishes[0], 'en')).toBe('On the shopping list');
   });
 

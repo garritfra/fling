@@ -10,7 +10,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Meal plan: a new tab with the days from today on. One tap suggests dishes from your own recipes, for the week or for the days you choose. It learns from what you cook how often a dish comes back and at which time of year, and says why each dish is there. Say what is different about a day (guests, little time, nothing to cook), cook a dish for two days, and add everything to the shopping list for the right number of people. New households have the tab from the start. In an existing household, turn it on in the Household tab
+- Meal plan: a new tab with the days from today on. One tap suggests dishes from your own recipes, for the week or for the days you choose. It learns from what you cook how often a dish comes back and at which time of year, and says why each dish is there. Look the suggestions through, swap the ones you don't want, then keep them. Say what is different about a day (guests, little time, nothing to cook), cook a dish for two days, move a dish to another day or drag it there, and add everything to the shopping list for the right number of people. New households have the tab from the start. In an existing household, turn it on in the Household tab
 - Lists for everything that is not shopping, e.g. to-dos or packing lists. Tap the title “Shopping list” to switch between lists or create one. Entries are plain text, and “Put all back” lets you use a list again
 - New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your shops
 - After sorting items into labels, Fling says how many you have sorted and how many are left

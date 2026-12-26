@@ -1,17 +1,16 @@
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useI18n } from '../../../i18n';
-import { Button, Card, Chip, Row, Stepper, SwitchRow } from '../../../ui/components';
+import { Button, Card, Row, Stepper, SwitchRow } from '../../../ui/components';
 import { showToast } from '../../../ui/messages';
 import { Sheet } from '../../../ui/sheets';
 import { createStyles, spacing } from '../../../ui/theme';
 import { changeDays, daysFilled, fill, type DayPatch, type PlanChange } from '../changes';
-import { addDays, daysBetween, daysFrom, longDay, shortDay } from '../dates';
+import { addDays, daysBetween, daysFrom, longDay } from '../dates';
 import { openDays, type PlanState } from '../suggest';
 import { daysText } from '../texts';
-
-/** How far "Until" reaches: far enough for a plan from one shopping trip to the next but one. */
-const UNTIL_DAYS = 14;
+import { PICK_DAYS } from '../view';
+import { DayGrid } from './DayGrid';
 
 const NOTHING: DayPatch = { people: null, littleTime: null, noMeal: null };
 
@@ -75,7 +74,6 @@ export function DaySheet({
     else act(changes, t('plan.filled', { count }));
   }
 
-  const choices = daysFrom(first, Math.max(UNTIL_DAYS, daysBetween(first, last) + 1));
   return (
     <Sheet
       title={first === until ? longDay(first, language) : daysText(first, until, language)}
@@ -83,16 +81,17 @@ export function DaySheet({
       onClose={onClose}
     >
       <Text style={styles.label}>{t('day.until')}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
-        {choices.map((date) => (
-          <Chip
-            key={date}
-            label={date === first ? t('day.onlyThis') : shortDay(date, language)}
-            selected={date === until}
-            onPress={() => changeUntil(date)}
-          />
-        ))}
-      </ScrollView>
+      <View style={styles.days}>
+        {/* The first day is the day itself: tapping it means only this day. */}
+        <DayGrid
+          first={first}
+          count={Math.max(PICK_DAYS, daysBetween(first, last) + 1)}
+          selected={until}
+          from={first}
+          language={language}
+          onPick={changeUntil}
+        />
+      </View>
       <View style={styles.cards}>
         <Card>
           <Row
@@ -127,8 +126,6 @@ export function DaySheet({
 
 const useStyles = createStyles((colors) => ({
   label: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase' },
-  // The chips run to the edge of the sheet.
-  strip: { marginHorizontal: -spacing.xl, marginTop: spacing.s, flexGrow: 0 },
-  chips: { gap: spacing.s, paddingHorizontal: spacing.xl },
+  days: { marginTop: spacing.s },
   cards: { gap: spacing.m, marginTop: spacing.l },
 }));

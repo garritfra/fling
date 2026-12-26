@@ -1,5 +1,5 @@
 import type { MealPlanDay, MealPlanEntry, WithId } from '../../../schema';
-import { addDays, daysFrom } from './dates';
+import { addDays, daysBetween, daysFrom } from './dates';
 import type { PlanState } from './suggest';
 
 /** What the Plan tab shows: the days from today on, as the plan is a list of days and not a calendar. */
@@ -9,12 +9,22 @@ export const PLAN_DAYS = 7;
 /** How far back "earlier days" go. */
 const EARLIER_DAYS = 28;
 
-/** How far "Show more days" goes at most. */
-export const MAX_PLAN_DAYS = 28;
+/** How far ahead a day can be picked, for "Plan until", moving a dish and "Until": four weeks. */
+export const PICK_DAYS = 28;
 
-/** The days of the plan, beginning with today. `days`: more than the usual week, after "Show more days". */
+/** The days of the plan, beginning with today. `days`: other than the usual week, after "Plan until". */
 export function planWindow(today: string, days = PLAN_DAYS): string[] {
   return daysFrom(today, days);
+}
+
+/**
+ * How many days the plan shows. `until`: the last day someone chose with "Plan until", as this device
+ * remembers it. Once that day has passed, or if it is out of reach, the plan is a week again.
+ */
+export function planLength(today: string, until: string | null | undefined): number {
+  if (!until || !/^\d{4}-\d{2}-\d{2}$/.test(until)) return PLAN_DAYS;
+  const days = daysBetween(today, until) + 1;
+  return days >= 1 && days <= PICK_DAYS ? days : PLAN_DAYS;
 }
 
 export interface DayGroup {
@@ -66,10 +76,13 @@ export function hasEarlierDays(state: PlanState): boolean {
   return state.entries.some((entry) => entry.date < state.today && entry.date >= since);
 }
 
-/** Dishes from today on that are not on the shopping list yet, in the order they are cooked. */
+/**
+ * Dishes from today on that are not on the shopping list yet, in the order they are cooked. Not what is
+ * still a suggestion: that is kept or discarded first.
+ */
 export function dishesToShop(state: PlanState): WithId<MealPlanEntry>[] {
   const known = new Set(state.dishes.map((dish) => dish.id));
   return state.entries
-    .filter((entry) => entry.date >= state.today && entry.recipeId && known.has(entry.recipeId) && !entry.shoppedAt)
+    .filter((entry) => entry.date >= state.today && entry.recipeId && known.has(entry.recipeId) && !entry.shoppedAt && !entry.suggested)
     .sort((a, b) => a.date.localeCompare(b.date) || byCreation(a, b));
 }

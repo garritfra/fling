@@ -10,6 +10,8 @@ const lightColors = {
   border: '#E3E3E0',
   primary: '#2F7D4F',
   primaryText: '#FFFFFF',
+  /** A light shade of the primary color, behind what is not settled yet, e.g. a suggestion. */
+  tint: '#E4F0E8',
   danger: '#C0392B',
   /** Actions on an inverted surface (background in the text color). */
   onInverse: '#6CC68E',
@@ -28,6 +30,7 @@ const darkColors: Colors = {
   // Lighter than in light mode, because it is also used for text and icons on dark surfaces.
   primary: '#6CC68E',
   primaryText: '#0D2417',
+  tint: '#1C3326',
   danger: '#FF8578',
   onInverse: '#2F7D4F',
 };

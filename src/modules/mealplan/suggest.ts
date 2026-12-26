@@ -34,6 +34,27 @@ export interface PlanState {
   householdSize: number;
 }
 
+/** A dish Fling proposed that nobody has kept or shopped for yet: open to change, by people and by the plan. */
+export function isSuggestion(entry: WithId<MealPlanEntry>): boolean {
+  return entry.suggested === true && !entry.shoppedAt;
+}
+
+/**
+ * The entries the plan works with. A suggestion that nobody kept is gone once its day has passed, together
+ * with its leftovers: it never counts as cooked.
+ */
+export function planEntries(entries: readonly WithId<MealPlanEntry>[], today: string): WithId<MealPlanEntry>[] {
+  const gone = new Set(entries.filter((entry) => isSuggestion(entry) && entry.date < today).map((entry) => entry.id));
+  return entries.filter((entry) => !gone.has(entry.id) && !(entry.leftoverOf && gone.has(entry.leftoverOf)));
+}
+
+/** The suggestions from today on that are still open, in the order of their days. */
+export function openSuggestions(state: PlanState): WithId<MealPlanEntry>[] {
+  return state.entries
+    .filter((entry) => entry.date >= state.today && isSuggestion(entry))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+}
+
 export function peopleOn(state: PlanState, date: string): number {
   return state.days.get(date)?.people ?? state.householdSize;
 }
@@ -46,6 +67,11 @@ export function leftoversOf(state: PlanState, entryId: string): WithId<MealPlanE
 export function servingsOf(state: PlanState, entry: WithId<MealPlanEntry>): number {
   if (entry.servings) return entry.servings;
   return leftoversOf(state, entry.id).reduce((sum, leftover) => sum + peopleOn(state, leftover.date), peopleOn(state, entry.date));
+}
+
+/** What a dish is cooked for where it stands now, whatever was shopped for. */
+export function servingsNeeded(state: PlanState, entry: WithId<MealPlanEntry>): number {
+  return servingsOf(state, { ...entry, servings: undefined });
 }
 
 /** The days a recipe is cooked on, in ascending order. Planned days count like past ones. */
@@ -159,8 +185,9 @@ export function openDays(state: PlanState, dates: readonly string[]): string[] {
 /**
  * Fills `dates` (ascending, each of them open) in order, each dish once. A day with little time eats the
  * leftovers of the day before if that dish keeps. Days for which no recipe fits are left out.
+ * `exclude`: recipes that are not to be chosen, e.g. one that was just replaced.
  */
-export function suggest(state: PlanState, dates: readonly string[]): Step[] {
+export function suggest(state: PlanState, dates: readonly string[], exclude: readonly string[] = []): Step[] {
   const steps: Step[] = [];
   const chosen = new Map<string, string>();
   /** Entries and days of this run that already feed a second day. */
@@ -186,7 +213,7 @@ export function suggest(state: PlanState, dates: readonly string[]): Step[] {
     }
     const after = addDays(date, 1);
     const preferKeeps = littleTime(date) && littleTime(after) && dates.includes(after);
-    const [best] = rankDishes(state, date, { exclude: new Set(chosen.values()), preferKeeps });
+    const [best] = rankDishes(state, date, { exclude: new Set([...exclude, ...chosen.values()]), preferKeeps });
     if (!best) continue;
     chosen.set(date, best.dish.id);
     steps.push({ kind: 'dish', date, recipeId: best.dish.id });

@@ -3,11 +3,11 @@ import type { MealPlanEntry, WithId } from '../../../../schema';
 import { translators, type Language } from '../../../i18n/core';
 import { Card, Row, Section, SwitchRow } from '../../../ui/components';
 import { afterClosing, Sheet } from '../../../ui/sheets';
-import { cookForNextDay, cookForOneDay, moveEntry, removeEntry, replaceDish, setAside, withChanges, type PlanChange } from '../changes';
+import { cookForNextDay, cookForOneDay, removeEntry, replaceDish, setAside, withChanges, type PlanChange } from '../changes';
 import { addDays, longDay, monthOf, weekdayLong } from '../dates';
 import { restAround } from '../rotation';
 import { leftoversOf, rankDishes, reasonFor, standingOf, type PlanState } from '../suggest';
-import { formatDuration, monthsText, reasonText } from '../texts';
+import { entryName, formatDuration, monthsText, reasonText } from '../texts';
 
 /** How many other dishes are offered right away. Everything else is one tap further, in the search. */
 const ALTERNATIVES = 3;
@@ -23,6 +23,7 @@ export function DishSheet({
   newId,
   act,
   onSearch,
+  onMove,
   onClose,
 }: {
   state: PlanState;
@@ -32,12 +33,13 @@ export function DishSheet({
   act: (changes: PlanChange[], message?: string) => void;
   /** Opens the search to put another dish in its place. */
   onSearch: () => void;
+  /** Opens the days to move it to. */
+  onMove: () => void;
   onClose: () => void;
 }) {
   const t = translators[language];
-  const source = entry.leftoverOf ? state.entries.find((other) => other.id === entry.leftoverOf) : undefined;
-  const dish = state.dishes.find((candidate) => candidate.id === (source ?? entry).recipeId);
-  const name = dish?.name ?? (source ?? entry).title ?? t('plan.recipeGone');
+  const dish = state.dishes.find((candidate) => candidate.id === entry.recipeId);
+  const name = entryName(state, entry, language);
   const past = entry.date < state.today;
 
   /** The sheet closes, and the plan says what happened. */
@@ -118,9 +120,10 @@ export function DishSheet({
               />
             )}
             <Row
-              title={t('dishSheet.move', { day: weekdayLong(next, language) })}
+              title={t('dishSheet.move')}
               icon="arrow-forward"
-              onPress={() => done(moveEntry(state, entry, next), t('plan.undo.moved', { name, day: weekdayLong(next, language) }))}
+              chevron
+              onPress={onMove}
             />
           </Card>
         </Section>

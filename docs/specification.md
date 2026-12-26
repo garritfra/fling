@@ -180,7 +180,7 @@ interface MealPlanEntry {
   recipeId?: string;           // set for a recipe
   title?: string;              // free text without a recipe ("order pizza")
   leftoverOf?: string;         // entryId of the day before: this day eats its leftovers
-  suggested?: boolean;         // chosen by the plan, so the plan may replace it
+  suggested?: boolean;         // chosen by the plan and not kept yet, so the plan may replace it
   shoppedAt?: Timestamp;       // on the shopping list since then
   servings?: number;           // what was shopped for; before that, computed from the people of its days
   createdAt: Timestamp;
@@ -387,20 +387,22 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 ### 6.4 Meal plan
 
-The plan is a list of days from today on. It shows a week, "Show more days" adds another one, up to four. It is built so that a week takes one tap, and only what is different about it has to be said.
+The plan is a list of days from today on. It shows a week. "Plan until" picks another last day, up to four weeks ahead, and the device remembers it until that day has passed. It is built so that a week takes one tap, and only what is different about it has to be said.
 
-- **A day** holds dishes: a recipe, or free text without a recipe ("eating out"), which creates no shopping list entries. A dish counts as cooked once its day has passed. There is nothing to tick off.
+- **A day** holds dishes: a recipe, or free text without a recipe ("eating out"), which creates no shopping list entries. A dish counts as cooked once its day has passed. There is nothing to tick off. A suggestion nobody kept is the exception: it never counts as cooked and is gone once its day has passed.
 - **What is different about a day** is set on the day, also for several days at once ("until"): how many people eat (default: the people of the household), little time, nothing to cook. If nothing is set, "until" only chooses days and leaves them as they are.
-- **Suggest:** one button fills the open days the list shows from the household's own recipes. A plan does not have to begin today or last a week: with more than one day chosen on a day ("until", up to two weeks), the button there fills exactly these days, e.g. from Wednesday to the next Wednesday. Suggestions go straight into the plan and can be taken back with "Undo". They are computed in the app from the cooking history, the same plan always gives the same suggestions, and nothing is sent anywhere.
+- **Suggest:** one button fills the open days the list shows from the household's own recipes. A plan does not have to begin today or last a week: with more than one day chosen on a day ("until", up to four weeks), the button there fills exactly these days, e.g. from Wednesday to the next Wednesday. They are computed in the app from the cooking history, the same plan always gives the same suggestions, and nothing is sent anywhere.
   - **Rhythm:** a dish comes back when its usual gap has passed: the median gap between its cookings in the last twelve months, once it was cooked three times. Until then four weeks are assumed. Dishes that are longest overdue come first, recipes never cooked in between. A dish cooked in the last three days is not suggested, the day stays open instead.
   - **Season:** once the first cooking is a year back and there are at least four, a dish that was only ever cooked within six months in a row is only suggested in those months and the one before and after. "Not at this time of year" rests a dish in the month of its day and the ones around it.
   - **Little time:** only recipes with a total time of 30 minutes or less, or the leftovers of the day before if that dish keeps.
   - **Keeps:** "Also for the next day" cooks a dish double and shows leftovers on the next day. This is also how the plan learns that a dish keeps.
   - Each suggested dish says in one line why it is there ("About every 2 weeks", "Not cooked since February").
+- **Suggestions are looked through before they count.** A suggestion looks different from a planned dish (dashed and tinted) and stays one until someone keeps it. A button on it puts the next best dish in its place, in the order of the suggestions and beginning again after the last one. While suggestions are open, the buttons below the plan are "Keep" and "Discard", both for all of them and both with "Undo". Moving a suggestion or cooking it for two days keeps it, too. Only what is kept is offered for the shopping list.
 - **Changing a day** replaces suggestions that no longer fit. Dishes someone chose themselves stay.
-- **One dish:** something else (three alternatives or the search), also for the next day, move to the next day, remove, not at this time of year, do not suggest it again. What the plan knows about a recipe (rhythm, season, keeps) can be looked at and set right on a screen of its own, reached from the dish and from the recipe.
+- **One dish:** the three dots or holding it open what can be changed: something else (three alternatives or the search), also for the next day, move to another day, remove, not at this time of year, do not suggest it again. What the plan knows about a recipe (rhythm, season, keeps) can be looked at and set right on a screen of its own, reached from the dish and from the recipe.
+- **Moving a dish:** "Move to another day" shows the next four weeks to pick from. A dish that is held can also be dragged to another day of the list. Either way its leftovers keep their distance, a day with one dish trades places with it, and days on which nothing is cooked take no dish. A dish is cooked for the people of its new day: if that changes what was shopped for it, it can be added again (see below).
 - **Adding to the shopping list:**
-  1. Collect the dishes from today on that have a recipe and are not on the list yet. Each can be left out.
+  1. Collect the kept dishes from today on that have a recipe and are not on the list yet. Each can be left out.
   2. Servings are the people of its day plus those of the day that eats its leftovers. Scale ingredient amounts by `servings / recipe.servings`.
   3. Review step as in 6.3: a checkbox per item, pantry items are deselected but visible. The rules for amounts and the note about open entries apply as described there.
   4. Create one `ShoppingItem` with `source.type = 'mealPlan'` per item and plan entry.

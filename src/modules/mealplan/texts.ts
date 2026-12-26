@@ -1,9 +1,10 @@
 import type { MealPlanDay, MealPlanEntry, WithId } from '../../../schema';
 import { translators, type Language } from '../../i18n/core';
+import { dishOn } from './changes';
 import { formatDuration } from '../recipes/duration';
 import { dayOfMonth, monthName, monthOf, shortDay, weekdayLong, weekdayShort } from './dates';
 import { monthRuns } from './rotation';
-import { leftoversOf, reasonFor, type Dish, type PlanState, type Reason, type Standing } from './suggest';
+import { isSuggestion, leftoversOf, reasonFor, servingsOf, type Dish, type PlanState, type Reason, type Standing } from './suggest';
 
 /** The words of the plan that are put together from parts. */
 
@@ -68,9 +69,28 @@ export function dayMarks(day: MealPlanDay | undefined, language: Language): stri
   ];
 }
 
+/** What an entry is called: its recipe, its free text, or for leftovers the dish they are of. */
+export function entryName(state: PlanState, entry: WithId<MealPlanEntry>, language: Language): string {
+  const source = entry.leftoverOf ? state.entries.find((other) => other.id === entry.leftoverOf) : entry;
+  const dish = state.dishes.find((candidate) => candidate.id === source?.recipeId);
+  return dish?.name ?? source?.title ?? translators[language]('plan.recipeGone');
+}
+
+/** What "Undo" says after a dish went to `date`: where it is now, or which dish it traded places with. */
+export function movedText(state: PlanState, entry: WithId<MealPlanEntry>, date: string, language: Language): string {
+  const t = translators[language];
+  const name = entryName(state, entry, language);
+  const other = dishOn(state, date);
+  return other
+    ? t('plan.undo.traded', { name, other: entryName(state, other, language) })
+    : t('plan.undo.moved', { name, day: shortDay(date, language) });
+}
+
 /**
- * The line below a dish in the plan: why it is there, until it is on the shopping list. Then that is
- * what matters. `dish`: its recipe, if it has one that still exists. Days that have passed say nothing.
+ * The line below a dish in the plan. A suggestion says why it is there, which helps to decide. A planned
+ * dish says what matters for cooking: for how many, and on a day with little time how long it takes. Once
+ * it is on the shopping list, that is what matters. `dish`: its recipe, if it has one that still exists.
+ * Days that have passed say nothing.
  */
 export function dishDetail(state: PlanState, entry: WithId<MealPlanEntry>, dish: Dish | undefined, language: Language): string {
   const t = translators[language];
@@ -78,12 +98,14 @@ export function dishDetail(state: PlanState, entry: WithId<MealPlanEntry>, dish:
   if (entry.shoppedAt) return t('plan.onList');
   const littleTime = state.days.get(entry.date)?.littleTime === true;
   const [leftover] = leftoversOf(state, entry.id);
-  const parts: string[] = [];
+  const count = entry.recipeId ? servingsOf(state, entry) : undefined;
+  const facts: string[] = [];
   // On a day with little time, how long it takes says more than when it was last cooked.
-  if (littleTime && dish?.minutes) parts.push(formatDuration(dish.minutes));
-  if (leftover) parts.push(t('plan.enoughFor', { day: weekdayLong(leftover.date, language) }));
-  else if (entry.suggested && dish && !littleTime) parts.push(reasonText(reasonFor(state, dish.id, entry.date, entry.id), language));
-  return parts.join(' · ');
+  if (littleTime && dish?.minutes) facts.push(formatDuration(dish.minutes));
+  if (leftover) facts.push(t('plan.enoughFor', { day: weekdayLong(leftover.date, language) }));
+  if (!isSuggestion(entry)) return [...(count ? [t('plan.servingsForFirst', { count })] : []), ...facts].join(' · ');
+  if (facts.length === 0 && dish) facts.push(reasonText(reasonFor(state, dish.id, entry.date, entry.id), language));
+  return [...facts, ...(count ? [t('plan.servingsFor', { count })] : [])].join(' · ');
 }
 
 export { formatDuration };
