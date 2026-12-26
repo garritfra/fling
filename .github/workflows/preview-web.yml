@@ -1,7 +1,7 @@
 name: PR preview (web)
 
-# Publishes the web app of a pull request, with the dev Firebase project, and comments its address. Skipped until the
-# service account is set up, see "Pull request previews" in docs/development.md.
+# Publishes the web app of a pull request, with the prod Firebase project, and comments its address. See "Pull request
+# previews" in docs/development.md.
 on: pull_request
 
 permissions:
@@ -17,12 +17,11 @@ jobs:
   preview:
     # Forks and Dependabot have no access to the service account.
     if: >-
-      vars.WEB_PREVIEWS == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     env:
-      APP_VARIANT: development
+      APP_VARIANT: production
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7
@@ -34,6 +33,6 @@ jobs:
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DEV }}
-          projectId: sunny-emblem-184106
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FLING_LIST }}
+          projectId: fling-list
           expires: 14d
