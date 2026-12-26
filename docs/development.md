@@ -167,11 +167,11 @@ The workflow is skipped until this one-time setup is done:
 `.github/workflows/preview-web.yml` does the same for the web app: it comments an address that works in any browser,
 also with the dev Firebase project. One-time setup:
 
-1. `npx firebase init hosting:github --project dev` creates a service account. Store its key as the secret
-   `FIREBASE_SERVICE_ACCOUNT_DEV` and discard the workflow files and changes to `firebase.json` the command makes.
-2. Give the service account the role “Firebase Authentication Admin”, so that Google Sign-In is allowed on the
-   addresses of the previews.
-3. `gh variable set WEB_PREVIEWS --body true`
+1. `npx firebase init hosting:github --project dev`, with `garritfra/fling` as the repository. It creates a service
+   account with the roles it needs and stores its key as the repository secret
+   `FIREBASE_SERVICE_ACCOUNT_SUNNY_EMBLEM_184106`. Discard the workflow files and changes to `firebase.json` the command
+   makes.
+2. `gh variable set WEB_PREVIEWS --body true`
 
 ## Crash reports
 
