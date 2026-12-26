@@ -14,9 +14,8 @@ import { useUndoBarLift } from '../../../ui/UndoBar';
 import { useShoppingItems } from '../../shopping/api';
 import { applyChanges, newEntryId, usePlanState } from '../api';
 import { daysFilled, fill, type PlanChange } from '../changes';
-import { weekdayLong } from '../dates';
-import { leftoversOf, openDays, reasonFor, servingsOf, type PlanState } from '../suggest';
-import { dayMarks, daysText, formatDuration, reasonText } from '../texts';
+import { openDays, servingsOf, type PlanState } from '../suggest';
+import { dayMarks, daysText, dishDetail } from '../texts';
 import { dayGroups, dishesToShop, hasEarlierDays, planWindow, type DayGroup } from '../view';
 import { AddDishSheet } from './AddDishSheet';
 import { DaySheet } from './DaySheet';
@@ -35,7 +34,7 @@ type Open =
  * suggestions, everything else is said where it differs: on a day or on a dish.
  */
 export function PlanScreen() {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const styles = useStyles();
   const { household, me, people } = useReadySession();
   const hid = household.id;
@@ -59,8 +58,6 @@ export function PlanScreen() {
   const window = planWindow(state.today);
   const toFill = state.dishes.length > 0 ? openDays(state, window).length : 0;
   const toShop = dishesToShop(state).length;
-  const opened = open?.sheet === 'dish' ? state.entries.find((entry) => entry.id === open.entryId) : undefined;
-  const replaced = open?.sheet === 'add' ? state.entries.find((entry) => entry.id === open.replace) : undefined;
 
   function suggestDishes() {
     if (!state) return;
@@ -94,57 +91,106 @@ export function PlanScreen() {
         ))}
       </ScrollView>
 
-      {/* Always there, so that its height is known: without buttons it has none. */}
-      <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
-        {(toFill > 0 || toShop > 0) && (
-          <View style={styles.footer}>
+      <PlanFooter toFill={toFill} toShop={toShop} onSuggest={suggestDishes} onHeight={setFooterHeight} />
+      <PlanSheets state={state} open={open} setOpen={setOpen} newId={() => newEntryId(hid)} act={act} />
+    </SafeAreaView>
+  );
+}
+
+/** The buttons above the tab bar. Reports its height, also when it has none. */
+function PlanFooter({
+  toFill,
+  toShop,
+  onSuggest,
+  onHeight,
+}: {
+  /** Open days that can be filled. */
+  toFill: number;
+  /** Dishes that are not on the shopping list yet. */
+  toShop: number;
+  onSuggest: () => void;
+  onHeight: (height: number) => void;
+}) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <View onLayout={(event) => onHeight(event.nativeEvent.layout.height)}>
+      {(toFill > 0 || toShop > 0) && (
+        <View style={styles.footer}>
           {toFill > 0 && (
             <Button
               title={t('plan.suggest', { count: toFill })}
               variant={toShop > 0 ? 'secondary' : 'primary'}
-              onPress={suggestDishes}
+              onPress={onSuggest}
             />
           )}
-            {toShop > 0 && <Button title={t('nav.toShoppingList')} onPress={() => router.push('/plan-shopping')} />}
-          </View>
-        )}
-      </View>
-
-      {open?.sheet === 'day' && (
-        <DaySheet
-          state={state}
-          first={open.first}
-          last={open.last}
-          newId={() => newEntryId(hid)}
-          act={act}
-          onAdd={(date) => setOpen({ sheet: 'add', date, from: open })}
-          onClose={() => setOpen(null)}
-        />
+          {toShop > 0 && <Button title={t('nav.toShoppingList')} onPress={() => router.push('/plan-shopping')} />}
+        </View>
       )}
-      {opened && (
-        <DishSheet
-          state={state}
-          entry={opened}
-          language={language}
-          newId={() => newEntryId(hid)}
-          act={act}
-          onSearch={() => setOpen({ sheet: 'add', date: opened.date, replace: opened.id, from: open ?? undefined })}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {open?.sheet === 'add' && (
-        <AddDishSheet
-          state={state}
-          date={open.date}
-          replace={replaced}
-          newId={() => newEntryId(hid)}
-          act={act}
-          onBack={open.from ? () => setOpen(open.from ?? null) : undefined}
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </SafeAreaView>
+    </View>
   );
+}
+
+/** The sheet that is open, if any. */
+function PlanSheets({
+  state,
+  open,
+  setOpen,
+  newId,
+  act,
+}: {
+  state: PlanState;
+  open: Open | null;
+  setOpen: (open: Open | null) => void;
+  newId: () => string;
+  act: (changes: PlanChange[], message?: string) => void;
+}) {
+  const { language } = useI18n();
+  const close = () => setOpen(null);
+  if (open?.sheet === 'day') {
+    return (
+      <DaySheet
+        state={state}
+        first={open.first}
+        last={open.last}
+        newId={newId}
+        act={act}
+        onAdd={(date) => setOpen({ sheet: 'add', date, from: open })}
+        onClose={close}
+      />
+    );
+  }
+  if (open?.sheet === 'dish') {
+    const entry = state.entries.find((candidate) => candidate.id === open.entryId);
+    // Gone, e.g. removed on another device: nothing is left to show.
+    if (!entry) return null;
+    return (
+      <DishSheet
+        state={state}
+        entry={entry}
+        language={language}
+        newId={newId}
+        act={act}
+        onSearch={() => setOpen({ sheet: 'add', date: entry.date, replace: entry.id, from: open })}
+        onClose={close}
+      />
+    );
+  }
+  if (open?.sheet === 'add') {
+    const { from } = open;
+    return (
+      <AddDishSheet
+        state={state}
+        date={open.date}
+        replace={state.entries.find((entry) => entry.id === open.replace)}
+        newId={newId}
+        act={act}
+        onBack={from ? () => setOpen(from) : undefined}
+        onClose={close}
+      />
+    );
+  }
+  return null;
 }
 
 function Day({
@@ -183,7 +229,7 @@ function Day({
         {!past && <Ionicons name="chevron-forward" size={14} color={colors.muted} />}
       </Pressable>
       {entries.map((entry) => (
-        <DishCard key={entry.id} state={state} entry={entry} past={past} onOpen={() => onOpenDish(entry)} />
+        <DishCard key={entry.id} state={state} entry={entry} onOpen={() => onOpenDish(entry)} />
       ))}
       {entries.length === 0 && !day?.noMeal && (
         <Pressable accessibilityRole="button" style={styles.open} onPress={onAdd}>
@@ -195,52 +241,28 @@ function Day({
   );
 }
 
-function DishCard({ state, entry, past, onOpen }: { state: PlanState; entry: Entry; past: boolean; onOpen: () => void }) {
+function DishCard({ state, entry, onOpen }: { state: PlanState; entry: Entry; onOpen: () => void }) {
   const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const source = entry.leftoverOf ? state.entries.find((other) => other.id === entry.leftoverOf) : undefined;
-  const dish = state.dishes.find((candidate) => candidate.id === (source ?? entry).recipeId);
+  if (entry.leftoverOf) return <LeftoversCard state={state} entry={entry} onOpen={onOpen} />;
 
-  if (entry.leftoverOf) {
-    const name = dish?.name ?? source?.title;
-    return (
-      <Pressable accessibilityRole="button" style={styles.card} onPress={onOpen}>
-        <Ionicons name="repeat-outline" size={22} color={colors.muted} />
-        <Text style={[styles.name, styles.cardText]}>{name ? t('plan.leftovers', { name }) : t('plan.leftoversPlain')}</Text>
-        <Ionicons name="ellipsis-horizontal" size={20} color={colors.muted} />
-      </Pressable>
-    );
-  }
-
-  const name = entry.recipeId ? (dish?.name ?? t('plan.recipeGone')) : (entry.title ?? '');
-  const [leftover] = leftoversOf(state, entry.id);
-  const littleTime = state.days.get(entry.date)?.littleTime === true;
-  // One line: why the dish is there, until it is on the shopping list. Then that is what matters.
-  const detail = past
-    ? []
-    : entry.shoppedAt
-      ? [t('plan.onList')]
-      : [
-          littleTime && dish?.minutes ? formatDuration(dish.minutes) : undefined,
-          leftover
-            ? t('plan.enoughFor', { day: weekdayLong(leftover.date, language) })
-            : entry.suggested && dish && !littleTime
-              ? reasonText(reasonFor(state, dish.id, entry.date, entry.id), language)
-              : undefined,
-        ].filter(Boolean);
+  const dish = state.dishes.find((candidate) => candidate.id === entry.recipeId);
+  const gone = entry.recipeId !== undefined && !dish;
+  const name = dish?.name ?? (gone ? t('plan.recipeGone') : (entry.title ?? ''));
+  const detail = dishDetail(state, entry, dish, language);
+  const servings = servingsOf(state, entry);
   // A recipe opens as it is planned. Everything else has nothing to open but its sheet.
-  const openRecipe = () =>
-    router.push({ pathname: '/recipe/[id]', params: { id: entry.recipeId ?? '', servings: String(servingsOf(state, entry)) } });
+  const openRecipe = (id: string) => router.push({ pathname: '/recipe/[id]', params: { id, servings: String(servings) } });
 
   return (
     <View style={styles.card}>
-      <Pressable accessibilityRole="button" style={styles.cardMain} onPress={dish ? openRecipe : onOpen}>
+      <Pressable accessibilityRole="button" style={styles.cardMain} onPress={dish ? () => openRecipe(dish.id) : onOpen}>
         <View style={styles.cardText}>
-          <Text style={[styles.name, !dish && entry.recipeId ? styles.muted : undefined]}>{name}</Text>
-          {detail.length > 0 && <Text style={styles.detail}>{detail.join(' · ')}</Text>}
+          <Text style={[styles.name, gone && styles.muted]}>{name}</Text>
+          {detail !== '' && <Text style={styles.detail}>{detail}</Text>}
         </View>
-        {entry.recipeId && <Text style={styles.value}>{t('plan.servingsFor', { count: servingsOf(state, entry) })}</Text>}
+        {entry.recipeId && <Text style={styles.value}>{t('plan.servingsFor', { count: servings })}</Text>}
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -252,6 +274,22 @@ function DishCard({ state, entry, past, onOpen }: { state: PlanState; entry: Ent
         <Ionicons name="swap-horizontal" size={22} color={colors.primary} />
       </Pressable>
     </View>
+  );
+}
+
+/** A day that eats what another day cooked. */
+function LeftoversCard({ state, entry, onOpen }: { state: PlanState; entry: Entry; onOpen: () => void }) {
+  const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
+  const source = state.entries.find((other) => other.id === entry.leftoverOf);
+  const name = state.dishes.find((candidate) => candidate.id === source?.recipeId)?.name ?? source?.title;
+  return (
+    <Pressable accessibilityRole="button" style={styles.card} onPress={onOpen}>
+      <Ionicons name="repeat-outline" size={22} color={colors.muted} />
+      <Text style={[styles.name, styles.cardText]}>{name ? t('plan.leftovers', { name }) : t('plan.leftoversPlain')}</Text>
+      <Ionicons name="ellipsis-horizontal" size={20} color={colors.muted} />
+    </Pressable>
   );
 }
 

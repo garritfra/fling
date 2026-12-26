@@ -1,9 +1,9 @@
-import type { MealPlanDay } from '../../../schema';
+import type { MealPlanDay, MealPlanEntry, WithId } from '../../../schema';
 import { translators, type Language } from '../../i18n/core';
 import { formatDuration } from '../recipes/duration';
-import { dayOfMonth, monthName, monthOf, shortDay, weekdayShort } from './dates';
+import { dayOfMonth, monthName, monthOf, shortDay, weekdayLong, weekdayShort } from './dates';
 import { monthRuns } from './rotation';
-import type { Reason, Standing } from './suggest';
+import { leftoversOf, reasonFor, type Dish, type PlanState, type Reason, type Standing } from './suggest';
 
 /** The words of the plan that are put together from parts. */
 
@@ -66,6 +66,24 @@ export function dayMarks(day: MealPlanDay | undefined, language: Language): stri
     ...(day?.people ? [t('plan.people', { count: day.people })] : []),
     ...(day?.littleTime ? [t('plan.littleTime')] : []),
   ];
+}
+
+/**
+ * The line below a dish in the plan: why it is there, until it is on the shopping list. Then that is
+ * what matters. `dish`: its recipe, if it has one that still exists. Days that have passed say nothing.
+ */
+export function dishDetail(state: PlanState, entry: WithId<MealPlanEntry>, dish: Dish | undefined, language: Language): string {
+  const t = translators[language];
+  if (entry.date < state.today) return '';
+  if (entry.shoppedAt) return t('plan.onList');
+  const littleTime = state.days.get(entry.date)?.littleTime === true;
+  const [leftover] = leftoversOf(state, entry.id);
+  const parts: string[] = [];
+  // On a day with little time, how long it takes says more than when it was last cooked.
+  if (littleTime && dish?.minutes) parts.push(formatDuration(dish.minutes));
+  if (leftover) parts.push(t('plan.enoughFor', { day: weekdayLong(leftover.date, language) }));
+  else if (entry.suggested && dish && !littleTime) parts.push(reasonText(reasonFor(state, dish.id, entry.date, entry.id), language));
+  return parts.join(' · ');
 }
 
 export { formatDuration };

@@ -24,7 +24,7 @@ import {
   type Dish,
   type PlanState,
 } from '../../src/modules/mealplan/suggest';
-import { daysText, dayMarks, monthsText, reasonText, rhythmText } from '../../src/modules/mealplan/texts';
+import { daysText, dayMarks, dishDetail, monthsText, reasonText, rhythmText } from '../../src/modules/mealplan/texts';
 import { dayGroups, dishesToShop, hasEarlierDays, planWindow } from '../../src/modules/mealplan/view';
 
 /** A Monday. */
@@ -438,6 +438,33 @@ describe('The Plan tab', () => {
       ],
     });
     expect(dishesToShop(state)).toEqual([soup]);
+  });
+
+  it('says below a dish why it is there, until it is on the shopping list', () => {
+    const chili = entry(day(1), 'chili', { suggested: true });
+    const state = plan({
+      dishes: [dish('chili', 30), dish('soup', 45)],
+      entries: [
+        chili,
+        entry(day(2), undefined, { leftoverOf: chili.id }),
+        entry(day(3), 'soup', { suggested: true }),
+        entry(day(4), 'soup'),
+        entry(day(-2), 'soup', { suggested: true }),
+      ],
+      days: { [day(1)]: { littleTime: true } },
+    });
+    const line = (index: number) => {
+      const shown = state.entries[index];
+      return dishDetail(state, shown, state.dishes.find(({ id }) => id === shown.recipeId), 'en');
+    };
+    // Little time: how long it takes, and that it feeds the next day.
+    expect(line(0)).toBe('30 min · also for Wednesday');
+    // A suggestion: why. The reason looks at the cooking before it.
+    expect(line(2)).toBe('Cooked only 5 days ago');
+    // Chosen by someone, or already cooked: nothing to explain.
+    expect(line(3)).toBe('');
+    expect(line(4)).toBe('');
+    expect(dishDetail(state, { ...chili, shoppedAt: stamp(1) }, state.dishes[0], 'en')).toBe('On the shopping list');
   });
 
   it('says in words what is different, how often and when', () => {
