@@ -81,7 +81,7 @@ export function ArticleSortingRun({
   const onBack = index > 0 ? back : undefined;
   const next = <Button title={remaining > 0 ? t('item.next', { count: remaining }) : t('common.done')} onPress={() => goTo(index + 1)} />;
   return (
-    <SheetFrame onClose={onBack ?? onClose} onPressOutside={onClose}>
+    <SheetFrame onBack={onBack} onClose={onClose}>
       <SheetPage
         title={t('items.sort')}
         subtitle={t('items.sortProgress', { position: index + 1, total: queue.length })}

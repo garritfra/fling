@@ -3,7 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import { useI18n } from '../../i18n';
 import { MAX_FEEDBACK_LENGTH } from '../../lib/feedback';
 import { Button, Card, Input, SwitchRow } from '../../ui/components';
-import { Alert, showToast } from '../../ui/messages';
+import { notify } from '../../ui/confirm';
+import { showToast } from '../../ui/messages';
 import { afterClosing, Sheet } from '../../ui/sheets';
 import { createStyles, spacing } from '../../ui/theme';
 import { openGitHubIssue, replyAddress, sendFeedback } from '../feedback';
@@ -35,7 +36,7 @@ export function FeedbackSheet({ crash, onClose }: { crash?: Error; onClose: () =
     sending.catch((error) => {
       console.warn('Feedback was not sent', error);
       draft ||= text;
-      afterClosing(() => Alert.alert(t('feedback.notSent'), t('feedback.notSentText')));
+      afterClosing(() => notify(t('feedback.notSent'), t('feedback.notSentText')));
     });
     Promise.race([sending, new Promise((resolve) => setTimeout(resolve, ANSWER_TIMEOUT_MS))]).then(
       () => showToast(t('feedback.thanks')),
@@ -70,7 +71,7 @@ export function FeedbackSheet({ crash, onClose }: { crash?: Error; onClose: () =
         <Pressable
           accessibilityRole="link"
           style={styles.link}
-          onPress={() => openGitHubIssue().catch(() => Alert.alert(t('feedback.title'), t('feedback.failed')))}
+          onPress={() => openGitHubIssue().catch(() => notify(t('feedback.title'), t('feedback.failed')))}
         >
           <Text style={styles.linkText}>{t('feedback.github')}</Text>
         </Pressable>

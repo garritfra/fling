@@ -5,8 +5,9 @@ import { useReadySession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
 import { offerUndo } from '../../../lib/undo';
 import { formatNumber } from '../../../lib/units';
+import { notify } from '../../../ui/confirm';
 import { saveFile } from '../../../ui/files';
-import { Alert, showToast } from '../../../ui/messages';
+import { showToast } from '../../../ui/messages';
 import { shareLink, shareText } from '../../../ui/share';
 import { ActionRows, Sheet, type MenuAction } from '../../../ui/sheets';
 import { sourceHost } from '../importRecipe';
@@ -57,7 +58,7 @@ export function ExportSheet({
       else showToast(t('export.linkReady'));
     } catch (error) {
       console.warn('Could not share the recipe', error);
-      Alert.alert(t('export.linkFailed'), t('export.linkFailedText'));
+      notify(t('export.linkFailed'), t('export.linkFailedText'));
     } finally {
       setSending(false);
     }

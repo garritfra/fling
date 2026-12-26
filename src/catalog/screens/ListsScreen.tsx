@@ -11,7 +11,7 @@ import { ALL_LIST_ID, customLists, listLabelIds, movedId } from '../../lib/lists
 import { offerUndo } from '../../lib/undo';
 import { Input, KeyboardAvoid } from '../../ui/components';
 import { Inert, SelectButton, SelectionActions, SelectionHeader, SelectionMark, useSelection } from '../../ui/selection';
-import { MenuSheet, MoreButton, NameSheet } from '../../ui/sheets';
+import { MenuPage, MoreButton, NamePage, SheetFrame } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import { createList, deleteLists, renameList, setListOrder, useLabels, useLists } from '../api';
 
@@ -25,7 +25,6 @@ export function ListsScreen() {
   const labels = useLabels(hid);
   const [newName, setNewName] = useState('');
   const [menuFor, setMenuFor] = useState<WithId<List> | null>(null);
-  const [renaming, setRenaming] = useState<WithId<List> | null>(null);
   const own = useMemo(() => customLists(lists.data), [lists.data]);
   const ownIds = useMemo(() => own.map((list) => list.id), [own]);
   const existing = useMemo(() => (lists.loaded ? new Set(ownIds) : undefined), [lists.loaded, ownIds]);
@@ -130,40 +129,59 @@ export function ListsScreen() {
         />
       )}
       {menuFor && (
-        <MenuSheet
-          title={menuFor.name}
+        <ListMenu
+          list={menuFor}
+          first={ownIds[0] === menuFor.id}
+          last={ownIds.at(-1) === menuFor.id}
+          onRename={(name) => renameList(hid, menuFor.id, name)}
+          onMove={(by) => move(menuFor, by)}
+          onDelete={() => remove([menuFor])}
           onClose={() => setMenuFor(null)}
-          actions={[
-            { title: t('common.rename'), icon: 'pencil-outline', onPress: () => setRenaming(menuFor) },
-            {
-              title: t('common.moveUp'),
-              icon: 'arrow-up',
-              disabled: ownIds[0] === menuFor.id,
-              // Moving by several places without opening the menu again.
-              staysOpen: true,
-              onPress: () => move(menuFor, -1),
-            },
-            {
-              title: t('common.moveDown'),
-              icon: 'arrow-down',
-              disabled: ownIds.at(-1) === menuFor.id,
-              // Moving by several places without opening the menu again.
-              staysOpen: true,
-              onPress: () => move(menuFor, 1),
-            },
-            { title: t('common.delete'), detail: t('lists.deleteDetail'), icon: 'trash-outline', danger: true, onPress: () => remove([menuFor]) },
-          ]}
-        />
-      )}
-      {renaming && (
-        <NameSheet
-          title={t('lists.rename')}
-          value={renaming.name}
-          onSave={(name) => renameList(hid, renaming.id, name)}
-          onClose={() => setRenaming(null)}
         />
       )}
     </SafeAreaView>
+  );
+}
+
+/** Rename, move and delete a list. */
+function ListMenu({
+  list,
+  first,
+  last,
+  onRename,
+  onMove,
+  onDelete,
+  onClose,
+}: {
+  list: WithId<List>;
+  first: boolean;
+  last: boolean;
+  onRename: (name: string) => void;
+  onMove: (by: -1 | 1) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [renaming, setRenaming] = useState(false);
+  const back = renaming ? () => setRenaming(false) : undefined;
+  return (
+    <SheetFrame onBack={back} onClose={onClose}>
+      {renaming ? (
+        <NamePage title={t('lists.rename')} value={list.name} onSave={onRename} onBack={back} onClose={onClose} />
+      ) : (
+        <MenuPage
+          title={list.name}
+          onClose={onClose}
+          actions={[
+            { title: t('common.rename'), icon: 'pencil-outline', chevron: true, staysOpen: true, onPress: () => setRenaming(true) },
+            // Moving by several places without opening the menu again.
+            { title: t('common.moveUp'), icon: 'arrow-up', disabled: first, staysOpen: true, onPress: () => onMove(-1) },
+            { title: t('common.moveDown'), icon: 'arrow-down', disabled: last, staysOpen: true, onPress: () => onMove(1) },
+            { title: t('common.delete'), detail: t('lists.deleteDetail'), icon: 'trash-outline', danger: true, onPress: onDelete },
+          ]}
+        />
+      )}
+    </SheetFrame>
   );
 }
 

@@ -1,14 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, Text, View } from 'react-native';
 import type { Household, WithId } from '../../schema';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/core';
 import { Button, Section } from '../ui/components';
 import { showToast } from '../ui/messages';
-import { SheetFrame } from '../ui/sheets';
+import { Sheet } from '../ui/sheets';
 import { createStyles, spacing, useColors } from '../ui/theme';
 import { importLegacyHouseholds } from './api';
 import { describeLegacyHousehold, importedElsewhereHint, type LegacyHousehold } from './data';
@@ -58,7 +57,6 @@ export function WelcomeSheet({
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const insets = useSafeAreaInsets();
   // What is already in another household should not be imported a second time without asking.
   const [selected, setSelected] = useState(() => legacy.filter((h) => h.importedInto.length === 0).map((h) => h.id));
   const [loading, setLoading] = useState(false);
@@ -83,10 +81,6 @@ export function WelcomeSheet({
     }
   }
 
-  function close() {
-    if (!loading) onClose();
-  }
-
   function join() {
     if (loading) return;
     onClose();
@@ -94,90 +88,85 @@ export function WelcomeSheet({
   }
 
   return (
-    <SheetFrame onClose={close}>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>
-          {!intro ? t('legacy.import') : hasLegacy ? t('welcome.newVersion') : t('welcome.title')}
-        </Text>
-        {intro && (
-          <View style={styles.features}>
-            {features.map((feature) => (
-              <View key={feature.title} style={styles.feature}>
-                <Ionicons name={feature.icon} size={24} color={colors.primary} />
-                <View style={styles.featureText}>
-                  <Text style={styles.featureTitle}>{t(feature.title)}</Text>
-                  <Text style={styles.muted}>{t(feature.text)}</Text>
-                  {feature.invite && target.memberUids.length === 1 && (
-                    <Text style={styles.link} accessibilityRole="link" onPress={join}>
-                      {t('welcome.haveCode')}
-                    </Text>
-                  )}
-                </View>
+    <Sheet
+      title={!intro ? t('legacy.import') : hasLegacy ? t('welcome.newVersion') : t('welcome.title')}
+      busy={loading}
+      onClose={onClose}
+      footer={
+        <>
+          {failed && <Text style={styles.error}>{t('legacy.failed')}</Text>}
+          {hasLegacy && (
+            <Button title={t('legacy.import')} loading={loading} disabled={selected.length === 0} onPress={submit} />
+          )}
+          {intro && (
+            <Button
+              title={hasLegacy ? t('welcome.startWithout') : t('welcome.start')}
+              variant={hasLegacy ? 'secondary' : 'primary'}
+              disabled={loading}
+              onPress={onClose}
+            />
+          )}
+          {intro && hasLegacy && <Text style={styles.hint}>{t('welcome.later')}</Text>}
+        </>
+      }
+    >
+      {intro && (
+        <View style={styles.features}>
+          {features.map((feature) => (
+            <View key={feature.title} style={styles.feature}>
+              <Ionicons name={feature.icon} size={24} color={colors.primary} />
+              <View style={styles.featureText}>
+                <Text style={styles.featureTitle}>{t(feature.title)}</Text>
+                <Text style={styles.muted}>{t(feature.text)}</Text>
+                {feature.invite && target.memberUids.length === 1 && (
+                  <Text style={styles.link} accessibilityRole="link" onPress={join}>
+                    {t('welcome.haveCode')}
+                  </Text>
+                )}
               </View>
-            ))}
-          </View>
-        )}
+            </View>
+          ))}
+        </View>
+      )}
 
-        {hasLegacy && (
-          <Section title={t('legacy.from')}>
-            {households.length > 1 && (
-              <Text style={styles.muted}>{t('legacy.target', { name: target.name })}</Text>
-            )}
-            {legacy.map((household) => (
-              <Pressable
-                key={household.id}
-                style={styles.row}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: selected.includes(household.id) }}
-                disabled={loading}
-                onPress={() => toggle(household.id)}
-              >
-                <Ionicons
-                  name={selected.includes(household.id) ? 'checkbox' : 'square-outline'}
-                  size={24}
-                  color={colors.primary}
-                />
-                <View style={styles.featureText}>
-                  <Text style={styles.rowTitle}>{household.name}</Text>
-                  <Text style={styles.muted}>{describeLegacyHousehold(household)}</Text>
-                  {household.importedInto.length > 0 && (
-                    <Text style={styles.warning}>{importedElsewhereHint(household, households)}</Text>
-                  )}
-                </View>
-              </Pressable>
-            ))}
-            <Text style={styles.muted}>
-              {t('legacy.explain')}
-            </Text>
-          </Section>
-        )}
-      </ScrollView>
-
-      <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>
-        {failed && (
-          <Text style={styles.error}>
-            {t('legacy.failed')}
+      {hasLegacy && (
+        <Section title={t('legacy.from')}>
+          {households.length > 1 && (
+            <Text style={styles.muted}>{t('legacy.target', { name: target.name })}</Text>
+          )}
+          {legacy.map((household) => (
+            <Pressable
+              key={household.id}
+              style={styles.row}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: selected.includes(household.id) }}
+              disabled={loading}
+              onPress={() => toggle(household.id)}
+            >
+              <Ionicons
+                name={selected.includes(household.id) ? 'checkbox' : 'square-outline'}
+                size={24}
+                color={colors.primary}
+              />
+              <View style={styles.featureText}>
+                <Text style={styles.rowTitle}>{household.name}</Text>
+                <Text style={styles.muted}>{describeLegacyHousehold(household)}</Text>
+                {household.importedInto.length > 0 && (
+                  <Text style={styles.warning}>{importedElsewhereHint(household, households)}</Text>
+                )}
+              </View>
+            </Pressable>
+          ))}
+          <Text style={styles.muted}>
+            {t('legacy.explain')}
           </Text>
-        )}
-        {hasLegacy && (
-          <Button title={t('legacy.import')} loading={loading} disabled={selected.length === 0} onPress={submit} />
-        )}
-        <Button
-          title={!intro ? t('common.cancel') : hasLegacy ? t('welcome.startWithout') : t('welcome.start')}
-          variant={hasLegacy ? 'secondary' : 'primary'}
-          disabled={loading}
-          onPress={close}
-        />
-        {intro && hasLegacy && <Text style={styles.hint}>{t('welcome.later')}</Text>}
-      </View>
-    </SheetFrame>
+        </Section>
+      )}
+    </Sheet>
   );
 }
 
 const useStyles = createStyles((colors) => ({
-  scroll: { flexGrow: 0, flexShrink: 1 },
-  content: { padding: spacing.xl, paddingBottom: spacing.l },
-  title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: spacing.l },
   features: { gap: spacing.l, marginBottom: spacing.xl },
   feature: { flexDirection: 'row', gap: spacing.m },
   featureText: { flex: 1, gap: 2 },
@@ -193,7 +182,6 @@ const useStyles = createStyles((colors) => ({
   muted: { color: colors.muted, lineHeight: 20 },
   warning: { color: colors.danger, lineHeight: 20, marginTop: spacing.xs },
   link: { color: colors.primary, paddingVertical: spacing.xs },
-  footer: { padding: spacing.l, gap: spacing.s, borderTopWidth: 1, borderTopColor: colors.border },
   error: { color: colors.danger },
   hint: { color: colors.muted, textAlign: 'center', fontSize: 13 },
 }));

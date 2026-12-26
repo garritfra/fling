@@ -1,28 +1,33 @@
 # Dialogs: audit and concept
 
-As of December 26, 2026. This is a proposal, nothing of it is implemented yet.
+As of December 26, 2026. The concept is implemented. The rules that apply are in section 6.5 of the
+[specification](specification.md); this page explains where they come from.
 
 ## Summary
 
-Most dialogs already behave the same: X, tap outside and back all close them. The inconsistency comes from three sheets
-that are older than the shared `Sheet` component and never moved to it, and from questions that skip the shared
-`confirm()`. On top of that, closing a dialog sometimes saves, sometimes discards, and never says which.
+Most dialogs already behaved the same: X, tap outside and back all close them. The inconsistency came from three
+sheets that were older than the shared `Sheet` component and had never moved to it, and from questions that skipped the
+shared `confirm()`. On top of that, closing a dialog sometimes saved, sometimes discarded, and never said which.
 
-The proposal is one rule for all of them:
+Now there is one rule for all of them:
 
 > **X, tap outside and back always work and always do the same.** There is no “Done” and no “Cancel” in a sheet.
 > A button at the bottom does something and says what.
 
 ## How it was checked
 
-All sheets but two, and 6 of the 11 questions, were opened in the web app with the Firebase emulator, at phone size, and closed in each
-possible way. Twelve were repeated at desktop size, with the same result. Not covered this way:
+All sheets but two, and 6 of the 11 questions, were opened in the web app with the Firebase emulator, at phone size, and
+closed in each possible way. Twelve were repeated at desktop size, with the same result. After the change, the same
+checks were run again. Not covered this way:
 
 - **Android and iOS were not run.** Escape in the browser takes the same path as Android's back button
   (`onRequestClose`). What is said about Android's native questions comes from the source of React Native.
-- Two sheets and the other questions were only read in the code. The sheets are the new items in the import review and feedback after a crash. Both use `Sheet`.
+- Two sheets and the other questions were only read in the code. The sheets are the new items in the import review and
+  feedback after a crash. Both use `Sheet`.
 
-## What is inconsistent today
+## What was inconsistent
+
+This describes the app before the change.
 
 ### 1. Three sheets have no X and ignore a tap outside
 
@@ -70,7 +75,7 @@ when asked from its form. The same goes for the 18 messages with only an “OK�
 
 ## Concept
 
-![The affected dialogs after the change, from a prototype](screenshots/dialogs/concept.png)
+![The affected dialogs after the change](screenshots/dialogs/after.png)
 
 ### Three kinds of dialogs
 
@@ -82,22 +87,9 @@ when asked from its form. The same goes for the 18 messages with only an “OK�
 
 A sheet is either live or a form, never both. That answers “is this saved?”: with a “Save” button not yet, without one already.
 
-### Rules
+### What changed for each dialog
 
-1. **Closing:** X, tap outside and back (Escape) are always available and equivalent. Only while something is being
-   saved are all of them off together.
-2. **Steps:** a further step in a sheet has a back arrow on the left. Back goes one step back, X and tap outside close everything.
-3. **No buttons that only close:** no “Done”, “Cancel” or “Close” in sheets. A button that names a real choice may stay
-   (“Start without old lists”), as may “Done” at the end of the sorting run, where it takes the place of “Next”.
-4. **Choosing one thing closes the sheet.** Switches and choosing several do not.
-5. **Unsaved input:** if closing would lose more than one short field, all ways out ask “Discard changes?” with “Keep
-   editing” and “Discard”. This affects editing several items and importing recipes. Renaming does not ask. Feedback
-   keeps its text as it does now.
-6. **Header:** always a title that names the thing or the task, 20 px, and the X on the right.
-7. **Destructive actions** are the last row, red and set apart, never next to the main button.
-8. **Questions** always go through `confirm()`. Dismissing one means “Cancel”.
-
-### What changes for each dialog
+The columns in the middle say how it could be closed before.
 
 | Dialog | X | Tap outside | Back | Change |
 |---|---|---|---|---|
@@ -105,44 +97,32 @@ A sheet is either live or a form, never both. That answers “is this saved?”:
 | Item of an ingredient | – | – | discards | Live sheet: a tap assigns and closes; no “Done”, no “Cancel” |
 | Welcome | – | – | ✓ | X. Buttons stay, they name a real choice |
 | Import old lists | – | – | ✓ | X instead of “Cancel” |
-| Edit several items | ✓ | ✓ | ✓ | Asks before discarding |
-| Import recipes | ✓ | ✓ | ✓ | Asks before discarding |
+| Edit several items | ✓ | ✓ | ✓ | Asks before discarding. A new label is only created with “Apply”. Escape no longer ends the selection as well |
+| Import recipes | ✓ | ✓ | ✓ | Asks before discarding. Closing also stops what is still loading |
 | Label menu → rename, merge | ✓ | ✓ | closes | Steps with a back arrow, chevrons in the menu |
 | List menu → rename | ✓ | ✓ | closes | Step with a back arrow, chevron in the menu |
 | Add someone → without the app, invitation | ✓ | ✓ | closes | Steps with a back arrow. The invitation keeps only the X: it already exists |
 | Households → new household | ✓ | ✓ | closes | Step with a back arrow |
 | Invitation | ✓ | ✓ | ✓ | “Withdraw” as a row set apart |
-| 5 questions, 18 messages via `Alert.alert` | | Android: – | Android: – | Through `confirm()` or a new `notify()`, both dismissible |
+| 5 questions, 18 messages via `Alert.alert` | | Android: – | Android: – | Through `confirm()` or the new `notify()`, both dismissible |
 | Item with its steps, sorting run, which one stays, rename household, give feedback, language, recipe menu, share, export, item settings | ✓ | ✓ | ✓ | None |
 
 ### Keeping it consistent
 
-- `SheetFrame` loses `onPressOutside`. It takes `onClose` and optionally `onBack`, and decides itself what each way out
-  does. Forgetting one is then no longer possible.
-- `Sheet` gets `unsaved` (asks before closing) and `busy` (cannot be closed).
-- ESLint forbids importing `Alert` outside of `src/ui`.
-- The rules above move to section 6.5 of the [specification](specification.md).
+- `SheetFrame` takes `onClose` and optionally `onBack`, and decides itself what each way out does. None can be forgotten.
+- `Sheet` has `unsaved` (asks before closing) and `busy` (cannot be closed). `MenuPage` and `NamePage` are for steps.
+- ESLint forbids using `Alert` directly. Questions go through `confirm()`, messages through `notify()`.
 
-### Order
+### Decisions
 
-1. **Ways out:** the three sheets, `SheetFrame`, `confirm()` and `notify()`. Solves most of what is noticeable.
-2. **Unsaved input:** editing several items, importing recipes.
-3. **Steps:** menus of labels and lists, adding someone, households.
-4. **Details:** destructive rows, names for screen readers, ESLint rule.
+1. **A tap outside also closes the welcome**, without an exception, although it only appears once. The import stays
+   available in the settings.
+2. **The app asks about unsaved input instead of remembering it**, because old input would show up again unexpectedly.
 
-## Decisions to make
+## Still open
 
-1. **May a tap outside close the welcome?** It only appears once, so a stray tap loses the introduction. Proposed: yes,
-   without an exception. The import stays available in the settings, and back already closes it today.
-2. **Ask or remember for unsaved input?** Remembering, as feedback does, never interrupts, but old input then shows up
-   again unexpectedly. Proposed: ask.
-
-## Found along the way
-
-Not about how dialogs close in general, but worth fixing:
+Found along the way, not about how dialogs close:
 
 - Closing the export of several recipes ends the selection, even if nothing was exported. Editing several items keeps it.
 - “Withdraw invitation” happens at once, with neither a question nor “Undo”.
 - The welcome says the import is available later “in the Household tab”. It is in the settings.
-- From the code, not tried: closing “Import recipes” while a link is loading does not stop it. Once loaded, the app still
-  opens the draft.

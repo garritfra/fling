@@ -1,6 +1,6 @@
 # Household app: specification
 
-As of December 25, 2026
+As of December 26, 2026
 
 ## 1. Goal and scope
 
@@ -381,6 +381,14 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - **Undo instead of asking:** what can be brought back is done right away and offers “Undo” for a few seconds. The app asks first when an action affects other things (items in use, labels) or cannot be undone (merging). Undo only restores what the action changed.
 - **Names are unique:** renaming an item or label to a name that is already taken offers to merge the two.
 - **Fields without a save button** (names of items, labels, lists, people and the household, amount of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
+- **Dialogs** all work the same (see [the audit](dialogs.md) for the reasons):
+  - The X, a tap outside and Android's back button (Escape in the browser) always close a sheet, and all mean the same. Only while something is being saved, none of them works.
+  - A further step in a sheet has a back arrow. The back button leads one step back, the X and a tap outside close the sheet.
+  - A sheet either applies changes immediately or has a button that saves, never both. No button only closes the sheet: there is no “Done” or “Cancel”.
+  - Choosing one thing closes the sheet. Switches and choosing several do not.
+  - If closing would lose more than one short field, the app asks first (editing several items, importing recipes). Feedback keeps its text instead.
+  - The title names the thing or the task. Destructive actions are the last row, set apart.
+  - Questions and messages can always be dismissed. For a question, that means “Cancel”.
 - **Item sheet:** everything about an item in one place. Changes apply immediately, without saving. The same sheet is opened from the shopping list, the Items tab and a recipe.
   - It first shows the item: its entries if it is on the shopping list, labels, aliases, the pantry switch, and the recipes that use it, as links. The button at the bottom is the most likely next action: check off, or add to the list.
   - Labels and aliases are changed in a step of their own. Several labels can be selected, a new label can be created right there, and a link leads to label management. For an item without a label, the labels are on the first page.

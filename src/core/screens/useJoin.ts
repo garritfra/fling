@@ -4,7 +4,7 @@ import { useIngredients } from '../../catalog/api';
 import { useI18n } from '../../i18n';
 import { useRecipes } from '../../modules/recipes/api';
 import { useShoppingItems } from '../../modules/shopping/api';
-import { Alert } from '../../ui/messages';
+import { notify } from '../../ui/confirm';
 import { JoinError, joinHousehold, leaveHousehold } from '../household';
 import { useReadySession } from '../session';
 
@@ -49,7 +49,7 @@ export function useJoin() {
       // To the tabs. If the user is new to the household, the route guards in the root layout first show "who am I".
       router.dismissTo('/');
     } catch (error) {
-      Alert.alert(t('join.failed'), error instanceof JoinError ? error.message : String(error));
+      notify(t('join.failed'), error instanceof JoinError ? error.message : String(error));
     } finally {
       setJoining(false);
     }
