@@ -1,4 +1,4 @@
-import { Timestamp, collection, deleteField, doc, getDocFromServer, updateDoc } from '@react-native-firebase/firestore';
+import { Timestamp, deleteField, doc, getDocFromServer, updateDoc } from '@react-native-firebase/firestore';
 import { SharedRecipe, type Recipe, type RecipeShare, type SharedRecipeOwner, type WithId } from '../../../schema';
 import { commitInBatches, db, fireAndForget, writeAll, type Batch } from '../../core/firebase';
 import { newLinkToken } from '../../core/linkToken';
@@ -11,7 +11,10 @@ import { toSharedRecipe } from './sharing';
 
 /** Sharing recipes by link. The public page comes from the Cloud Functions, see functions/src/pages. */
 
-const sharedRef = (id: string) => doc(collection(db, 'sharedRecipes'), id);
+const sharedRef = (id: string) => doc(db, 'sharedRecipes', id);
+
+/** Not `doc(sharedRef(id), …)`: on Android, react-native-firebase throws for a document inside a document. */
+const ownerRef = (id: string) => doc(db, 'sharedRecipes', id, 'private', 'owner');
 
 export const recipeLink = (id: string) => webOrigin + recipePath(id);
 
@@ -22,7 +25,7 @@ export const pageLink = (id: string) => webOrigin + viewPath(id);
 function publishing(householdId: string, recipe: WithId<Recipe>, share: RecipeShare): (batch: Batch) => void {
   const owner: SharedRecipeOwner = { householdId, recipeId: recipe.id };
   return (batch) => {
-    batch.set(doc(sharedRef(share.id), 'private', 'owner'), owner);
+    batch.set(ownerRef(share.id), owner);
     batch.set(sharedRef(share.id), toSharedRecipe(recipe, currentLanguage()));
     batch.update(doc(householdCollection(householdId, 'recipes'), recipe.id), { share });
   };

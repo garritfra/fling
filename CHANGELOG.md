@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- Sharing a recipe with a link works in the Android app. It always failed and asked for an internet connection
+
 ## v1.4.0 (2026-12-26)
 
 ### Added
