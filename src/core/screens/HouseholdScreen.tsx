@@ -6,31 +6,29 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
-import { joinPath } from '../../lib/links';
 import { serverErrorText, serverProblem } from '../../lib/serverErrors';
 import { modules } from '../../modules';
-import { Button, Card, Row, Section, SwitchRow } from '../../ui/components';
+import { Card, Row, Section, SwitchRow } from '../../ui/components';
 import { Alert } from '../../ui/messages';
-import { QrCode } from '../../ui/QrCode';
-import { shareLink } from '../../ui/share';
-import { afterClosing, NameSheet, Sheet } from '../../ui/sheets';
+import { afterClosing, NameSheet } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import {
   addPerson,
   canOpenHousehold,
   createHousehold,
-  createInvite,
   inviteCode,
   leaveHousehold,
   renameHousehold,
-  revokeInvite,
   setModuleActive,
   useOwnInvites,
 } from '../household';
 import { useReadySession } from '../session';
 import { useNow } from '../useNow';
-import { webOrigin } from '../webOrigin';
+import { AddPersonSheet } from './AddPersonSheet';
+import { Avatar } from './Avatar';
 import { FeedbackLink } from './FeedbackLink';
+import { HouseholdsSheet } from './HouseholdsSheet';
+import { InviteSheet, expiryDate } from './InviteSheet';
 import { PersonSheet } from './PersonSheet';
 
 /** What is open above the screen. Only one at a time. */
@@ -52,7 +50,6 @@ export function HouseholdScreen() {
   const now = useNow();
   const invites = openInvites(ownInvites, household.id, now);
   const [open, setOpen] = useState<Open | null>(null);
-  const [inviting, setInviting] = useState(false);
   /** A switch is being prepared. */
   const [switching, setSwitching] = useState(false);
 
@@ -82,7 +79,6 @@ export function HouseholdScreen() {
     }
   }
 
-  const shortCode = open?.sheet === 'invite' ? inviteCode(open.invite, ownInvites, now) : undefined;
   const residents = residentsOf(household, people, user.uid);
   const selected = open?.sheet === 'person' ? residents.find((r) => r.key === open.key) : undefined;
   const guests = residents.filter((r) => r.role === 'guest').length;
@@ -129,27 +125,6 @@ export function HouseholdScreen() {
     guest: t('household.roleGuest'),
   };
 
-  async function invitePerson() {
-    setInviting(true);
-    try {
-      const invite = await createInvite(household, user.uid, me.displayName);
-      follow({ sheet: 'invite', invite });
-    } catch (error) {
-      console.warn('Could not create the invitation', error);
-      Alert.alert(t('invite.failed'), serverErrorText(error));
-    } finally {
-      setInviting(false);
-    }
-  }
-
-  const locale = language === 'de' ? 'de-DE' : 'en-GB';
-  const date = (invite: Invite) =>
-    new Date(invite.expiresAt.toMillis()).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
-  const time = (invite: Invite) =>
-    new Date(invite.expiresAt.toMillis()).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-
-  const initial = (name: string) => [...name.trim()][0]?.toUpperCase();
-
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -184,13 +159,9 @@ export function HouseholdScreen() {
                 title={residentName(resident)}
                 detail={roleNames[resident.role]}
                 leading={
-                  <View style={styles.avatar}>
-                    {resident.person ? (
-                      <Text style={styles.avatarText}>{initial(resident.person.displayName)}</Text>
-                    ) : (
-                      <Ionicons name="person-outline" size={18} color={colors.muted} />
-                    )}
-                  </View>
+                  <Avatar name={resident.person?.displayName}>
+                    <Ionicons name="person-outline" size={18} color={colors.muted} />
+                  </Avatar>
                 }
                 chevron
                 onPress={() => setOpen({ sheet: 'person', key: resident.key })}
@@ -200,11 +171,11 @@ export function HouseholdScreen() {
               <Row
                 key={invite.id}
                 title={t('invite.open')}
-                detail={t('invite.openUntil', { date: date(invite) })}
+                detail={t('invite.openUntil', { date: expiryDate(invite, language) })}
                 leading={
-                  <View style={styles.avatar}>
+                  <Avatar>
                     <Ionicons name="mail-outline" size={18} color={colors.muted} />
-                  </View>
+                  </Avatar>
                 }
                 chevron
                 onPress={() => setOpen({ sheet: 'invite', invite })}
@@ -214,9 +185,9 @@ export function HouseholdScreen() {
               title={t('household.addSomeone')}
               tone="accent"
               leading={
-                <View style={styles.avatar}>
+                <Avatar>
                   <Ionicons name="add" size={22} color={colors.primary} />
-                </View>
+                </Avatar>
               }
               onPress={() => setOpen({ sheet: 'add' })}
             />
@@ -259,50 +230,18 @@ export function HouseholdScreen() {
       </ScrollView>
 
       {open?.sheet === 'households' && (
-        <Sheet title={t('household.mine')} onClose={close}>
-          <View style={styles.sheetRows}>
-            <Card>
-              {households.map((h) => {
-                const active = h.id === household.id;
-                return (
-                  <Row
-                    key={h.id}
-                    title={h.name}
-                    leading={
-                      <View style={styles.avatar}>
-                        <Text style={styles.avatarText}>{initial(h.name)}</Text>
-                      </View>
-                    }
-                    trailing={active ? <Ionicons name="checkmark" size={22} color={colors.primary} /> : undefined}
-                    accessibilityRole="radio"
-                    checked={active}
-                    disabled={switching}
-                    onPress={async () => {
-                      if (active || (await switchTo(h))) close();
-                    }}
-                  />
-                );
-              })}
-            </Card>
-            <Card>
-              <Row
-                title={t('household.new')}
-                icon="add"
-                tone="accent"
-                onPress={() => follow({ sheet: 'newHousehold' })}
-              />
-              <Row
-                title={t('household.joinWithCode')}
-                icon="enter-outline"
-                tone="accent"
-                onPress={() => {
-                  close();
-                  afterClosing(() => router.push('/join'));
-                }}
-              />
-            </Card>
-          </View>
-        </Sheet>
+        <HouseholdsSheet
+          households={households}
+          activeId={household.id}
+          switching={switching}
+          onSwitch={switchTo}
+          onNew={() => follow({ sheet: 'newHousehold' })}
+          onJoin={() => {
+            close();
+            afterClosing(() => router.push('/join'));
+          }}
+          onClose={close}
+        />
       )}
       {open?.sheet === 'newHousehold' && (
         <NameSheet
@@ -313,26 +252,12 @@ export function HouseholdScreen() {
         />
       )}
       {open?.sheet === 'add' && (
-        <Sheet title={t('household.addSomeone')} onClose={close}>
-          <Card>
-            <Row
-              title={t('household.invite')}
-              detail={t('household.inviteText')}
-              icon="mail-outline"
-              chevron
-              loading={inviting}
-              onPress={invitePerson}
-            />
-            <Row
-              title={t('household.addGuest')}
-              detail={t('household.addGuestText')}
-              icon="person-add-outline"
-              chevron
-              disabled={inviting}
-              onPress={() => follow({ sheet: 'guest' })}
-            />
-          </Card>
-        </Sheet>
+        <AddPersonSheet
+          household={household}
+          onInvited={(invite) => follow({ sheet: 'invite', invite })}
+          onGuest={() => follow({ sheet: 'guest' })}
+          onClose={close}
+        />
       )}
       {open?.sheet === 'guest' && (
         <NameSheet
@@ -343,37 +268,12 @@ export function HouseholdScreen() {
         />
       )}
       {open?.sheet === 'invite' && (
-        <Sheet title={t('invite.sheetTitle')} subtitle={t('invite.to', { name: household.name })} onClose={close}>
-          <View style={styles.invite}>
-            <QrCode value={webOrigin + joinPath(open.invite.id)} label={t('invite.qrCode')} />
-            <Text style={styles.scan}>{t('invite.scan')}</Text>
-            {shortCode && (
-              <>
-                <Text style={styles.muted}>{t('invite.orCode', { time: time(shortCode) })}</Text>
-                <Text style={styles.code} selectable>
-                  {shortCode.id}
-                </Text>
-              </>
-            )}
-          </View>
-          <View style={styles.sheetRows}>
-            <Button
-              title={t('invite.send')}
-              onPress={() =>
-                void shareLink(t('invite.message', { name: household.name }), webOrigin + joinPath(open.invite.id))
-              }
-            />
-            <Text style={styles.valid}>{t('invite.validUntil', { date: date(open.invite) })}</Text>
-            <Button
-              title={t('invite.revoke')}
-              variant="danger"
-              onPress={() => {
-                revokeInvite(open.invite);
-                close();
-              }}
-            />
-          </View>
-        </Sheet>
+        <InviteSheet
+          household={household}
+          invite={open.invite}
+          shortCode={inviteCode(open.invite, ownInvites, now)}
+          onClose={close}
+        />
       )}
       {open?.sheet === 'rename' && (
         <NameSheet
@@ -399,19 +299,4 @@ const useStyles = createStyles((colors) => ({
   settings: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.m },
   pressed: { opacity: 0.6 },
   summary: { color: colors.muted, fontSize: 15, marginBottom: spacing.xl },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
-  },
-  avatarText: { fontSize: 16, fontWeight: '600', color: colors.primary },
-  sheetRows: { gap: spacing.m },
-  invite: { alignItems: 'center', gap: spacing.s, paddingBottom: spacing.xl },
-  scan: { fontSize: 16, color: colors.text, marginBottom: spacing.s },
-  valid: { color: colors.muted, textAlign: 'center' },
-  code: { fontSize: 32, fontWeight: '700', letterSpacing: 6, color: colors.text, fontVariant: ['tabular-nums'] },
-  muted: { color: colors.muted },
 }));
