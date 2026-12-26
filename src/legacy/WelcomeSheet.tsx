@@ -180,7 +180,7 @@ const useStyles = createStyles((colors) => ({
     flexDirection: 'row',
     gap: spacing.m,
     padding: spacing.m,
-    borderRadius: 10,
+    borderRadius: 16,
     backgroundColor: colors.surface,
   },
   rowTitle: { fontSize: 16, color: colors.text },

@@ -55,7 +55,7 @@ const useStyles = createStyles((colors) => ({
     minHeight: 40,
     paddingHorizontal: spacing.m,
     marginRight: spacing.l,
-    borderRadius: 10,
+    borderRadius: 16,
   },
   importText: { fontSize: 16, fontWeight: '600', color: colors.primary },
   save: { paddingHorizontal: spacing.l, backgroundColor: colors.primary },

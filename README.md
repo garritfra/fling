@@ -2,7 +2,7 @@
 
 <img src="public/icon-192.png" alt="" width="96">
 
-# Fling
+# Pudding
 
 **The shared shopping list and recipe book for your household.**
 
@@ -22,14 +22,16 @@
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cooking-mode-dark.png"><img src="docs/screenshots/cooking-mode-light.png" alt="Cooking mode showing one step with its ingredients" width="24%"></picture>
 </p>
 
-Everyone in your household adds to the same list. Fling sorts it the way you walk through the shop, adds up what
+Everyone in your household adds to the same list. Pudding sorts it the way you walk through the shop, adds up what
 several recipes need, and keeps working when the supermarket has no reception.
+
+Pudding was called Fling up to version 1.4.0.
 
 ## Features
 
 **Shopping list**
 
-- Type what is missing, e.g. “2 l milk”. Fling recognizes the amount and the item, and suggests items your household already uses.
+- Type what is missing, e.g. “2 l milk”. Pudding recognizes the amount and the item, and suggests items your household already uses.
 - One shared list, with a view per shop: “Supermarket” and “DIY store” only show what you get there, in your walking order.
 - Works offline and syncs as soon as you are connected again.
 - See what others have added since you last looked, and get a notification about it.
@@ -37,7 +39,7 @@ several recipes need, and keeps working when the supermarket has no reception.
 **Recipes**
 
 - Write your own, or import them from a link, a copied text or a file, e.g. from Paprika or Nextcloud Cookbook.
-- Share a recipe with a link that anyone can open, even without Fling, or export your collection for other apps and as a backup.
+- Share a recipe with a link that anyone can open, even without Pudding, or export your collection for other apps and as a backup.
 - Scale the servings and put the ingredients on the shopping list. What you always have at home is left out.
 - Cooking mode shows one step at a time in large type and keeps the screen on.
 
@@ -46,11 +48,11 @@ several recipes need, and keeps working when the supermarket has no reception.
 - Invite others with a link or QR code, or add people who don’t use the app.
 - Keep several households, e.g. one for a trip with friends.
 
-Fling is available in English and German, with a light and a dark theme.
+Pudding is available in English and German, with a light and a dark theme.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/web-dark.png"><img src="docs/screenshots/web-light.png" alt="Fling in a desktop browser"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/web-dark.png"><img src="docs/screenshots/web-light.png" alt="Pudding in a desktop browser"></picture>
 
-## Get Fling
+## Get Pudding
 
 - **Android:** [Google Play](https://play.google.com/store/apps/details?id=de.garritfra.fling)
 - **iPhone, computer and everything else:** [fling-list.web.app](https://fling-list.web.app), in the browser. It needs a
@@ -64,12 +66,12 @@ app’s settings. [`CHANGELOG.md`](CHANGELOG.md) lists what is new. A meal plan 
 
 ## Privacy
 
-Fling has no ads and no usage analytics. The [privacy policy](PRIVACY.md) says what is stored and who can see it. It is
+Pudding has no ads and no usage analytics. The [privacy policy](PRIVACY.md) says what is stored and who can see it. It is
 also in the app's settings and at [fling-list.web.app/privacy](https://fling-list.web.app/privacy).
 
 ## Development
 
-Fling is built with [Expo](https://expo.dev) (React Native, TypeScript) and Firebase. To try it out on your computer, you
+Pudding is built with [Expo](https://expo.dev) (React Native, TypeScript) and Firebase. To try it out on your computer, you
 need Node 22 and Java 25, but no Firebase account and no Android device:
 
 ```bash
@@ -91,7 +93,7 @@ Before opening a pull request, run `npm run typecheck && npm run lint && npm tes
 More documentation:
 
 - [Development](docs/development.md): project structure, Android builds, translations, Firebase projects, previews
-- [Specification](docs/specification.md): what Fling does and why, data model, roadmap
+- [Specification](docs/specification.md): what Pudding does and why, data model, roadmap
 - [Releasing](docs/releasing.md): test APK, Google Play, Cloud Functions
 - [Deployment](docs/deployment.md): Firebase stages and their setup
 

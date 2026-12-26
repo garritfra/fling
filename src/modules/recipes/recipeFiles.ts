@@ -101,7 +101,7 @@ function readFile(bytes: Uint8Array): ImportedRecipe[] {
   return recipesFromText(strFromU8(bytes));
 }
 
-/** Reads a single recipe file or an archive with many (Nextcloud Cookbook, Paprika, Fling's own export). */
+/** Reads a single recipe file or an archive with many (Nextcloud Cookbook, Paprika, Pudding's own export). */
 export function recipesFromFile(fileName: string | undefined, bytes: Uint8Array): ImportResult {
   const result: ImportResult = { fromFile: true, ...(fileName ? { fileName } : {}), recipes: [], unreadable: [] };
   let files: Record<string, Uint8Array> = { [fileName ?? '']: bytes };

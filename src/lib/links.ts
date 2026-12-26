@@ -1,7 +1,7 @@
 import hosts from '../../firebase/webHosts.json';
 
 /**
- * Links that lead into Fling: a shared recipe (`/r/{id}`) and an invitation (`/join/{code}`).
+ * Links that lead into Pudding: a shared recipe (`/r/{id}`) and an invitation (`/join/{code}`).
  *
  * Both open a small page from the Cloud Functions (functions/src/pages). In the Android app they open right away.
  */
@@ -43,7 +43,7 @@ export function screenPath(link: FlingLink): `/shared-recipe/${string}` | `/invi
   return link.type === 'recipe' ? `/shared-recipe/${link.id}` : `/invitation/${link.code}`;
 }
 
-/** Reads a path, a `fling://` address or a web address. Those of other websites are not links into Fling. */
+/** Reads a path, a `fling://` address or a web address. Those of other websites are not links into Pudding. */
 export function linkFromUrl(url: string, ownHosts: string[]): FlingLink | undefined {
   const match = url.trim().match(/^(?:https?:\/\/([^/?#]+)\/|fling:\/\/\/?|\/)([^?#]+)/i);
   if (!match || (match[1] && !ownHosts.includes(match[1].toLowerCase()))) return undefined;

@@ -58,7 +58,7 @@ internal object AssistantTasks {
       pending.remove(requestId)
     }
     if (response == null) {
-      throw AppFunctionAppUnknownException("Fling did not answer in time. A requested change may still be made.")
+      throw AppFunctionAppUnknownException("Pudding did not answer in time. A requested change may still be made.")
     }
 
     val json = JSONObject(response)

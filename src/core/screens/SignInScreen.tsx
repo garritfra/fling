@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, Text } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components';
 import { notify } from '../../ui/confirm';
-import { createStyles, spacing } from '../../ui/theme';
+import { createStyles, spacing, useColors } from '../../ui/theme';
 import { resetPassword, signInWithEmail, signInWithGoogle } from '../auth';
 import { webOrigin } from '../webOrigin';
 import { PrivacyLink } from './PrivacyLink';
@@ -15,6 +15,7 @@ import { WaitingLink } from './WaitingLink';
 export function SignInScreen() {
   const { t } = useI18n();
   const styles = useStyles();
+  const colors = useColors();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState<'google' | 'email' | 'reset' | null>(null);
@@ -58,7 +59,13 @@ export function SignInScreen() {
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoid>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>Fling</Text>
+          <Image source={require('../../../assets/images/mark.png')} style={styles.mark} alt="" />
+          <Image
+            source={require('../../../assets/images/wordmark.png')}
+            style={styles.wordmark}
+            tintColor={colors.primary}
+            alt="Pudding"
+          />
           <Text style={styles.subtitle}>{t('signIn.subtitle')}</Text>
           <WaitingLink signIn />
           <Button
@@ -122,7 +129,8 @@ export function SignInScreen() {
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, gap: spacing.m },
-  title: { fontSize: 40, fontWeight: '800', color: colors.primary, textAlign: 'center' },
+  mark: { width: 132, height: 126.5, alignSelf: 'center' },
+  wordmark: { width: 239, height: 64, alignSelf: 'center' },
   subtitle: { fontSize: 16, color: colors.muted, textAlign: 'center', marginBottom: spacing.m },
   or: { color: colors.muted, textAlign: 'center', marginTop: spacing.m },
   link: { color: colors.primary, textAlign: 'center', paddingVertical: spacing.s },

@@ -99,7 +99,7 @@ export const Feedback = z.object({
   /** Both only if the user allows a reply, otherwise feedback is anonymous. */
   uid: z.string().optional(),
   email: z.string().optional(),
-  /** e.g. "Fling 1.3.0 (production), embedded build" */
+  /** e.g. "Pudding 1.3.0 (production), embedded build" */
   app: z.string(),
   /** e.g. "Google Pixel 7, Android 17" */
   device: z.string().optional(),
@@ -310,7 +310,7 @@ export type RecipeDraftSource = z.infer<typeof RecipeDraftSource>;
 export const RecipeDraft = z.object({
   recipe: SchemaOrgRecipe.extend({ ext: RecipeExtension }),
   source: RecipeDraftSource,
-  /** What the source contains but Fling has no field for (tags, headings of groups). Shown in the review. */
+  /** What the source contains but Pudding has no field for (tags, headings of groups). Shown in the review. */
   leftOut: z.object({ tags: z.array(z.string()), headings: z.array(z.string()) }).optional(),
   status: z.enum(['pending', 'accepted', 'discarded']),
   createdAt: timestamp,

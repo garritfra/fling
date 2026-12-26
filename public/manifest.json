@@ -1,11 +1,11 @@
 {
-  "name": "Fling",
-  "short_name": "Fling",
+  "name": "Pudding",
+  "short_name": "Pudding",
   "description": "Shared shopping list and recipes for your household",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F7F7F5",
-  "theme_color": "#F7F7F5",
+  "background_color": "#FFF8E8",
+  "theme_color": "#FFF8E8",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -29,7 +29,7 @@ async function run({ action, params }: Task): Promise<object> {
   } catch (error) {
     if (error instanceof AssistantError) return { error: { code: error.code, message: error.message } };
     console.warn('Assistant action failed', error);
-    return { error: { code: 'unknown', message: 'Something went wrong in Fling.' } };
+    return { error: { code: 'unknown', message: 'Something went wrong in Pudding.' } };
   }
 }
 

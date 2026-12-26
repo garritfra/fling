@@ -71,7 +71,7 @@ export function AddInput({
 
 const useStyles = createStyles((colors) => ({
   input: { fontSize: 17 },
-  suggestions: { marginTop: spacing.xs, backgroundColor: colors.surface, borderRadius: 10 },
+  suggestions: { marginTop: spacing.xs, backgroundColor: colors.surface, borderRadius: 16 },
   suggestion: {
     flexDirection: 'row',
     alignItems: 'center',

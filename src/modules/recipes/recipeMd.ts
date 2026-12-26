@@ -5,11 +5,11 @@ import { parseDuration, toIsoDuration } from './duration';
 /**
  * RecipeMD (https://recipemd.org/specification.html): a recipe as readable Markdown.
  *
- * It has no field for the total time and the source. Fling writes them as lines of the description and
+ * It has no field for the total time and the source. Pudding writes them as lines of the description and
  * reads them back from there.
  */
 
-/** What a file contains but Fling has no field for. Shown in the review, so that nothing goes missing silently. */
+/** What a file contains but Pudding has no field for. Shown in the review, so that nothing goes missing silently. */
 export interface LeftOut {
   tags: string[];
   /** Headings of ingredient groups and of sections of the preparation. */
@@ -66,7 +66,7 @@ interface Header {
   tags: string[];
 }
 
-/** Everything between the name and the ingredients: description, tags, yield and Fling's own lines. */
+/** Everything between the name and the ingredients: description, tags, yield and Pudding's own lines. */
 function parseHeader(lines: string[]): Header {
   const header: Header = { description: [], tags: [] };
   for (const paragraph of paragraphs(lines)) {
@@ -82,7 +82,7 @@ function parseHeader(lines: string[]): Header {
   return header;
 }
 
-/** Reads a line that Fling writes for the time or the source. `false` if it is neither. */
+/** Reads a line that Pudding writes for the time or the source. `false` if it is neither. */
 function readFact(line: string, header: Header): boolean {
   const time = line.match(TIME);
   const source = line.match(SOURCE);

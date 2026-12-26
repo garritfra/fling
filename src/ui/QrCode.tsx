@@ -49,6 +49,6 @@ export const QrCode = memo(function QrCode({ value, label, width = 216 }: { valu
 });
 
 const styles = StyleSheet.create({
-  code: { backgroundColor: '#FFFFFF', borderRadius: 12 },
+  code: { backgroundColor: '#FFFFFF', borderRadius: 16 },
   run: { position: 'absolute', backgroundColor: '#000000' },
 });

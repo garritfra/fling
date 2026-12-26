@@ -411,8 +411,8 @@ describe('Legacy: data of the previous Flutter app', () => {
 });
 
 describe('Feedback', () => {
-  const message = { type: 'message', text: 'Sort recipes', app: 'Fling 1.3.0', device: 'Pixel 7', createdAt: Timestamp.now() };
-  const page = { type: 'import', url: 'https://example.com', error: 'No recipe', app: 'Fling 1.3.0', createdAt: Timestamp.now() };
+  const message = { type: 'message', text: 'Sort recipes', app: 'Pudding 1.3.0', device: 'Pixel 7', createdAt: Timestamp.now() };
+  const page = { type: 'import', url: 'https://example.com', error: 'No recipe', app: 'Pudding 1.3.0', createdAt: Timestamp.now() };
   const lia = () => env.authenticatedContext('lia', { email: 'lia@example.com' }).firestore();
   const replyTo = { uid: 'lia', email: 'lia@example.com' };
   const send = (data: object, db = lia()) => setDoc(doc(collection(db, 'feedback')), data);

@@ -9,12 +9,12 @@ describe('Feedback as a GitHub issue', () => {
   it('prefills the issue with details about the app and device', () => {
     expect(feedbackBody(info).split('\n').slice(-3)).toEqual([
       '---',
-      'App: Fling 1.0.0 (production), embedded build',
+      'App: Pudding 1.0.0 (production), embedded build',
       'Device: Google Pixel 7, Android 16',
     ]);
     expect(
       feedbackBody({ ...info, updateId: '1a2b3c4d-5e6f-7a8b', updateCreatedAt: new Date('2026-12-22T10:00:00Z') }),
-    ).toContain('App: Fling 1.0.0 (production), Update 1a2b3c4d from 2026-12-22\n');
+    ).toContain('App: Pudding 1.0.0 (production), Update 1a2b3c4d from 2026-12-22\n');
   });
 
   it('builds an address from which GitHub reads the text again', () => {
@@ -27,7 +27,7 @@ describe('Feedback as a GitHub issue', () => {
 });
 
 describe('Stored feedback', () => {
-  const app = 'Fling 1.0.0 (production), embedded build';
+  const app = 'Pudding 1.0.0 (production), embedded build';
   const device = 'Google Pixel 7, Android 16';
 
   it('is anonymous unless the user allows a reply', () => {

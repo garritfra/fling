@@ -82,7 +82,7 @@ describe('Page of a recipe', () => {
   it('shows the recipe without revealing the household', async () => {
     const { status, html, headers } = await request(`/r/${id}`);
     expect(status).toBe(200);
-    for (const text of ['Onion soup', 'From grandma', '500 g', 'onions', 'Cook.', 'Save in Fling']) expect(html).toContain(text);
+    for (const text of ['Onion soup', 'From grandma', '500 g', 'onions', 'Cook.', 'Save in Pudding']) expect(html).toContain(text);
     expect(html).not.toContain('h1/');
     expect(html).toContain('30 min · 4 servings · 3 ingredients');
     expect(headers['Cache-Control']).toContain('s-maxage=300');
@@ -95,7 +95,7 @@ describe('Page of a recipe', () => {
 
   it('speaks the language of the reader, but leaves the recipe as it is', async () => {
     const { html } = await request(`/r/${id}`, { language: 'de-AT' });
-    expect(html).toContain('In Fling speichern');
+    expect(html).toContain('In Pudding speichern');
     expect(html).toContain('<html lang="de">');
     expect(html).toContain('30 min · 4 servings · 3 ingredients');
   });
@@ -218,7 +218,7 @@ describe('Page of an invitation', () => {
   });
 });
 
-it('The page about Fling may be found', async () => {
+it('The page about Pudding may be found', async () => {
   const { status, headers, html } = await request('/about');
   expect(status).toBe(200);
   expect(headers).not.toHaveProperty('X-Robots-Tag');

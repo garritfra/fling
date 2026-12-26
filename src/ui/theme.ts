@@ -1,35 +1,35 @@
 import { StyleSheet, useColorScheme } from 'react-native';
 
 const lightColors = {
-  background: '#F7F7F5',
+  background: '#FFF8E8',
   surface: '#FFFFFF',
   /** Background of the sheets that slide in from the bottom. */
-  sheet: '#F7F7F5',
-  text: '#1C1C1E',
-  muted: '#6E6E73',
-  border: '#E3E3E0',
-  primary: '#2F7D4F',
-  primaryText: '#FFFFFF',
-  danger: '#C0392B',
+  sheet: '#FFF8E8',
+  text: '#2E2118',
+  muted: '#75675A',
+  border: '#EFE2C8',
+  primary: '#9A4E15',
+  primaryText: '#FFF8E8',
+  danger: '#C0272D',
   /** Actions on an inverted surface (background in the text color). */
-  onInverse: '#6CC68E',
+  onInverse: '#FFD66B',
 };
 
 export type Colors = typeof lightColors;
 
 const darkColors: Colors = {
-  background: '#121212',
-  surface: '#262628',
+  background: '#1A120D',
+  surface: '#2E231B',
   // Lighter than the background, so that a sheet stands out from the dimmed screen behind it.
-  sheet: '#1A1A1B',
-  text: '#F2F2F0',
-  muted: '#A1A1A6',
-  border: '#3A3A3C',
+  sheet: '#241A13',
+  text: '#F8EFE2',
+  muted: '#B8A796',
+  border: '#47392D',
   // Lighter than in light mode, because it is also used for text and icons on dark surfaces.
-  primary: '#6CC68E',
-  primaryText: '#0D2417',
-  danger: '#FF8578',
-  onInverse: '#2F7D4F',
+  primary: '#FFD66B',
+  primaryText: '#3A2008',
+  danger: '#FF8F85',
+  onInverse: '#9A4E15',
 };
 
 export const spacing = { xs: 4, s: 8, m: 12, l: 16, xl: 24 };
