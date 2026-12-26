@@ -113,11 +113,15 @@ export function planSharedRecipe(householdId: string, shared: SharedRecipe, cata
   return { ...plan, recipes: plan.recipes.map((recipe) => ({ ...recipe, fromLink: true })) };
 }
 
-/** Replaces the whole recipe, except its link. setDoc instead of updateDoc, which would read keys like `@type` as field paths. */
+/**
+ * Replaces what the form edits and keeps the rest: the link, and fields only a newer version of the app knows.
+ * setDoc instead of updateDoc, which would read keys like `@type` as field paths.
+ */
 export function updateRecipe(householdId: string, existing: WithId<Recipe>, recipe: Omit<Recipe, 'createdAt'>): void {
-  const { createdAt, share, fromLink } = existing;
-  const entry: Recipe = { ...recipe, ...(share && { share }), ...(fromLink && { fromLink }), createdAt };
-  fireAndForget(setDoc(doc(recipesCollection(householdId), existing.id), entry));
+  // The optional fields of the form: `recipe` does not have them if they were cleared.
+  const { id, description, totalTime, isBasedOn, ...kept } = existing;
+  const entry: Recipe = { ...kept, ...recipe, ext: { ...existing.ext, ...recipe.ext } };
+  fireAndForget(setDoc(doc(recipesCollection(householdId), id), entry));
 }
 
 export function deleteRecipes(householdId: string, recipes: WithId<Recipe>[]): Undo {

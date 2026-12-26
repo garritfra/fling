@@ -251,7 +251,7 @@ export function setListLabels(householdId: string, listId: string, labelIds: str
   if (listId === ALL_LIST_ID) {
     // The stored name is never shown: the UI translates the name of the built-in list.
     const list: List = { name: 'All', labelIds, createdAt: Timestamp.fromMillis(0) };
-    fireAndForget(setDoc(ref, list));
+    fireAndForget(setDoc(ref, list, { merge: true }));
   } else {
     fireAndForget(updateDoc(ref, { labelIds }));
   }

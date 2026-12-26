@@ -1,5 +1,5 @@
 import { gunzipSync, strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import type { Ingredient, Recipe, SchemaOrgRecipe, WithId } from '../../../schema';
+import { SchemaOrgRecipe, type Ingredient, type Recipe, type WithId } from '../../../schema';
 import { newIngredient, normalizeName } from '../../lib/catalog';
 import { toIsoDuration } from './duration';
 import { buildRecipe, initialFields, initialLines, newIngredients } from './editor';
@@ -175,13 +175,11 @@ export function planImport(recipes: SchemaOrgRecipe[], catalog: WithId<Ingredien
 // Export
 // ---------------------------------------------------------------------------
 
-/** The stored recipe without what only means something inside this household. */
+/** Only the fields of schema.org: everything else means something inside this household or this app at most. */
 export function toSchemaOrg(recipe: Recipe): SchemaOrgRecipe & { url?: string } {
-  const { ext, createdAt, share, fromLink, ...rest } = recipe as WithId<Recipe>;
-  const { id, ...schemaOrg } = rest;
   return {
-    ...schemaOrg,
-    recipeYield: String(ext.servings),
+    ...SchemaOrgRecipe.parse(recipe),
+    recipeYield: String(recipe.ext.servings),
     // Other apps look for the source here.
     ...(/^https?:/.test(recipe.isBasedOn ?? '') ? { url: recipe.isBasedOn } : {}),
   };

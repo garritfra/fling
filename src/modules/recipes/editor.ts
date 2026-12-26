@@ -23,6 +23,8 @@ export interface EditorLine {
   unit?: Unit;
   stepIndices?: number[];
   target: EditorTarget;
+  /** Fields of the stored line that only a newer version of the app knows. */
+  unknown?: object;
 }
 
 /** Fields the form starts from: a draft, a saved recipe or an empty one. */
@@ -65,10 +67,12 @@ export function initialLines(base: EditorBase, catalog: WithId<Ingredient>[]): E
     const name = entry.suggestedName?.trim() || parseRecipeLine(entry.raw).ingredientName;
     // The catalog may have changed since the import (items created or merged).
     const match = catalog.find((i) => i.id === entry.ingredientId);
+    const { raw, ingredientId, suggestedName, amount, unit, stepIndices, ...unknown } = entry;
     return {
-      raw: entry.raw,
-      ...(entry.amount !== undefined ? { amount: entry.amount, unit: entry.unit ?? 'stk' } : {}),
-      ...(entry.stepIndices ? { stepIndices: entry.stepIndices } : {}),
+      raw,
+      ...(amount !== undefined ? { amount, unit: unit ?? 'stk' } : {}),
+      ...(stepIndices ? { stepIndices } : {}),
+      ...(Object.keys(unknown).length > 0 ? { unknown } : {}),
       target: match ? { type: 'existing', ingredientId: match.id } : targetForName(name, catalog),
     };
   });
@@ -96,6 +100,7 @@ export function editedLine(line: EditorLine, text: string, catalog: WithId<Ingre
   const derived = {
     ...lineFromText(raw, catalog),
     ...(line.stepIndices ? { stepIndices: line.stepIndices } : {}),
+    ...(line.unknown ? { unknown: line.unknown } : {}),
   };
   if (targetGone) return derived;
   const assignedByHand = !sameTarget(lineFromText(line.raw, catalog).target, target);
@@ -265,6 +270,7 @@ export function buildRecipe(
       line.target.type === 'existing' ? line.target.ingredientId : createdIds.get(normalizeName(line.target.name));
     if (!ingredientId) throw new Error(`Ingredient not assigned: ${line.raw}`);
     return {
+      ...line.unknown,
       raw: line.raw,
       ingredientId,
       ...(line.amount !== undefined ? { amount: line.amount, unit: line.unit ?? 'stk' } : {}),
@@ -281,7 +287,9 @@ export function buildRecipe(
     ...(base.recipeYield ? { recipeYield: base.recipeYield } : {}),
     ...(edits.totalMinutes ? { totalTime: toIsoDuration(edits.totalMinutes) } : {}),
     recipeIngredient: edits.lines.map((line) => line.raw),
-    recipeInstructions: edits.steps.map((text) => ({ '@type': 'HowToStep' as const, text })),
+    recipeInstructions: edits.steps.map(
+      (text) => base.recipeInstructions.find((step) => step.text === text) ?? { '@type': 'HowToStep' as const, text },
+    ),
     ...(edits.source.trim() ? { isBasedOn: edits.source.trim() } : {}),
     ext: { servings: edits.servings, ingredients },
   };
