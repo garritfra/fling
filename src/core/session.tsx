@@ -12,7 +12,7 @@ import { createHousehold } from './household';
 import { householdCollection } from './paths';
 import { t } from '../i18n/core';
 import { useQuery } from './useQuery';
-import { Alert } from '../ui/messages';
+import { notify } from '../ui/confirm';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'needsVerification' | 'needsPerson' | 'ready';
 
@@ -115,7 +115,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       (storedId === null || storedId === last.household.id) &&
       !memberships.data.some((h) => h.id === last.household.id)
     ) {
-      Alert.alert(t('household.removedTitle'), t('household.removedText', { name: last.household.name }));
+      notify(t('household.removedTitle'), t('household.removedText', { name: last.household.name }));
       if (household) setActiveHousehold(household.id);
     }
     lastActive.current = household ? { uid, household } : null;

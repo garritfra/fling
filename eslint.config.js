@@ -5,8 +5,22 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    // The main entry point would put all 19 icon fonts into the Android app.
-    rules: { 'no-restricted-imports': ['error', { name: '@expo/vector-icons', message: "Use '@expo/vector-icons/Ionicons'." }] },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            // The main entry point would put all 19 icon fonts into the Android app.
+            { name: '@expo/vector-icons', message: "Use '@expo/vector-icons/Ionicons'." },
+            { name: 'react-native', importNames: ['Alert'], message: "Use 'confirm' or 'notify' from src/ui/confirm." },
+          ],
+          // On Android, a bare `Alert` cannot be dismissed.
+          patterns: [
+            { group: ['**/ui/messages'], importNames: ['Alert'], message: "Use 'confirm' or 'notify' from src/ui/confirm." },
+          ],
+        },
+      ],
+    },
   },
   {
     // Which way imports go, see “Structure” in docs/development.md. Screens may use everything below them.
@@ -35,5 +49,7 @@ module.exports = defineConfig([
       ],
     },
   },
+  // These draw the questions themselves.
+  { files: ['src/ui/messages.tsx'], rules: { 'no-restricted-imports': 'off' } },
   { ignores: ['dist/*', 'node_modules/*', 'functions/lib/*', 'functions/node_modules/*'] },
 ]);

@@ -17,10 +17,16 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - “Skip” is now called “Later” when sorting items into labels, and the progress bar only counts items you have sorted
 - Error messages say what went wrong: no connection, no access, an overloaded server or an error in Fling. Before, sharing, inviting and joining always blamed the internet connection
+- All dialogs close the same way: with the X, by tapping outside or with back. “Done” and “Cancel” are gone where they did the same
+- Back in a dialog with several steps goes to the previous step
+- Closing a dialog with unsaved changes asks first
+- Withdrawing an invitation can be undone
 
 ### Fixed
 
 - Sharing a recipe with a link works in the Android app. It always failed and asked for an internet connection
+- Closing the export of several recipes without exporting keeps the selection
+- The welcome says where to find the import of old lists later: in the settings
 
 ## v1.4.0 (2026-12-26)
 

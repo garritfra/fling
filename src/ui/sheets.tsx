@@ -1,36 +1,54 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../i18n';
 import { Button, Input, KeyboardAvoid } from './components';
+import { confirmDiscard } from './confirm';
 import { useLayout } from './layout';
 import { createStyles, spacing, useColors } from './theme';
 import { UndoBar } from './UndoBar';
 
-/** What all sheets have in common: they slide in from the bottom, or appear in the middle of a large browser window. */
+/** Lets the title of the page name the sheet for screen readers in the browser. */
+const TitleId = createContext<string | undefined>(undefined);
+
+/**
+ * What all sheets have in common: they slide in from the bottom, or appear in the middle of a large browser window.
+ * Tapping outside closes them. So does Android's back button (Escape in the browser), unless there is a step to go
+ * back to. Only needed directly for sheets with several steps, see `SheetPage`.
+ */
 export function SheetFrame({
+  onBack,
   onClose,
-  onPressOutside,
   children,
 }: {
+  /** The sheet shows a further step: leads to the one before. */
+  onBack?: () => void;
   onClose: () => void;
-  onPressOutside?: () => void;
   children: ReactNode;
 }) {
   const styles = useStyles();
   const { wide } = useLayout();
+  const titleId = useId();
   return (
-    <Modal visible transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={onClose}>
+    <Modal
+      visible
+      transparent
+      animationType={wide ? 'fade' : 'slide'}
+      onRequestClose={onBack ?? onClose}
+      {...(Platform.OS === 'web' && { 'aria-labelledby': titleId })}
+    >
       <KeyboardAvoid style={wide ? styles.dialogBackdrop : styles.backdrop}>
         <Pressable
           style={wide ? styles.dialogOutside : styles.outside}
           accessible={false}
           focusable={false}
           importantForAccessibility="no"
-          onPress={onPressOutside}
+          onPress={onClose}
         />
-        <View style={wide ? styles.dialog : styles.sheet}>{children}</View>
+        <View style={wide ? styles.dialog : styles.sheet}>
+          <TitleId.Provider value={titleId}>{children}</TitleId.Provider>
+        </View>
       </KeyboardAvoid>
     </Modal>
   );
@@ -46,14 +64,25 @@ interface SheetPageProps {
   action?: ReactNode;
   /** Stays in place below the scrolling content. */
   footer?: ReactNode;
+  /** Something is being saved: the sheet cannot be closed. */
+  busy?: boolean;
   children: ReactNode;
 }
 
-/** A sheet with a title. Tapping outside or Android's back button closes it. */
-export function Sheet(props: SheetPageProps) {
+/**
+ * A sheet with a title. The cross, tapping outside and Android's back button all close it the same way.
+ * `unsaved`: closing it would lose input, so all of them ask first.
+ */
+export function Sheet({ unsaved = false, onBack, onClose, ...page }: SheetPageProps & { unsaved?: boolean }) {
+  const guarded = (leave: () => void) => () => {
+    if (page.busy) return;
+    if (unsaved) confirmDiscard(leave);
+    else leave();
+  };
+  const ways = { onBack: onBack && guarded(onBack), onClose: guarded(onClose) };
   return (
-    <SheetFrame onClose={props.onBack ?? props.onClose} onPressOutside={props.onClose}>
-      <SheetPage {...props} />
+    <SheetFrame {...ways}>
+      <SheetPage {...page} {...ways} />
     </SheetFrame>
   );
 }
@@ -69,6 +98,7 @@ export function SheetPage({
   onClose,
   action,
   footer,
+  busy,
   docked,
   children,
 }: SheetPageProps & { docked?: boolean }) {
@@ -76,22 +106,24 @@ export function SheetPage({
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const titleId = useContext(TitleId);
+  const leave = { disabled: busy, style: [styles.close, busy && styles.faded] };
   return (
     <>
       <View style={[styles.header, onBack && styles.withBack]}>
         {onBack && (
-          <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={onBack}>
+          <Pressable {...leave} accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={onBack}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </Pressable>
         )}
         <View style={styles.titles}>
-          <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
+          <Text nativeID={titleId} style={styles.title} accessibilityRole="header" numberOfLines={2}>
             {title}
           </Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
         {action}
-        <Pressable style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose}>
+        <Pressable {...leave} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose}>
           <Ionicons name="close" size={24} color={colors.muted} />
         </Pressable>
       </View>
@@ -129,10 +161,25 @@ export interface MenuAction {
   onPress: () => void;
 }
 
+interface MenuProps {
+  title: string;
+  actions: MenuAction[];
+  onClose: () => void;
+}
+
 /** The actions for one thing. Opened by a visible button (`MoreButton`); a long press may be a shortcut to it. */
-export function MenuSheet({ title, actions, onClose }: { title: string; actions: MenuAction[]; onClose: () => void }) {
+export function MenuSheet(props: MenuProps) {
   return (
-    <Sheet title={title} onClose={onClose}>
+    <SheetFrame onClose={props.onClose}>
+      <MenuPage {...props} />
+    </SheetFrame>
+  );
+}
+
+/** What is inside a `MenuSheet`, for a menu whose actions are steps of the same sheet. */
+export function MenuPage({ title, actions, onClose }: MenuProps) {
+  return (
+    <SheetPage title={title} onClose={onClose}>
       <ActionRows
         actions={actions}
         onPress={(action) => {
@@ -144,7 +191,7 @@ export function MenuSheet({ title, actions, onClose }: { title: string; actions:
           afterClosing(action.onPress);
         }}
       />
-    </Sheet>
+    </SheetPage>
   );
 }
 
@@ -194,18 +241,25 @@ export function MoreButton({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-/** Asks for a new name. */
-export function NameSheet({
-  title,
-  value,
-  onSave,
-  onClose,
-}: {
+interface NameProps {
   title: string;
   value: string;
   onSave: (name: string) => void;
+  onBack?: () => void;
   onClose: () => void;
-}) {
+}
+
+/** Asks for a new name. */
+export function NameSheet(props: NameProps) {
+  return (
+    <SheetFrame onBack={props.onBack} onClose={props.onClose}>
+      <NamePage {...props} />
+    </SheetFrame>
+  );
+}
+
+/** What is inside a `NameSheet`, as a step of another sheet. */
+export function NamePage({ title, value, onSave, onBack, onClose }: NameProps) {
   const { t } = useI18n();
   const [text, setText] = useState(value);
   const name = text.trim();
@@ -216,7 +270,12 @@ export function NameSheet({
     if (name !== value) afterClosing(() => onSave(name));
   }
   return (
-    <Sheet title={title} onClose={onClose} footer={<Button title={t('common.save')} disabled={!name} onPress={save} />}>
+    <SheetPage
+      title={title}
+      onBack={onBack}
+      onClose={onClose}
+      footer={<Button title={t('common.save')} disabled={!name} onPress={save} />}
+    >
       <Input
         value={text}
         onChangeText={setText}
@@ -227,7 +286,7 @@ export function NameSheet({
         returnKeyType="done"
         onSubmitEditing={save}
       />
-    </Sheet>
+    </SheetPage>
   );
 }
 

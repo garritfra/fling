@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { needsEmailVerification } from '../../lib/emailVerification';
 import { Button } from '../../ui/components';
-import { Alert } from '../../ui/messages';
+import { notify } from '../../ui/confirm';
 import { createStyles, spacing } from '../../ui/theme';
 import { sendVerificationEmail, signOut } from '../auth';
 import { useSession } from '../session';
@@ -37,7 +37,7 @@ export function VerifyEmailScreen() {
     } catch (error) {
       const tooMany = (error as { code?: string }).code === 'auth/too-many-requests';
       const key = tooMany ? 'verifyEmail.tooManyRequests' : authErrorKey(error);
-      Alert.alert(t('verifyEmail.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
+      notify(t('verifyEmail.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(null);
     }
@@ -47,14 +47,14 @@ export function VerifyEmailScreen() {
   async function check() {
     const current = await refreshUser();
     if (current && needsEmailVerification(current)) {
-      Alert.alert(t('verifyEmail.notYetTitle'), t('verifyEmail.notYet'));
+      notify(t('verifyEmail.notYetTitle'), t('verifyEmail.notYet'));
     }
   }
 
   async function send() {
     if (!user) return;
     await sendVerificationEmail(user);
-    Alert.alert(t('verifyEmail.sentTitle'), t('verifyEmail.sent', { email: user.email ?? '' }));
+    notify(t('verifyEmail.sentTitle'), t('verifyEmail.sent', { email: user.email ?? '' }));
   }
 
   return (

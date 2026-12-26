@@ -10,8 +10,8 @@ import { addAlias, createIngredient } from '../../../catalog/api';
 import { useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
 import { Card, KeyboardAvoid, Row, Stepper, type InputRef } from '../../../ui/components';
+import { confirm } from '../../../ui/confirm';
 import { useLayout } from '../../../ui/layout';
-import { Alert } from '../../../ui/messages';
 import { createStyles, spacing } from '../../../ui/theme';
 import { minutesFromText } from '../duration';
 import {
@@ -146,10 +146,12 @@ export function RecipeForm({
   }
 
   function confirmDanger(action: DangerAction) {
-    Alert.alert(action.question, action.detail, [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: action.confirm, style: 'destructive', onPress: () => leave(action.onConfirm) },
-    ]);
+    confirm({
+      title: action.question,
+      text: action.detail,
+      action: action.confirm,
+      onConfirm: () => leave(action.onConfirm),
+    });
   }
 
   return (
@@ -251,18 +253,17 @@ function useUnsavedChanges(snapshot: string, onSave: (() => void) | undefined) {
   const [released, setReleased] = useState(false);
 
   const disablePrevention = usePreventRemove(dirty && !released, ({ repeat }) => {
-    Alert.alert(t('form.unsavedTitle'), t('form.unsavedText'), [
-      { text: t('form.keepEditing'), style: 'cancel' },
-      {
-        text: t('common.discard'),
-        style: 'destructive',
-        onPress: () => {
-          setReleased(true);
-          repeat();
-        },
+    confirm({
+      title: t('form.unsavedTitle'),
+      text: t('form.unsavedText'),
+      cancel: t('form.keepEditing'),
+      action: t('common.discard'),
+      onConfirm: () => {
+        setReleased(true);
+        repeat();
       },
-      ...(onSave ? [{ text: t('common.save'), onPress: onSave }] : []),
-    ]);
+      alternative: onSave && { action: t('common.save'), onPress: onSave },
+    });
   });
 
   /** Leaves the form on purpose, without asking about unsaved changes. */
@@ -375,13 +376,12 @@ function IngredientsPart({
           line={assigned.value}
           catalog={catalog}
           onClose={() => setAssigning(null)}
-          onSave={(target) => {
+          onAssign={(target) => {
             assign(assigned.key, target);
             setAssigning(null);
           }}
-          onOpenArticle={(target, ingredientId) => {
+          onOpenArticle={(ingredientId) => {
             // The assignment closes before the item sheet opens, never two modals on top of each other.
-            assign(assigned.key, target);
             setAssigning(null);
             setOpenedArticle(ingredientId);
           }}

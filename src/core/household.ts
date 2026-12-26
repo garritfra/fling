@@ -18,6 +18,7 @@ import { seedNewHousehold } from './seed';
 import { t, type TranslationKey } from '../i18n/core';
 import { adminsOf } from '../lib/households';
 import { serverErrorText, serverProblem } from '../lib/serverErrors';
+import type { Undo } from '../lib/undo';
 import { commitInBatches, db, fireAndForget, writeAll, type Batch } from './firebase';
 import { newLinkToken } from './linkToken';
 import { householdCollection, householdRef, inviteRef } from './paths';
@@ -179,9 +180,21 @@ export function useOwnInvites(uid: string) {
   return useQuery(`invites:${uid}`, () => query(collection(db, 'invites'), where('createdBy', '==', uid)), Invite);
 }
 
-/** Withdraws an invitation, e.g. because it went to the wrong person. */
-export function revokeInvite(invite: WithId<Invite>): void {
+/**
+ * Withdraws an invitation, e.g. because it went to the wrong person. Undoing brings back the same link, and the short
+ * `code` as long as it is valid.
+ */
+export function revokeInvite(invite: WithId<Invite>, code?: WithId<Invite>): Undo {
   writeAll([invite.id, invite.pair].flatMap((id) => (id ? [(batch: Batch) => void batch.delete(inviteRef(id))] : [])));
+  return () =>
+    writeAll(
+      [invite, code].flatMap((deleted) => {
+        // The security rules reject expired invitations, and with them the whole batch.
+        if (!deleted || deleted.expiresAt.toMillis() <= Date.now()) return [];
+        const { id, ...data } = deleted;
+        return [(batch: Batch) => void batch.set(inviteRef(id), data)];
+      }),
+    );
 }
 
 /** `failed`: it could not be read, `error` says why. */

@@ -90,7 +90,7 @@ export function ArticleSortingRun({
     const close = settling ? () => {} : onClose;
     return (
       // Android's back button leaves here. Only the arrow takes back the last answer.
-      <SheetFrame onClose={onClose} onPressOutside={close}>
+      <SheetFrame onClose={close}>
         <SheetPage
           title={t('items.sort')}
           onBack={onBack}
@@ -105,7 +105,7 @@ export function ArticleSortingRun({
 
   const next = <Button title={remaining > 0 ? t('item.next', { count: remaining }) : t('common.done')} onPress={() => goTo(index + 1)} />;
   return (
-    <SheetFrame onClose={onBack ?? onClose} onPressOutside={onClose}>
+    <SheetFrame onBack={onBack} onClose={onClose}>
       <SheetPage
         title={t('items.sort')}
         subtitle={t('items.sortProgress', { position: index + 1, total: queue.length })}

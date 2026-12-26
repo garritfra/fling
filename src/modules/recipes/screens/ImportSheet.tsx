@@ -6,8 +6,8 @@ import { linkHosts } from '../../../core/webOrigin';
 import { useI18n } from '../../../i18n';
 import { linkFromUrl, screenPath } from '../../../lib/links';
 import { Button, Card, Input, Row } from '../../../ui/components';
+import { notify } from '../../../ui/confirm';
 import { pickFile } from '../../../ui/files';
-import { Alert } from '../../../ui/messages';
 import { Sheet, afterClosing } from '../../../ui/sheets';
 import { createStyles, spacing } from '../../../ui/theme';
 import { ImportError, fetchRecipe, normalizeUrl } from '../importRecipe';
@@ -29,12 +29,25 @@ export function ImportSheet({
 }) {
   const { t } = useI18n();
   const styles = useStyles();
-  const [text, setText] = useState(() => importableText(initialText));
+  const [given] = useState(() => importableText(initialText));
+  const [text, setText] = useState(given);
   const [loading, setLoading] = useState<'text' | 'file' | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The page the error is about, if it can be reported. */
   const [failedPage, setFailedPage] = useState<string | null>(null);
   const [reported, setReported] = useState(false);
+
+  /** Whoever closes the sheet while something is loading no longer wants it. */
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  const deliver: typeof onImported = (result, url) => {
+    if (open.current) onImported(result, url);
+  };
 
   function clearError() {
     setError(null);
@@ -68,12 +81,12 @@ export function ImportSheet({
           if (!(e instanceof ImportError) || e.pageLoaded) setFailedPage(url);
           throw e;
         });
-        onImported({ fromFile: false, recipes: [{ recipe, leftOut: { tags: [], headings: [] } }], unreadable: [] }, url);
+        deliver({ fromFile: false, recipes: [{ recipe, leftOut: { tags: [], headings: [] } }], unreadable: [] }, url);
         return;
       }
       const recipes = recipesFromText(text);
       if (recipes.length === 0) throw new ImportError(t('import.unknownText'));
-      onImported({ fromFile: false, recipes, unreadable: [] });
+      deliver({ fromFile: false, recipes, unreadable: [] });
     });
 
   // Whoever shares something with Fling has already decided to import it.
@@ -92,7 +105,7 @@ export function ImportSheet({
       if (result.recipes.length === 0) {
         throw new ImportError(file.name ? t('import.unknownFile', { name: file.name }) : t('import.unknownUnnamed'));
       }
-      onImported(result);
+      deliver(result);
     });
 
   function report(page: string) {
@@ -100,13 +113,14 @@ export function ImportSheet({
     sendFeedback({ type: 'import', url: page, error: error ?? '' }).catch((e) => {
       console.warn('Page was not reported', e);
       setReported(false);
-      Alert.alert(t('import.notReported'));
+      notify(t('import.notReported'));
     });
   }
 
   return (
     <Sheet
       title={t('import.title')}
+      unsaved={text.trim() !== '' && text !== given}
       onClose={onClose}
       footer={<Button title={t('import.submit')} loading={loading === 'text'} disabled={!text.trim()} onPress={submit} />}
     >
