@@ -17,6 +17,7 @@ import { Invite, type Household, type Person, type WithId } from '../../schema';
 import { seedNewHousehold } from './seed';
 import { t, type TranslationKey } from '../i18n/core';
 import { adminsOf } from '../lib/households';
+import { serverErrorText, serverProblem } from '../lib/serverErrors';
 import { commitInBatches, db, fireAndForget, writeAll, type Batch } from './firebase';
 import { newLinkToken } from './linkToken';
 import { householdCollection, householdRef, inviteRef } from './paths';
@@ -51,19 +52,19 @@ export function createHousehold(
  * Can the household be opened right now? Offline this only works if it was loaded on this device
  * before. Otherwise the app would stay empty after switching.
  */
-export async function canOpenHousehold(householdId: string, uid: string): Promise<boolean> {
+export async function canOpenHousehold(householdId: string, uid: string): Promise<{ canOpen: boolean; error?: unknown }> {
   const people = householdCollection(householdId, 'people');
   try {
     const cached = await getDocsFromCache(people);
-    if (cached.docs.some((person) => person.data().uid === uid)) return true;
+    if (cached.docs.some((person) => person.data().uid === uid)) return { canOpen: true };
   } catch {
     // Nothing cached: the server decides.
   }
   try {
     await getDocsFromServer(people);
-    return true;
-  } catch {
-    return false;
+    return { canOpen: true };
+  } catch (error) {
+    return { canOpen: false, error };
   }
 }
 
@@ -183,15 +184,16 @@ export function revokeInvite(invite: WithId<Invite>): void {
   writeAll([invite.id, invite.pair].flatMap((id) => (id ? [(batch: Batch) => void batch.delete(inviteRef(id))] : [])));
 }
 
-export type InviteProblem = 'offline' | 'unknown' | 'used' | 'expired';
+/** `failed`: it could not be read, `error` says why. */
+export type InviteProblem = 'failed' | 'unknown' | 'used' | 'expired';
 
 /** Reads an invitation, also before signing in if it is a link. Opening it does not use it up. */
-export async function loadInvite(id: string): Promise<{ invite?: WithId<Invite>; problem?: InviteProblem }> {
+export async function loadInvite(id: string): Promise<{ invite?: WithId<Invite>; problem?: InviteProblem; error?: unknown }> {
   let snapshot;
   try {
     snapshot = await getDocFromServer(inviteRef(id));
-  } catch {
-    return { problem: 'offline' };
+  } catch (error) {
+    return { problem: 'failed', error };
   }
   const parsed = Invite.safeParse(snapshot.data());
   if (!snapshot.exists() || !parsed.success) return { problem: 'unknown' };
@@ -202,11 +204,10 @@ export async function loadInvite(id: string): Promise<{ invite?: WithId<Invite>;
 }
 
 const problemKeys = {
-  offline: 'join.offline',
   unknown: 'join.unknownCode',
   used: 'join.usedCode',
   expired: 'join.expiredCode',
-} as const satisfies Record<InviteProblem, TranslationKey>;
+} as const satisfies Record<Exclude<InviteProblem, 'failed'>, TranslationKey>;
 
 /** The message is shown to the user and is already translated. */
 export class JoinError extends Error {}
@@ -216,7 +217,8 @@ export class JoinError extends Error {}
  * (`households`) are kept.
  */
 export async function joinHousehold(id: string, uid: string, households: WithId<Household>[]): Promise<string> {
-  const { invite, problem } = await loadInvite(id);
+  const { invite, problem, error } = await loadInvite(id);
+  if (problem === 'failed') throw new JoinError(serverErrorText(error));
   if (problem || !invite) throw new JoinError(t(problemKeys[problem ?? 'unknown']));
   if (households.some((h) => h.id === invite.householdId)) {
     throw new JoinError(t('join.alreadyMember'));
@@ -228,8 +230,10 @@ export async function joinHousehold(id: string, uid: string, households: WithId<
   batch.update(inviteRef(id), { usedAt });
   try {
     await batch.commit();
-  } catch {
-    throw new JoinError(t('join.rejected'));
+  } catch (commitError) {
+    // The security rules check the invitation once more, e.g. whether the person who sent it is still a member.
+    const denied = serverProblem(commitError) === 'denied';
+    throw new JoinError(denied ? t('join.rejected') : serverErrorText(commitError));
   }
   // Not in the batch: it may be withdrawn or used already, which must not keep anyone from joining.
   if (invite.pair) fireAndForget(updateDoc(inviteRef(invite.pair), { usedAt }));

@@ -6,8 +6,9 @@ import { householdCollection } from '../../core/paths';
 import { webOrigin } from '../../core/webOrigin';
 import { currentLanguage } from '../../i18n/core';
 import { recipePath, viewPath } from '../../lib/links';
+import { serverProblem } from '../../lib/serverErrors';
 import type { Undo } from '../../lib/undo';
-import { toSharedRecipe } from './sharing';
+import { fitsOnPage, toSharedRecipe } from './sharing';
 
 /** Sharing recipes by link. The public page comes from the Cloud Functions, see functions/src/pages. */
 
@@ -20,6 +21,9 @@ export const recipeLink = (id: string) => webOrigin + recipePath(id);
 
 /** The same page under an address that the Android app does not open itself. */
 export const pageLink = (id: string) => webOrigin + viewPath(id);
+
+/** The security rules would reject the page. */
+export class RecipeTooLongError extends Error {}
 
 /** Puts the recipe as it is now on its page. */
 function publishing(householdId: string, recipe: WithId<Recipe>, share: RecipeShare): (batch: Batch) => void {
@@ -35,6 +39,7 @@ function publishing(householdId: string, recipe: WithId<Recipe>, share: RecipeSh
  * Creates the link of a recipe, or updates its page. Requires a connection: the link must work as soon as it is sent.
  */
 export async function shareRecipe(householdId: string, recipe: WithId<Recipe>, personId: string): Promise<RecipeShare> {
+  if (!fitsOnPage(toSharedRecipe(recipe, currentLanguage()))) throw new RecipeTooLongError();
   const share: RecipeShare = { id: recipe.share?.id ?? newLinkToken(), sharedAt: Timestamp.now(), sharedBy: personId };
   await commitInBatches([publishing(householdId, recipe, share)]);
   return share;
@@ -52,14 +57,13 @@ export function restorePages(householdId: string, recipes: WithId<Recipe>[]): vo
   writeAll(recipes.flatMap((recipe) => (recipe.share ? [publishing(householdId, recipe, recipe.share)] : [])));
 }
 
-/** Reads a shared recipe, also without being signed in. */
-export async function loadSharedRecipe(id: string): Promise<{ recipe?: SharedRecipe; problem?: 'offline' | 'gone' }> {
+/** Reads a shared recipe, also without being signed in. `failed`: it could not be read, `error` says why. */
+export async function loadSharedRecipe(id: string): Promise<{ recipe?: SharedRecipe; problem?: 'failed' | 'gone'; error?: unknown }> {
   try {
     const parsed = SharedRecipe.safeParse((await getDocFromServer(sharedRef(id))).data());
     return parsed.success ? { recipe: parsed.data } : { problem: 'gone' };
   } catch (error) {
     // The security rules reject links that no longer work.
-    const denied = String((error as { code?: string }).code).endsWith('permission-denied');
-    return { problem: denied ? 'gone' : 'offline' };
+    return serverProblem(error) === 'denied' ? { problem: 'gone' } : { problem: 'failed', error };
   }
 }

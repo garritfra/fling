@@ -28,6 +28,18 @@ export function toSharedRecipe(recipe: Recipe, language: Language): SharedRecipe
   };
 }
 
+/** Whether the page keeps to the limits in `firestore.rules`. */
+export function fitsOnPage({ name, description = '', totalTime = '', source = '', ingredients, steps }: SharedRecipe): boolean {
+  return (
+    name.length <= 500 &&
+    description.length <= 10_000 &&
+    totalTime.length <= 50 &&
+    source.length <= 2_000 &&
+    ingredients.length <= 300 &&
+    steps.length <= 300
+  );
+}
+
 export function fromSharedRecipe(shared: SharedRecipe): SchemaOrgRecipe {
   const { name, description, totalTime, servings, ingredients, steps, source } = shared;
   return {

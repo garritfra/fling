@@ -349,7 +349,7 @@ export async function fetchRecipe(url: string): Promise<SchemaOrgRecipe> {
     html = await response.text();
   } catch (error) {
     if (error instanceof ImportError) throw error;
-    throw new ImportError(t('import.offline'), false);
+    throw new ImportError(t(controller.signal.aborted ? 'import.timeout' : 'import.unreachable'), false);
   } finally {
     clearTimeout(timeout);
   }

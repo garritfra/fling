@@ -146,7 +146,21 @@ describe('Loading a page', () => {
     vi.stubGlobal('fetch', async () => new Response('<html></html>'));
     await expect(fetchRecipe(url)).rejects.toMatchObject({ pageLoaded: true });
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Network request failed')));
-    await expect(fetchRecipe(url)).rejects.toMatchObject({ pageLoaded: false });
+    await expect(fetchRecipe(url)).rejects.toMatchObject({ pageLoaded: false, message: expect.stringContaining('connection') });
+  });
+
+  it('says when the page takes too long', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) =>
+      new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(new Error('Aborted')))),
+    );
+    const result = expect(fetchRecipe('https://example.com/soup')).rejects.toMatchObject({
+      pageLoaded: false,
+      message: expect.stringContaining('too long'),
+    });
+    await vi.runAllTimersAsync();
+    await result;
+    vi.useRealTimers();
   });
 });
 
