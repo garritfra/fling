@@ -165,14 +165,10 @@ The workflow is skipped until this one-time setup is done:
 4. `EAS_PROJECT_ID=<project-id> npx eas-cli build --profile development --platform android`, register the
    keystore's SHA-1 in the dev Firebase project (see above) and install the build on the phone.
 
-`.github/workflows/preview-web.yml` does the same for the web app: it comments an address that works in any browser,
-also with the dev Firebase project. One-time setup:
-
-1. `npx firebase init hosting:github --project dev` creates a service account. Store its key as the secret
-   `FIREBASE_SERVICE_ACCOUNT_DEV` and discard the workflow files and changes to `firebase.json` the command makes.
-2. Give the service account the role “Firebase Authentication Admin”, so that Google Sign-In is allowed on the
-   addresses of the previews.
-3. `gh variable set WEB_PREVIEWS --body true`
+`.github/workflows/preview-web.yml` does the same for the web app: it comments an address that works in any browser.
+It needs no setup, because it uses the service account that also deploys the web app. **These previews run against the
+prod Firebase project:** you sign in with your real account and change real data. Changed rules and functions are not
+deployed.
 
 ## Crash reports
 
