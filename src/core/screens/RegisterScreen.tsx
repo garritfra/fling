@@ -1,12 +1,15 @@
+import { router } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useRef, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { Pressable, ScrollView, Text } from 'react-native';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components';
 import { notify } from '../../ui/confirm';
+import { signInWithLists } from '../../modules/checklists/shareApi';
 import { createStyles, spacing } from '../../ui/theme';
 import { registerWithEmail, VerificationEmailError } from '../auth';
+import { useSession } from '../session';
 import { PrivacyLink } from './PrivacyLink';
 import { WaitingLink } from './WaitingLink';
 
@@ -16,6 +19,8 @@ export function RegisterScreen() {
   const { t } = useI18n();
   const styles = useStyles();
   const headerHeight = useHeaderHeight();
+  const { status, refreshUser } = useSession();
+  const guest = status === 'guest';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,12 +29,18 @@ export function RegisterScreen() {
   const passwordInput = useRef<InputRef>(null);
   const complete = !!name.trim() && !!email.trim() && password.length >= MIN_PASSWORD_LENGTH;
 
+  const onMoveFailed = () => notify(t('shareList.moveFailed'), t('shareList.moveFailedText'));
+
   // The root layout shows the screen for confirming the address as soon as the account exists.
   async function submit() {
     if (!complete || busy) return;
     setBusy(true);
     try {
-      await registerWithEmail(name, email, password);
+      await signInWithLists(
+        () => registerWithEmail(name, email, password),
+        refreshUser,
+        onMoveFailed,
+      );
     } catch (error) {
       if (error instanceof VerificationEmailError) {
         notify(t('verifyEmail.notSentTitle'), t('verifyEmail.notSent'));
@@ -87,6 +98,12 @@ export function RegisterScreen() {
         />
         <Text style={styles.muted}>{t('register.passwordHint', { min: MIN_PASSWORD_LENGTH })}</Text>
         <Button title={t('register.submit')} loading={busy} disabled={!complete} onPress={submit} />
+        {/* Guests of a list come here directly. With Google, it takes no form. */}
+        {guest && (
+          <Pressable accessibilityRole="button" disabled={busy} hitSlop={8} onPress={() => router.push('/sign-in')}>
+            <Text style={styles.link}>{t('register.haveAccount')}</Text>
+          </Pressable>
+        )}
         <PrivacyLink />
       </ScrollView>
     </KeyboardAvoid>
@@ -98,4 +115,5 @@ const useStyles = createStyles((colors) => ({
   content: { padding: spacing.xl, gap: spacing.m },
   text: { fontSize: 16, color: colors.text, lineHeight: 22 },
   muted: { color: colors.muted },
+  link: { color: colors.primary, textAlign: 'center', paddingVertical: spacing.s },
 }));

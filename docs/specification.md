@@ -27,11 +27,11 @@ Deliberately not part of the project (until further notice):
 - Fixed meal slots (breakfast/lunch/dinner)
 - A global food database
 - Automatic assignment of labels or pantry status (label suggestions are a possible later stage)
-- Due dates, reminders, assigned people and templates for the lists that are not for shopping, and lists that only some members can see (see 6.9)
+- Due dates, reminders, assigned people and templates for the lists that are not for shopping, lists that only some members can see, and sharing the shopping list outside of the household (see 6.9)
 - Recipes invented freely by AI
 - A plugin system with dynamically loaded modules
 - Rewards for inviting others, public profiles, ratings or a feed of recipes
-- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2), for deleting households without members (see 6.1) and for the public pages (see 6.8)
+- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2), for deleting households without members (see 6.1) and for the public pages and the links of lists (see 6.8)
 
 ## 3. Architecture decisions
 
@@ -56,10 +56,10 @@ Deliberately not part of the project (until further notice):
 
 These rules apply to the core and every module:
 
-1. **Everything lives under `households/{householdId}/`.** No data across households except invitations, recipes shared by link (see 6.8) and feedback to the developers.
-   Feedback contains nothing from the household. A shared recipe is a copy that says nothing about it.
+1. **Everything lives under `households/{householdId}/`.** No data across households except invitations, recipes and lists shared by link (see 6.8 and 6.9) and feedback to the developers.
+   Feedback contains nothing from the household. A shared recipe is a copy that says nothing about it. A shared list stays in its household, and others get access to it alone.
 2. **Entries are appended, totals and states are computed.** Amounts on the shopping list, balances and progress are never stored as a jointly edited field. New documents never collide offline.
-3. **Modules refer to people (`personId`), never directly to accounts (`uid`).**
+3. **Modules refer to people (`personId`), never directly to accounts (`uid`).** The only exception: whoever joined a shared list by link is no person of the household. Their entries carry the `uid` they first joined with (see 6.9).
 4. **Modules do not change data of other modules.** The only exception: the shopping list provides a defined function for adding entries, which recipes and the meal plan use (see 6.2).
    The one-time import from the old app (see 6.6) is not a module and creates items, entries and recipes directly.
 5. **Everything that comes from outside (link, text or file import, n8n) is reviewed before it is saved.** It starts as a draft, except for a file or text with several recipes: these share one review and are then saved directly, with undo (see 6.3). Anything created by hand and the user's own templates from the old app are saved directly, as is what the user asks an assistant to add (see 6.7) and a recipe shared by link, which is shown in full before (see 6.8).
@@ -84,6 +84,7 @@ households/{householdId}
 invites/{code}                   // the ID is a short code or the long token of a link
 sharedRecipes/{id}               // public page of a recipe (see 6.8)
 sharedRecipes/{id}/private/owner // householdId and recipeId, only for members
+listLinks/{token}                // where the link of a list leads (see 6.9)
 feedback/{id}                    // feedback to the developers (see 6.1)
 stats/{YYYY-MM}                  // how many links were created and used (see 6.8), only for the Cloud Functions
 maintainers/{uid}                // who is notified about feedback, created by hand, only for the Cloud Functions
@@ -160,6 +161,26 @@ interface ShoppingItem {
 interface Checklist {          // in the UI: "list" (see 6.9)
   name: string;
   createdAt: Timestamp;
+  share?: ListShare;           // stays after sharing has ended, for the names in the entries
+}
+
+interface ListShare {
+  householdId: string;         // guests find the list with a query across households
+  sharedBy: string;            // personId
+  link?: string;               // token; missing if nobody else can join
+  members: Record<string, string>;     // personId -> name, because guests cannot read the people
+  guests: Record<string, ListGuest>;   // by uid, also those who no longer have access
+  guestUids: string[];         // who has access, basis of the security rules
+}
+
+interface ListGuest {
+  id: string;                  // the uid they first joined with; the same on all of their devices
+  name: string;
+  account: boolean;            // false: only gave a name
+  link: string;                // the link they joined with
+  handover?: string;           // key with which their new account can take their place
+  from?: string;               // the uid whose place this account took, with that key
+  key?: string;
 }
 
 interface ChecklistItem {
@@ -193,6 +214,14 @@ interface Invite {
   pair?: string;               // the code of a link and the other way around: using one uses up both
   householdName?: string;      // both only for links: what the invitation says
   inviterName?: string;
+}
+
+interface ListLink {           // all that is known before joining
+  householdId: string;
+  checklistId: string;
+  listName: string;
+  inviterName: string;
+  guests: { id: string; name: string }[];  // those without an account, to come back on another device
 }
 
 interface Feedback {
@@ -242,6 +271,8 @@ Joining by invitation: a non-member may only add their own `uid` to `memberUids`
 
 Links contain a random token of about 122 bits, so having it is enough to read an invitation or a shared recipe without an account. A shared recipe can only be read as long as the recipe in the household names this link (`share.id`). Nobody can list them.
 
+The link of a list works the same way: it can be read as long as the list names it (`share.link`). With it, a signed-in user (also an anonymous one) may enter themselves, and only themselves, in `share.guests` and `share.guestUids`. Those in `guestUids` can read this list and its entries, add entries, check off all of them and change or delete their own. Everything else in the household stays closed to them.
+
 Only admins may remove others from `memberUids` or change `adminUids`. Only the last member leaving may set `deletedAt`.
 
 ## 6. Features
@@ -268,7 +299,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - The people themselves are kept in Firestore (guests with `removedAt`), so that their entries still show their name. Anyone who joins again gets their previous person back.
 - Modules (e.g. recipes) are turned on and off per household in the Household tab (`activeModules`).
 - **Settings:** What belongs to the device or the account rather than to a household is on its own screen, opened with the gear icon in the Household tab: language, notifications, signing out, feedback, the privacy policy, the import from the old app and deleting the account.
-- **Deleting the account:** The settings offer it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay, and links to recipes they shared stop working. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
+- **Deleting the account:** The settings offer it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay, and links to recipes they shared stop working. They leave the lists that others shared with them, and their name is removed there. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
 - **Privacy policy:** `PRIVACY.md` is the only source, in English and German. The app shows the part in its language on its own screen, opened from the settings and from the screens for signing in and creating an account. Signing in does not ask to agree to it, it only informs. The screen needs no account, so https://fling-list.web.app/privacy is the public address for Google Play.
 - **Language:** The UI is available in English and German, switchable in the settings. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.
 - **Feedback:** The app offers it where something is missing or broken, and never asks for it on its own: no pop-ups, no ratings, no floating button.
@@ -461,7 +492,7 @@ Assistants on the phone, such as Gemini, can use the app through Android AppFunc
 
 ### 6.8 Sharing by link
 
-Fling spreads when someone gets something useful from it. That is why everything that is shared works for the recipient first, without an account, and only then leads to the app.
+Fling spreads when someone gets something useful from it. That is why everything that is shared works for the recipient first, without an account, and only then leads to the app. This also applies to lists (see 6.9).
 
 **Sharing a recipe**
 
@@ -480,7 +511,7 @@ Fling spreads when someone gets something useful from it. That is why everything
 
 **Links and the app**
 
-- The Android app opens `/r/` and `/join/` directly, everything else on this address stays in the browser. The page itself is also at `/view/{id}`, which the app does not open.
+- The Android app opens `/r/`, `/join/`, `/l/` and `/lists/` directly, everything else on this address stays in the browser. The page itself is also at `/view/{id}`, which the app does not open.
 - If the app has to be installed first, Google Play hands the link over to it.
 - `/about` explains Fling to those who come across it. It is the only page for search engines.
 
@@ -500,8 +531,28 @@ To-dos, packing lists, movies to watch: lists with their own entries that have n
 - Checking off, “Done” with “Clear done”, the mark “New”, selecting several, sending as text, undo and offline use work as on the shopping list.
 - “Put all back” brings all done entries back at once, e.g. to use a packing list again.
 - Rename and delete are in the menu “⋮”. Deleting a list deletes its entries, with undo.
-- Everyone in the household sees all lists. Additions are not reported by push notification: a packing list that grows over an evening would alert the others again and again.
+- Everyone in the household sees all lists. A single list can also be shared with others, see below. Additions are not reported by push notification: a packing list that grows over an evening would alert the others again and again.
 - The lists are part of the Lists tab and cannot be turned off (no entry in `activeModules`). Assistants (see 6.7) do not know them.
+
+#### Sharing a list
+
+A party, a trip, a present: some lists are for people who have no business in the household. A link lets them use this one list, without an account and without the app.
+
+![Sharing a list, joining with a name, and the list as a guest sees it](screenshots/list-sharing.png)
+
+- **Sharing:** “Share list” in the menu “⋮” sends a link. Everyone who has it can join until it is turned off, so one link in a group chat is enough. It leads to the web app, where a name is all it takes. Those with an account are recognized and find the list under “Shared with you” in the sheet with all lists.
+- **Guests** add entries, check off all of them and put them back, and change or delete their own. Renaming, “Clear done”, deleting the list and everything about sharing is up to the household. Every member can do that, not only the one who shared it.
+- **Who is who:** on a shared list, a name at the end of each row says who added the entry or, once it is done, who checked it off. Nothing is shown for one's own. The line below the title says with whom the list is shared and opens the people.
+- **Guests see** the list and the names of everyone who uses it, which includes the members of the household. They see nothing else of the household, not even its name.
+- **Ending it:** turning off the link keeps those who are in. Turning it on creates a new one. Removing someone also turns off the link, otherwise they could come right back. “Stop sharing” does both for everyone. Removing and stopping can be undone. The entries and their names stay.
+- **Leaving:** guests can leave a list, but only come back with a link.
+- **Without an account**, a guest only has the list in this browser. There are no tabs, only a line at the bottom that offers an account. Creating one or signing in to an existing one takes the lists and entries along, even if the link has been turned off since. On another device, the page of the link asks “Are you on this list already?” and offers the names. Whoever has the link is trusted with this: they could pass themselves off as another guest without an account, but not as someone who has one.
+- The shopping list cannot be shared this way. It consists of the items, labels and shops of the household, and for shopping together there are households.
+
+#### Addresses
+
+- Each list has its own address, `/lists/{id}`. In the browser, reloading stays on the list, and the title of the tab says which one it is. `/` is the shopping list.
+- The address opens the list for those who can use it anyway, also if it is in another one of their households. For everyone else, it only says that they cannot open the list, not whether it exists. Joining takes the link, `/l/{token}`.
 
 ## 7. Recipe format
 

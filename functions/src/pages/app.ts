@@ -1,4 +1,4 @@
-import { joinPath, playReferrer, recipePath, webHosts, type FlingLink } from '../../../src/lib/links.js';
+import { playReferrer, publicPath, webHosts, type FlingLink } from '../../../src/lib/links.js';
 
 /** The Android app per Firebase project, as in app.config.ts. */
 const PRODUCTION = 'fling-list';
@@ -15,9 +15,8 @@ export function playUrl(link: FlingLink | undefined, medium: string): string {
 
 /** Opens the app on Android if it is installed, otherwise its page on Google Play. */
 export function intentUrl(link: FlingLink, medium: string): string {
-  const path = link.type === 'recipe' ? recipePath(link.id) : joinPath(link.code);
   const fallback = encodeURIComponent(playUrl(link, medium));
-  return `intent:/${path}#Intent;scheme=fling;package=${packageName};S.browser_fallback_url=${fallback};end`;
+  return `intent:/${publicPath(link)}#Intent;scheme=fling;package=${packageName};S.browser_fallback_url=${fallback};end`;
 }
 
 export const isAndroid = (userAgent: string) => /Android/.test(userAgent);

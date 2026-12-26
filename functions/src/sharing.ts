@@ -1,5 +1,6 @@
 import { FieldValue, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
-import type { SharedRecipeOwner } from '../../schema/index.js';
+import type { ListLink, ListShare, SharedRecipeOwner } from '../../schema/index.js';
+import { returningGuests } from '../../src/modules/checklists/sharing.js';
 
 /** What `stats/{month}` counts. Only numbers, nothing about who or what. */
 type Count = 'linksCreated' | 'recipesSaved' | 'invitationsUsed';
@@ -39,6 +40,37 @@ export async function onRecipeChange(
   if (oldId && oldId !== newId) await deleteUnusedPage(db, oldId, householdId, recipeId);
   if (newId && !oldId && before.exists) await count(db, 'linksCreated');
   if (!before.exists && after.get('fromLink')) await count(db, 'recipesSaved');
+}
+
+/**
+ * The link of a list has its own document, because whoever opens it cannot read the list yet. As with recipes, the list
+ * decides whether the link works.
+ */
+export async function onListChange(
+  db: Firestore,
+  { before, after }: Change,
+  { householdId, checklistId }: { householdId: string; checklistId: string },
+): Promise<void> {
+  const list = db.doc(`households/${householdId}/checklists/${checklistId}`);
+  const links = new Set([before.get('share.link'), after.get('share.link')].filter((link) => typeof link === 'string'));
+  for (const link of links) {
+    const ref = db.doc(`listLinks/${link}`);
+    await db.runTransaction(async (transaction) => {
+      const [linkDoc, current] = await transaction.getAll(ref, list);
+      const data = linkDoc.data() as ListLink | undefined;
+      // A list can name any link, but only its own changes with it.
+      if (data?.householdId !== householdId || data.checklistId !== checklistId) return;
+      const share: ListShare | undefined = current.get('share');
+      if (share?.link !== link) {
+        transaction.delete(ref);
+        return;
+      }
+      const listName = String(current.get('name')).slice(0, 500);
+      const guests = returningGuests(share);
+      if (listName === data.listName && JSON.stringify(guests) === JSON.stringify(data.guests)) return;
+      transaction.update(ref, { listName, guests });
+    });
+  }
 }
 
 export async function onInviteChange(db: Firestore, id: string, { before, after }: Change): Promise<void> {

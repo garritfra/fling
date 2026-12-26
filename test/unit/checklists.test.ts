@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Checklist, ChecklistItem, WithId } from '../../schema';
 import { addChecklistItem, createChecklist, deleteChecklist, setItemsChecked } from '../../src/modules/checklists/api';
-import { entryText, openCounts, splitEntries } from '../../src/modules/checklists/entries';
+import { entryText, openCounts, sortLists, splitEntries } from '../../src/modules/checklists/entries';
 
 const written = new Map<string, object>();
 let nextId = 0;
@@ -23,6 +23,8 @@ vi.mock('../../src/core/firebase', () => ({
     writes.forEach((write) => write(batch));
   },
 }));
+// Sharing has its own test.
+vi.mock('../../src/modules/checklists/shareApi', () => ({ restoreListLink: () => {} }));
 
 const at = (millis: number) => ({ toMillis: () => millis });
 const item = (id: string, more: Partial<ChecklistItem> = {}): WithId<ChecklistItem> => ({
@@ -64,6 +66,11 @@ describe('Entries of a list', () => {
 
 describe('Lists', () => {
   beforeEach(() => written.clear());
+
+  it('are sorted by when they were created', () => {
+    const list = (id: string, millis: number): WithId<Checklist> => ({ id, name: id, createdAt: at(millis) });
+    expect(ids(sortLists([list('c', 2), list('b', 1), list('a', 2)]))).toEqual(['b', 'a', 'c']);
+  });
 
   it('are created with their entries in separate collections', () => {
     const id = createChecklist('h1', ' To do ');

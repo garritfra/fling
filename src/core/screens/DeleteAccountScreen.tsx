@@ -4,6 +4,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useI18n } from '../../i18n';
 import { deleteLegacyData } from '../../legacy/api';
 import { authErrorKey } from '../../lib/authErrors';
+import { leaveSharedLists } from '../../modules/checklists/shareApi';
 import { Button, Input, KeyboardAvoid } from '../../ui/components';
 import { confirm, notify } from '../../ui/confirm';
 import { showToast } from '../../ui/messages';
@@ -27,7 +28,10 @@ export function DeleteAccountScreen() {
   async function submit() {
     setDeleting(true);
     try {
-      const done = await deleteAccount(user, password, deleteLegacyData);
+      const done = await deleteAccount(user, password, async (uid) => {
+        await deleteLegacyData(uid);
+        await leaveSharedLists(uid);
+      });
       if (done) showToast(t('account.deleted'), true);
     } catch (error) {
       const key = error instanceof IncompleteDeletionError ? 'account.deleteIncomplete' : authErrorKey(error);

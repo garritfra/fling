@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Ground rule: everything lives under households/{householdId}/. Whoever is in memberUids has access.
-// The only data across households: invites/{code}, sharedRecipes/{id} and feedback/{id}.
+// The only exception is a single list that is shared by link: whoever is in its share.guestUids can use it.
+// The only data across households: invites/{code}, sharedRecipes/{id}, listLinks/{token} and feedback/{id}.
 //
 // For a transition period, the rules of the previous Flutter app (0.11.x) also apply, so that its
 // users can still get to their lists. Everything related is called "legacy" and only affects
@@ -146,6 +147,112 @@ service cloud.firestore {
       match /{collection}/{document=**} {
         allow read, write: if isMember(hid);
       }
+
+      // Lists shared by link. Members already have all rights through the rule above.
+      match /checklists/{id} {
+        // Listing them is only allowed across all households, see below.
+        allow get: if signedIn() && request.auth.uid in resource.data.share.guestUids;
+        allow update: if signedIn()
+          && onlyChanges(['share'])
+          && (joinsList(resource.data.share, request.resource.data.share)
+              || changesOwnPlace(resource.data.share, request.resource.data.share)
+              || leavesList(resource.data.share, request.resource.data.share));
+      }
+
+      // Guests add entries, check off any of them, and change and delete their own. Everything else is up to the
+      // household.
+      match /checklistItems/{item} {
+        function shareOf(checklistId) {
+          return get(/databases/$(database)/documents/households/$(hid)/checklists/$(checklistId)).data.share;
+        }
+        function isGuest(checklistId) {
+          return signedIn() && request.auth.uid in shareOf(checklistId).guestUids;
+        }
+        // Who the guest is in the entries.
+        function ownId(checklistId) {
+          return shareOf(checklistId).guests[request.auth.uid].id;
+        }
+        function isEntryText(text) {
+          return text is string && text.size() > 0 && text.size() <= 2000;
+        }
+
+        allow read: if isGuest(resource.data.checklistId);
+        // Also brings back an own entry with "Undo".
+        allow create: if isGuest(request.resource.data.checklistId)
+          && request.resource.data.keys().hasOnly(['checklistId', 'text', 'checkedAt', 'checkedBy', 'createdAt', 'createdBy', 'restored'])
+          && isEntryText(request.resource.data.text)
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdBy == ownId(request.resource.data.checklistId);
+        allow update: if isGuest(resource.data.checklistId)
+          && ((onlyChanges(['checkedAt', 'checkedBy'])
+                && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['checkedBy'])
+                    || request.resource.data.checkedBy == ownId(resource.data.checklistId)))
+              || (onlyChanges(['text'])
+                && isEntryText(request.resource.data.text)
+                && resource.data.createdBy == ownId(resource.data.checklistId)));
+        allow delete: if isGuest(resource.data.checklistId) && resource.data.createdBy == ownId(resource.data.checklistId);
+      }
+    }
+
+    // The lists that others share with the user, whichever household they are in.
+    match /{path=**}/checklists/{id} {
+      allow list: if signedIn() && request.auth.uid in resource.data.share.guestUids;
+    }
+
+    // `before` and `after` are the `share` of a list, see `ListShare` in the schema.
+    function changesOnlyGuest(before, after, uids) {
+      return after.guests.diff(before.guests).affectedKeys().hasOnly(uids);
+    }
+
+    function isGuestEntry(guest) {
+      return guest.keys().hasOnly(['id', 'name', 'account', 'link', 'handover', 'from', 'key'])
+        && guest.id is string
+        && guest.name is string && guest.name.size() > 0 && guest.name.size() <= 100
+        && guest.account is bool
+        && guest.link is string && guest.link.size() <= 64;
+    }
+
+    // Whoever has the link adds themselves at the end, and nobody else. They are someone new, or the same guest as on
+    // another device. Only guests without an account can be chosen that way, since nothing else identifies them.
+    // `from`: a guest without an account has signed in. Their account takes over the place, also without the link.
+    function joinsList(before, after) {
+      let uid = request.auth.uid;
+      let guest = after.guests[uid];
+      return after.diff(before).affectedKeys().hasOnly(['guests', 'guestUids'])
+        && before.guestUids.size() < 200
+        && !(uid in before.guestUids)
+        && after.guestUids == before.guestUids.concat([uid])
+        && changesOnlyGuest(before, after, [uid])
+        && isGuestEntry(guest)
+        && (('from' in guest)
+            ? guest.from in before.guestUids
+              && before.guests[guest.from].handover == guest.key
+              && before.guests[guest.from].id == guest.id
+            : guest.link == before.link
+              && (guest.id == uid || before.guests[guest.id].account == false));
+    }
+
+    // Their name, whether they have an account by now, and handing over their place.
+    function changesOwnPlace(before, after) {
+      let uid = request.auth.uid;
+      return after.diff(before).affectedKeys().hasOnly(['guests'])
+        && uid in before.guestUids
+        && changesOnlyGuest(before, after, [uid])
+        && isGuestEntry(after.guests[uid])
+        && after.guests[uid].id == before.guests[uid].id;
+    }
+
+    // On all devices. When deleting the account, the name goes as well.
+    function leavesList(before, after) {
+      let uid = request.auth.uid;
+      let own = [uid, before.guests[uid].id];
+      let guests = after.guests.diff(before.guests);
+      return after.diff(before).affectedKeys().hasOnly(['guests', 'guestUids'])
+        && uid in before.guestUids
+        && after.guestUids == before.guestUids.removeAll(own)
+        && guests.affectedKeys().hasOnly(own)
+        && guests.addedKeys().size() == 0
+        && guests.changedKeys().size() == 0;
     }
 
     // Optional text up to a maximum length.
@@ -201,6 +308,29 @@ service cloud.firestore {
         && !('usedAt' in resource.data)
         && request.auth.uid in getAfter(householdPath(resource.data.householdId)).data.memberUids;
       allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+    }
+
+    // What the link of a list says before someone joins. The list decides whether the link works: as soon as it is
+    // deleted or no longer names this link, nobody can read it anymore. A Cloud Function removes what is left.
+    function isListLink(link) {
+      return link.keys().hasOnly(['householdId', 'checklistId', 'listName', 'inviterName', 'guests'])
+        && 'listName' in link
+        && isText(link, 'listName', 500)
+        && 'inviterName' in link
+        && isText(link, 'inviterName', 200)
+        && link.checklistId is string
+        && link.guests is list
+        && isMember(link.householdId);
+    }
+
+    match /listLinks/{token} {
+      // No list: only who has the link finds it.
+      allow get: if get(/databases/$(database)/documents/households/$(resource.data.householdId)/checklists/$(resource.data.checklistId)).data.share.link == token;
+      allow create: if isLinkToken(token) && isListLink(request.resource.data);
+      // Never leads to another list, otherwise anyone who has the link could take it over.
+      allow update: if isListLink(request.resource.data)
+        && request.resource.data.householdId == resource.data.householdId
+        && request.resource.data.checklistId == resource.data.checklistId;
     }
 
     // Recipes shared by link. The recipe in the household decides whether the link works: as soon as it is deleted or

@@ -2,7 +2,7 @@
  * Data model of the household app, the single source of truth.
  *
  * All documents live under `households/{householdId}/` (exceptions: `invites/{code}`, `sharedRecipes/{id}`,
- * `feedback/{id}`).
+ * `listLinks/{token}`, `feedback/{id}`).
  * Firestore timestamps are checked structurally so that the schema stays independent of the
  * Firebase SDK (app, tests, later n8n).
  */
@@ -194,9 +194,48 @@ export type ShoppingItem = z.infer<typeof ShoppingItem>;
 // the catalog. In the UI, they are simply "lists".
 // ---------------------------------------------------------------------------
 
+/** A device or account that got to a shared list with its link. It keeps its name after leaving, for the entries. */
+export const ListGuest = stored(
+  z.object({
+    /** Who it is in the entries: the uid they first joined with. Without an account, several devices can be one guest. */
+    id: z.string(),
+    name: z.string(),
+    /** Without one, the guest only gave a name. */
+    account: z.boolean(),
+    /** The token they came with, to recognize them when they open the same link again. */
+    link: z.string(),
+    /** Only while a guest without an account signs in: lets their account take over the place (`from`, `key`). */
+    handover: z.string().optional(),
+    from: z.string().optional(),
+    key: z.string().optional(),
+  }),
+);
+export type ListGuest = z.infer<typeof ListGuest>;
+
+/** Everything about sharing a list with people outside of the household. Guests can read it. */
+export const ListShare = stored(
+  z.object({
+    /** For the guests: where the list and its entries are. */
+    householdId: z.string(),
+    /** personId */
+    sharedBy: z.string(),
+    /** `listLinks/{link}`. Whoever opens it can join. Missing while it is turned off. */
+    link: z.string().optional(),
+    /** Names of the household's members by personId. Guests cannot read `people`. */
+    members: z.record(z.string(), z.string()),
+    /** By uid, also those who have left. */
+    guests: z.record(z.string(), ListGuest),
+    /** Who has access, the basis of the security rules. */
+    guestUids: z.array(z.string()),
+  }),
+);
+export type ListShare = z.infer<typeof ListShare>;
+
 export const Checklist = stored(
   z.object({
     name: z.string(),
+    /** Stays after sharing has ended, because entries of guests keep their names. */
+    share: ListShare.optional(),
     createdAt: timestamp,
   }),
 );
@@ -208,16 +247,30 @@ export const ChecklistItem = stored(
     /** As typed: neither amounts nor items are recognized. */
     text: z.string(),
     checkedAt: timestamp.nullable().optional(),
-    /** personId */
+    /** personId, or the id of a `ListGuest` */
     checkedBy: z.string().optional(),
     createdAt: timestamp,
-    /** personId */
+    /** personId, or the id of a `ListGuest` */
     createdBy: z.string(),
     /** Brought back with "Undo", so it is not new to the others. */
     restored: z.boolean().optional(),
   }),
 );
 export type ChecklistItem = z.infer<typeof ChecklistItem>;
+
+/**
+ * `listLinks/{token}`: what the link of a list says before someone joins. Anyone who has it can read it, as long as
+ * the list names this link.
+ */
+export const ListLink = z.object({
+  householdId: z.string(),
+  checklistId: z.string(),
+  listName: z.string(),
+  inviterName: z.string(),
+  /** Those without an account, to choose oneself on another device. Kept up to date by a Cloud Function. */
+  guests: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+});
+export type ListLink = z.infer<typeof ListLink>;
 
 /** A document plus its Firestore ID. */
 export type WithId<T> = T & { id: string };
