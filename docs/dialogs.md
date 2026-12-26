@@ -77,6 +77,8 @@ when asked from its form. The same goes for the 18 messages with only an “OK�
 
 ![The affected dialogs after the change](screenshots/dialogs/after.png)
 
+![Withdrawn invitation with Undo, and the welcome](screenshots/dialogs/invitation-welcome.png)
+
 ### Three kinds of dialogs
 
 | Kind | For | When it saves | Button at the bottom |
@@ -103,7 +105,7 @@ The columns in the middle say how it could be closed before.
 | List menu → rename | ✓ | ✓ | closes | Step with a back arrow, chevron in the menu |
 | Add someone → without the app, invitation | ✓ | ✓ | closes | Steps with a back arrow. The invitation keeps only the X: it already exists |
 | Households → new household | ✓ | ✓ | closes | Step with a back arrow |
-| Invitation | ✓ | ✓ | ✓ | “Withdraw” as a row set apart |
+| Invitation | ✓ | ✓ | ✓ | “Withdraw” as a row set apart, with “Undo” |
 | 5 questions, 18 messages via `Alert.alert` | | Android: – | Android: – | Through `confirm()` or the new `notify()`, both dismissible |
 | Item with its steps, sorting run, which one stays, rename household, give feedback, language, recipe menu, share, export, item settings | ✓ | ✓ | ✓ | None |
 
@@ -118,11 +120,3 @@ The columns in the middle say how it could be closed before.
 1. **A tap outside also closes the welcome**, without an exception, although it only appears once. The import stays
    available in the settings.
 2. **The app asks about unsaved input instead of remembering it**, because old input would show up again unexpectedly.
-
-## Still open
-
-Found along the way, not about how dialogs close:
-
-- Closing the export of several recipes ends the selection, even if nothing was exported. Editing several items keeps it.
-- “Withdraw invitation” happens at once, with neither a question nor “Undo”.
-- The welcome says the import is available later “in the Household tab”. It is in the settings.

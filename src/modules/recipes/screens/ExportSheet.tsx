@@ -22,11 +22,14 @@ export function ExportSheet({
   recipes,
   onBack,
   onClose,
+  onDone = onClose,
 }: {
   /** As they are now: sharing a link changes the recipe while the sheet is open. */
   recipes: WithId<Recipe>[];
   onBack?: () => void;
   onClose: () => void;
+  /** Instead of `onClose` after something was chosen, not only closed. */
+  onDone?: () => void;
 }) {
   const { t, language } = useI18n();
   const { household, me } = useReadySession();
@@ -59,7 +62,7 @@ export function ExportSheet({
         console.warn('Could not open the share sheet', error);
         return false;
       });
-      if (sent) onClose();
+      if (sent) onDone();
       else showToast(t('export.linkReady'));
     } catch (error) {
       console.warn('Could not share the recipe', error);
@@ -164,7 +167,7 @@ export function ExportSheet({
           if (action.staysOpen) return action.onPress();
           // First, because the browser only shares and downloads right after a tap.
           action.onPress();
-          onClose();
+          onDone();
         }}
       />
     </Sheet>

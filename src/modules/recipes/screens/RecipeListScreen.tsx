@@ -218,7 +218,8 @@ export function RecipeListScreen() {
       {exporting && ids && ids.length > 0 && (
         <ExportSheet
           recipes={recipes.data.filter((recipe) => ids.includes(recipe.id))}
-          onClose={() => {
+          onClose={() => setExporting(false)}
+          onDone={() => {
             setExporting(false);
             selection.stop();
           }}

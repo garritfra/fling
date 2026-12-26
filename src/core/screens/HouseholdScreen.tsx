@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
 import { joinPath } from '../../lib/links';
 import { serverErrorText, serverProblem } from '../../lib/serverErrors';
+import { offerUndo } from '../../lib/undo';
 import { modules } from '../../modules';
 import { Button, Card, Row, Section, SwitchRow } from '../../ui/components';
 import { confirm, notify } from '../../ui/confirm';
@@ -382,7 +383,7 @@ export function HouseholdScreen() {
                     icon: 'close-circle-outline',
                     danger: true,
                     onPress: () => {
-                      revokeInvite(open.invite);
+                      offerUndo(t('invite.revoked'), revokeInvite(open.invite, shortCode));
                       close();
                     },
                   },
