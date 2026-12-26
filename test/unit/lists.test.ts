@@ -74,7 +74,8 @@ describe('Starter content', () => {
   it('turns the former category, stored in German, into the first label', () => {
     expect(legacyCategoryLabelIds('Kühlregal')).toEqual(['kuehlregal']);
     expect(legacyCategoryLabelIds('Vorrat')).toEqual(['trockenwaren']);
-    expect(legacyCategoryLabelIds('Sonstiges')).toEqual([]);
+    expect(legacyCategoryLabelIds('Sonstiges')).toEqual(['sonstiges']);
+    expect(legacyCategoryLabelIds('Unknown')).toEqual([]);
     expect(legacyCategoryLabelIds(undefined)).toEqual([]);
   });
 });
