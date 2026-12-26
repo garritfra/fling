@@ -1,9 +1,10 @@
-import { Timestamp, doc, setDoc, updateDoc } from '@react-native-firebase/firestore';
+import { Timestamp, doc, getDoc, query, setDoc, updateDoc, where } from '@react-native-firebase/firestore';
 import { Checklist, ChecklistItem, type WithId } from '../../../schema';
 import { fireAndForget, writeAll } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
 import { useQuery } from '../../core/useQuery';
 import type { Undo } from '../../lib/undo';
+import { restoreListLink } from './shareApi';
 
 /**
  * Lists that are not for shopping. They share nothing with the shopping list but how they look.
@@ -13,13 +14,32 @@ import type { Undo } from '../../lib/undo';
 const checklistsCollection = (householdId: string) => householdCollection(householdId, 'checklists');
 const itemsCollection = (householdId: string) => householdCollection(householdId, 'checklistItems');
 
-export function useChecklists(householdId: string) {
-  return useQuery(`checklists:${householdId}`, () => checklistsCollection(householdId), Checklist);
+/** `undefined` for guests of a list, who are in no household. */
+export function useChecklists(householdId: string | undefined) {
+  return useQuery(`checklists:${householdId}`, () => (householdId ? checklistsCollection(householdId) : null), Checklist, true);
 }
 
-/** The entries of all lists. Always `confirmed`, see `useShoppingItems`. */
-export function useChecklistItems(householdId: string) {
-  return useQuery(`checklistItems:${householdId}`, () => itemsCollection(householdId), ChecklistItem, true);
+/**
+ * The entries of all lists. Always `confirmed`, see `useShoppingItems`. `sharedListId`: only those of one list, because
+ * its guests may not read the others.
+ */
+export function useChecklistItems(householdId: string, sharedListId?: string) {
+  const key = sharedListId ? `sharedListItems:${householdId}:${sharedListId}` : `checklistItems:${householdId}`;
+  const items = () => itemsCollection(householdId);
+  return useQuery(
+    key,
+    () => (sharedListId ? query(items(), where('checklistId', '==', sharedListId)) : items()),
+    ChecklistItem,
+    true,
+  );
+}
+
+/** The household that has a list, for an address that leads to one that is not open. */
+export async function findHousehold(householdIds: string[], checklistId: string): Promise<string | undefined> {
+  const lists = await Promise.all(
+    householdIds.map((householdId) => getDoc(doc(checklistsCollection(householdId), checklistId)).catch(() => undefined)),
+  );
+  return householdIds.find((_, index) => lists[index]?.exists());
 }
 
 /** Creates a list and returns its id immediately. */
@@ -43,6 +63,7 @@ export function deleteChecklist(householdId: string, checklist: WithId<Checklist
   return () => {
     writeAll([(batch) => void batch.set(ref, data)]);
     restoreItems();
+    restoreListLink(householdId, checklist);
   };
 }
 

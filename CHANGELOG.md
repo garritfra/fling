@@ -11,6 +11,9 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Lists for everything that is not shopping, e.g. to-dos or packing lists. Tap the title “Shopping list” to switch between lists or create one. Entries are plain text, and “Put all back” lets you use a list again
+- Share one of these lists with people outside your household. All they need is the link and a name, no account and no app. They can add entries, check them off and change their own; the rest of your household stays private. You can remove someone, turn off the link or stop sharing at any time
+- Lists that others share with you are next to your own. Whoever starts without an account can create one later and keeps their lists and entries
+- In the browser, each list has its own address: reloading stays on the list, and the tab shows its name
 - New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your shops
 - After sorting items into labels, Fling says how many you have sorted and how many are left
 

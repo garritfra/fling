@@ -1,7 +1,7 @@
 import { receiveShare } from '../core/incomingShare';
 import { rememberLink } from '../core/pendingLink';
 import { linkHosts } from '../core/webOrigin';
-import { linkFromUrl } from '../lib/links';
+import { linkFromUrl, screenPath } from '../lib/links';
 
 /**
  * Called by Expo Router with every address the Android app is opened with. Links and shared texts are only remembered
@@ -13,6 +13,8 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
     if (receiveShare(path)) return stay;
     const link = linkFromUrl(path, linkHosts);
     if (!link) return path;
+    // Whoever has no account can open this one too, so it does not have to wait.
+    if (link.type === 'joinList') return screenPath(link);
     rememberLink(link);
     return stay;
   } catch (error) {
