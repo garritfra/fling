@@ -296,9 +296,9 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 #### Initial state
 
-- A household starts with the labels “Fruit & vegetables”, “Bread & bakery”, “Chilled”, “Meat & fish”, “Frozen”, “Pasta, rice & canned food”, “Spices & baking”, “Sweets & snacks”, “Drinks”, “Toiletries”, “Household” and a list “Supermarket” with these labels in this order. The names are written in the language active at creation. All of this can be changed freely.
+- A household starts with the labels “Fruit & vegetables”, “Bread & bakery”, “Chilled”, “Meat & fish”, “Frozen”, “Pasta, rice & canned food”, “Spices & baking”, “Sweets & snacks”, “Drinks”, “Toiletries”, “Household”, “Other” and a list “Supermarket” with these labels in this order. “Other” is a label like any other, for items that fit nowhere else, so that sorting comes to an end. The names are written in the language active at creation. All of this can be changed freely.
 - The starter labels have fixed IDs so that two devices do not create anything twice. `labelsSeeded` on the household marks that the initial state is in place.
-- Households whose items still have a single `category` field are migrated once on first start: each item's category becomes its first label. These categories are stored as German text: “Vorrat” (pantry) becomes the label “Pasta, rice & canned food”, “Sonstiges” (miscellaneous) becomes “no label”.
+- Households whose items still have a single `category` field are migrated once on first start: each item's category becomes its first label. These categories are stored as German text: “Vorrat” (pantry) becomes the label “Pasta, rice & canned food”.
 
 ### 6.3 Recipes
 
@@ -385,6 +385,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - The X, a tap outside and Android's back button (Escape in the browser) always close a sheet, and all mean the same. Only while something is being saved, none of them works.
   - A further step in a sheet has a back arrow. The back button leads one step back, the X and a tap outside close the sheet.
   - A sheet either applies changes immediately or has a button that saves, never both. No button only closes the sheet: there is no “Done” or “Cancel”.
+  - The one exception is the end of sorting items into labels: it only says what was done, so it has a “Done” button, and the back button closes it. The arrow still takes back the last answer.
   - Choosing one thing closes the sheet. Switches and choosing several do not.
   - If closing would lose more than one short field, the app asks first (editing several items, importing recipes). Feedback keeps its text instead.
   - The title names the thing or the task. Destructive actions are the last row, set apart.
@@ -395,7 +396,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - Rename, merge, assign to a different item, remove from the list and delete are in the menu “⋮”.
   - Merge: the opened item stays, the chosen ones become aliases of it. Items with similar names are suggested, including typing mistakes.
   - Delete: its entries on the shopping list are removed as well. Recipes keep their ingredient lines; for a line whose item is missing, the name from the line counts. If there is an item with this name (again), that one applies; otherwise it is created anew as soon as the recipe is added to the shopping list.
-- **Sort into labels:** a run-through of all items without a label, one after another. One tap on a label assigns it and leads to the next item. An item can also get several labels or be skipped; going back takes the last answer back.
+- **Sort into labels:** a run-through of all items without a label, one after another. One tap on a label assigns it and leads to the next item. An item can also get several labels or be left for “Later”, which decides nothing; going back takes the last answer back. The progress bar only counts answers. At the end, it says how many items were sorted and how many are left.
 - **Items tab:** the catalog, with filter by label and label management. There, a label's item count leads to the catalog filtered by it.
   - “All” shows the items in sections per label, in the order of the list “All”. As in a list, an item appears once, under its first label; items without a label come last. A line at the top says how many there are and starts sorting them.
   - “+” puts an item on the shopping list, without an amount and with “Undo”. Items that are already on it have a check mark and their amount instead.
