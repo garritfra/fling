@@ -1,6 +1,6 @@
 import type { Ingredient, Recipe, RecipeDraft, Unit, WithId } from '../../../schema';
-import { compareText, type Language } from '../../i18n/core';
-import { findIngredient, normalizeName } from '../../lib/catalog';
+import type { Language } from '../../i18n/core';
+import { findIngredient, isPlural, normalizeName } from '../../lib/catalog';
 import { formatAmount } from '../../lib/units';
 import { parseDuration, toIsoDuration } from './duration';
 import { parseRecipeLine } from './ingredientLine';
@@ -23,6 +23,8 @@ export interface EditorLine {
   unit?: Unit;
   stepIndices?: number[];
   target: EditorTarget;
+  /** Fields of the stored line that only a newer version of the app knows. */
+  unknown?: object;
 }
 
 /** Fields the form starts from: a draft, a saved recipe or an empty one. */
@@ -65,10 +67,12 @@ export function initialLines(base: EditorBase, catalog: WithId<Ingredient>[]): E
     const name = entry.suggestedName?.trim() || parseRecipeLine(entry.raw).ingredientName;
     // The catalog may have changed since the import (items created or merged).
     const match = catalog.find((i) => i.id === entry.ingredientId);
+    const { raw, ingredientId, suggestedName, amount, unit, stepIndices, ...unknown } = entry;
     return {
-      raw: entry.raw,
-      ...(entry.amount !== undefined ? { amount: entry.amount, unit: entry.unit ?? 'stk' } : {}),
-      ...(entry.stepIndices ? { stepIndices: entry.stepIndices } : {}),
+      raw,
+      ...(amount !== undefined ? { amount, unit: unit ?? 'stk' } : {}),
+      ...(stepIndices ? { stepIndices } : {}),
+      ...(Object.keys(unknown).length > 0 ? { unknown } : {}),
       target: match ? { type: 'existing', ingredientId: match.id } : targetForName(name, catalog),
     };
   });
@@ -96,20 +100,13 @@ export function editedLine(line: EditorLine, text: string, catalog: WithId<Ingre
   const derived = {
     ...lineFromText(raw, catalog),
     ...(line.stepIndices ? { stepIndices: line.stepIndices } : {}),
+    ...(line.unknown ? { unknown: line.unknown } : {}),
   };
   if (targetGone) return derived;
   const assignedByHand = !sameTarget(lineFromText(line.raw, catalog).target, target);
   const sameName =
     normalizeName(parseRecipeLine(raw).ingredientName) === normalizeName(parseRecipeLine(line.raw).ingredientName);
   return assignedByHand && sameName ? { ...derived, target } : derived;
-}
-
-const PLURAL_ENDINGS = ['e', 'er', 'en', 'n', 's', 'es'];
-
-/** An added "s" only counts from three letters on: German "Ei" (egg) and "Eis" (ice cream) are different things. */
-function isPlural(singular: string, plural: string): boolean {
-  const ending = plural.slice(singular.length);
-  return PLURAL_ENDINGS.includes(ending) && (singular.length >= 3 || !ending.endsWith('s'));
 }
 
 /** What was understood of a line, e.g. "200 g · Flour". */
@@ -132,47 +129,6 @@ export function isObvious(line: EditorLine, itemName: string, language: Language
   const shown = line.unit === undefined || line.unit === 'stk' ? amount.split(' ')[0] : amount;
   const compact = (text: string) => text.toLowerCase().replace(/\s/g, '');
   return compact(line.raw).startsWith(compact(shown));
-}
-
-/**
- * Items that resemble a name, the best one first. Basis for the suggestion below a "new" line
- * ("or wheat flour?"). It is only assigned if the user taps it.
- *
- * Whole words and the start or end of a word count ("flour" -> "wheat flour", "garlic cloves" ->
- * "garlic"), not arbitrary substrings: "ice" should not suggest "spices".
- */
-export function similarIngredients<T extends Ingredient>(name: string, catalog: WithId<T>[]): WithId<T>[] {
-  const query = normalizeName(name);
-  if (query.length < 2) return [];
-  const queryWords = query.split(' ');
-
-  const rank = (candidate: string): number | undefined => {
-    if (candidate === query) return 0;
-    // A whole word matches: "fresh parsley" and "parsley".
-    if (queryWords.includes(candidate) || candidate.split(' ').includes(query)) return 1;
-    // Singular and plural where the catalog matching does not apply, e.g. for very short words.
-    const [shorter, longer] = candidate.length < query.length ? [candidate, query] : [query, candidate];
-    if (longer.startsWith(shorter) && isPlural(shorter, longer)) return 1;
-    // The item is a kind of what was typed: "berries" and "strawberries".
-    if (candidate.endsWith(query) || (query.length >= 3 && candidate.startsWith(query))) return 2;
-    // What was typed builds on the item: "cornstarch" and "corn".
-    if (candidate.length >= 4 && (query.startsWith(candidate) || query.endsWith(candidate))) return 3;
-    return undefined;
-  };
-
-  return catalog
-    .flatMap((ingredient) => {
-      const ranks = [ingredient.nameNormalized, ...ingredient.aliases].map(rank).filter((r) => r !== undefined);
-      return ranks.length > 0 ? [{ ingredient, rank: Math.min(...ranks) }] : [];
-    })
-    .sort(
-      (a, b) =>
-        a.rank - b.rank ||
-        Math.abs(a.ingredient.nameNormalized.length - query.length) -
-          Math.abs(b.ingredient.nameNormalized.length - query.length) ||
-        compareText(a.ingredient.name, b.ingredient.name),
-    )
-    .map(({ ingredient }) => ingredient);
 }
 
 /** Names of the items that are created on save, once per name. */
@@ -247,30 +203,25 @@ export function initialFields(base: EditorBase): EditorFields {
 }
 
 /**
- * Builds the recipe from the form. `createdIds` contains the IDs of the newly created items, the key
- * is the normalized name.
+ * Builds the recipe from the form. `itemFor` creates the item for a new name and returns its id, see `oncePerName`.
  */
 export function buildRecipe(
   base: EditorBase,
   edits: EditorFields & { lines: EditorLine[] },
-  createdIds: Map<string, string>,
+  itemFor: (name: string) => string,
 ): Omit<Recipe, 'createdAt'> {
   // References to steps are only correct as long as the steps have not changed.
   const stepsUnchanged =
     edits.steps.length === base.recipeInstructions.length &&
     edits.steps.every((text, i) => text === base.recipeInstructions[i].text);
 
-  const ingredients = edits.lines.map((line) => {
-    const ingredientId =
-      line.target.type === 'existing' ? line.target.ingredientId : createdIds.get(normalizeName(line.target.name));
-    if (!ingredientId) throw new Error(`Ingredient not assigned: ${line.raw}`);
-    return {
-      raw: line.raw,
-      ingredientId,
-      ...(line.amount !== undefined ? { amount: line.amount, unit: line.unit ?? 'stk' } : {}),
-      ...(line.stepIndices && stepsUnchanged ? { stepIndices: line.stepIndices } : {}),
-    };
-  });
+  const ingredients = edits.lines.map((line) => ({
+    ...line.unknown,
+    raw: line.raw,
+    ingredientId: line.target.type === 'existing' ? line.target.ingredientId : itemFor(line.target.name),
+    ...(line.amount !== undefined ? { amount: line.amount, unit: line.unit ?? 'stk' } : {}),
+    ...(line.stepIndices && stepsUnchanged ? { stepIndices: line.stepIndices } : {}),
+  }));
 
   return {
     '@context': base['@context'] ?? 'https://schema.org',
@@ -281,7 +232,9 @@ export function buildRecipe(
     ...(base.recipeYield ? { recipeYield: base.recipeYield } : {}),
     ...(edits.totalMinutes ? { totalTime: toIsoDuration(edits.totalMinutes) } : {}),
     recipeIngredient: edits.lines.map((line) => line.raw),
-    recipeInstructions: edits.steps.map((text) => ({ '@type': 'HowToStep' as const, text })),
+    recipeInstructions: edits.steps.map(
+      (text) => base.recipeInstructions.find((step) => step.text === text) ?? { '@type': 'HowToStep' as const, text },
+    ),
     ...(edits.source.trim() ? { isBasedOn: edits.source.trim() } : {}),
     ext: { servings: edits.servings, ingredients },
   };

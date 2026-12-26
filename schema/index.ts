@@ -17,6 +17,15 @@ export const timestamp = z.custom<TimestampLike>(
   { message: 'Expected a timestamp' },
 );
 
+/**
+ * For documents the app writes back as a whole (editing a recipe, "Undo"). The web app is usually newer than the
+ * installed ones, so a document can have fields this version does not know. They are kept instead of being lost
+ * on the next save. The type stays the same, because no code may rely on them.
+ */
+function stored<S extends z.ZodRawShape>(schema: z.ZodObject<S>): z.ZodObject<S> {
+  return schema.loose() as unknown as z.ZodObject<S>;
+}
+
 // ---------------------------------------------------------------------------
 // Units. The identifiers are stored in Firestore, their labels are translated in `src/i18n`.
 // ---------------------------------------------------------------------------
@@ -106,38 +115,44 @@ export type Feedback = z.infer<typeof Feedback>;
 // ---------------------------------------------------------------------------
 
 /** Can be created, renamed and deleted freely. Labels have no hidden behavior. */
-export const Label = z.object({
-  name: z.string(),
-  createdAt: timestamp,
-});
+export const Label = stored(
+  z.object({
+    name: z.string(),
+    createdAt: timestamp,
+  }),
+);
 export type Label = z.infer<typeof Label>;
 
 /**
  * A list is a view of everything the household needs: an ordered selection of labels.
  * `lists/all` is built in and always contains all labels; there, `labelIds` only sets the order.
  */
-export const List = z.object({
-  name: z.string(),
-  /** Labels of this list in walking order. */
-  labelIds: z.array(z.string()),
-  /** Place among the household's own lists. Missing until they are sorted by hand for the first time. */
-  position: z.number().optional(),
-  createdAt: timestamp,
-});
+export const List = stored(
+  z.object({
+    name: z.string(),
+    /** Labels of this list in walking order. */
+    labelIds: z.array(z.string()),
+    /** Place among the household's own lists. Missing until they are sorted by hand for the first time. */
+    position: z.number().optional(),
+    createdAt: timestamp,
+  }),
+);
 export type List = z.infer<typeof List>;
 
-export const Ingredient = z.object({
-  name: z.string(),
-  /** lowercase, trimmed, for matching */
-  nameNormalized: z.string(),
-  /** normalized */
-  aliases: z.array(z.string()),
-  /** Any number; empty means "No label". */
-  labelIds: z.array(z.string()).default([]),
-  defaultUnit: Unit.optional(),
-  /** Pantry: always at home. Deselected in the review step before the shopping list. */
-  pantryStaple: z.boolean(),
-});
+export const Ingredient = stored(
+  z.object({
+    name: z.string(),
+    /** lowercase, trimmed, for matching */
+    nameNormalized: z.string(),
+    /** normalized */
+    aliases: z.array(z.string()),
+    /** Any number; empty means "No label". */
+    labelIds: z.array(z.string()).default([]),
+    defaultUnit: Unit.optional(),
+    /** Pantry: always at home. Deselected in the review step before the shopping list. */
+    pantryStaple: z.boolean(),
+  }),
+);
 export type Ingredient = z.infer<typeof Ingredient>;
 
 // ---------------------------------------------------------------------------
@@ -145,28 +160,30 @@ export type Ingredient = z.infer<typeof Ingredient>;
 // ---------------------------------------------------------------------------
 
 export const ShoppingSource = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('manual') }),
+  stored(z.object({ type: z.literal('manual') })),
   /** Added directly from a recipe, without a meal plan. */
-  z.object({ type: z.literal('recipe'), recipeId: z.string() }),
-  z.object({ type: z.literal('mealPlan'), mealPlanEntryId: z.string(), recipeId: z.string() }),
+  stored(z.object({ type: z.literal('recipe'), recipeId: z.string() })),
+  stored(z.object({ type: z.literal('mealPlan'), mealPlanEntryId: z.string(), recipeId: z.string() })),
 ]);
 export type ShoppingSource = z.infer<typeof ShoppingSource>;
 
-export const ShoppingItem = z.object({
-  ingredientId: z.string(),
-  /** In the base unit (g, ml); optional ("bread" without an amount is valid). */
-  amount: z.number().positive().optional(),
-  unit: Unit.optional(),
-  source: ShoppingSource,
-  checkedAt: timestamp.nullable().optional(),
-  /** personId */
-  checkedBy: z.string().optional(),
-  createdAt: timestamp,
-  /** personId */
-  createdBy: z.string(),
-  /** Brought back with "Undo", so it is not new to the others. */
-  restored: z.boolean().optional(),
-});
+export const ShoppingItem = stored(
+  z.object({
+    ingredientId: z.string(),
+    /** In the base unit (g, ml); optional ("bread" without an amount is valid). */
+    amount: z.number().positive().optional(),
+    unit: Unit.optional(),
+    source: ShoppingSource,
+    checkedAt: timestamp.nullable().optional(),
+    /** personId */
+    checkedBy: z.string().optional(),
+    createdAt: timestamp,
+    /** personId */
+    createdBy: z.string(),
+    /** Brought back with "Undo", so it is not new to the others. */
+    restored: z.boolean().optional(),
+  }),
+);
 export type ShoppingItem = z.infer<typeof ShoppingItem>;
 
 // ---------------------------------------------------------------------------
@@ -280,25 +297,32 @@ export const RecipeExtension = z.object({
 export type RecipeExtension = z.infer<typeof RecipeExtension>;
 
 /** The public link of a recipe. As long as the recipe has it, `sharedRecipes/{id}` can be read by anyone. */
-export const RecipeShare = z.object({
-  id: z.string(),
-  /** When the page was last updated. */
-  sharedAt: timestamp,
-  /** personId */
-  sharedBy: z.string(),
-});
+export const RecipeShare = stored(
+  z.object({
+    id: z.string(),
+    /** When the page was last updated. */
+    sharedAt: timestamp,
+    /** personId */
+    sharedBy: z.string(),
+  }),
+);
 export type RecipeShare = z.infer<typeof RecipeShare>;
 
 /** Saved recipe: all ingredients are assigned to the catalog. */
-export const Recipe = SchemaOrgRecipe.extend({
-  ext: RecipeExtension.extend({
-    ingredients: z.array(RecipeIngredientEntry.extend({ ingredientId: z.string() })),
+export const Recipe = stored(
+  SchemaOrgRecipe.extend({
+    recipeInstructions: z.array(stored(HowToStep)),
+    ext: stored(
+      RecipeExtension.extend({
+        ingredients: z.array(stored(RecipeIngredientEntry.extend({ ingredientId: z.string() }))),
+      }),
+    ),
+    share: RecipeShare.optional(),
+    /** Saved from a shared link. Only counted, see `stats` in the specification. */
+    fromLink: z.boolean().optional(),
+    createdAt: timestamp,
   }),
-  share: RecipeShare.optional(),
-  /** Saved from a shared link. Only counted, see `stats` in the specification. */
-  fromLink: z.boolean().optional(),
-  createdAt: timestamp,
-});
+);
 export type Recipe = z.infer<typeof Recipe>;
 
 /**

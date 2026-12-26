@@ -262,7 +262,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - The active household applies per device. With several households, its name is shown above the shopping list. Without a connection, you can only switch to a household that has been loaded on the device before.
 - When the last member leaves a household, it is marked as deleted (`deletedAt`), and a Cloud Function deletes it with everything in it. This cannot be undone. Households of the Flutter app are not affected. You cannot leave your only household.
 - People without an account (e.g. friends on vacation) can be added. If such a person joins later, `uid` is set on their existing person; all previous entries then automatically belong to them.
-- **Managing people:** the Household tab lists everyone who belongs to the household: yourself first, then admins, members and guests. Tapping a person opens a sheet to rename or remove them. “Add someone” below the list offers both ways in: an invitation, or a guest without the app. Invitations the user created that are still open are listed with the people, so that they can be sent again or withdrawn, also after a restart.
+- **Managing people:** the Household tab lists everyone who belongs to the household: yourself first, then admins, members and guests. Tapping a person opens a sheet to rename or remove them. “Add someone” below the list offers both ways in: an invitation, or a guest without the app. Invitations the user created that are still open are listed with the people, so that they can be sent again or withdrawn (with “Undo”), also after a restart.
   - Whoever creates a household is its admin. Admins can remove members, appoint other admins and dismiss them; one admin always remains. Every member can invite others and add, rename and remove guests.
   - If no admin is left, or none was ever stored (households from before admins existed), the longest-standing member is admin. When the last admin leaves, the app names the successor beforehand.
   - Removed members lose access immediately and are told so in the app. If it was their only household, they get a new, empty one. To return, they need a new invitation.
@@ -295,7 +295,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all lists.
 - Checked entries appear under “Done”; a list only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current list shows.
 - If a recipe needs an item that is already checked off, a new, open entry is created.
-- The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)` and `removeShoppingItemsBySource(mealPlanEntryId)`. Other modules never write to `shoppingItems` directly.
+- The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)`. One that removes the items of a meal plan entry comes with the meal plan. Other modules never write to `shoppingItems` directly.
 
 - Selected entries can be sent as text (“2 l Milk”, one per line), e.g. to someone without Fling.
 
@@ -407,6 +407,15 @@ The plan is a list of days from today on, a week at a time. It is built so that 
 - **Undo instead of asking:** what can be brought back is done right away and offers “Undo” for a few seconds. The app asks first when an action affects other things (items in use, labels) or cannot be undone (merging). Undo only restores what the action changed.
 - **Names are unique:** renaming an item or label to a name that is already taken offers to merge the two.
 - **Fields without a save button** (names of items, labels, lists, people and the household, amount of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
+- **Dialogs** all work the same (see [the audit](dialogs.md) for the reasons):
+  - The X, a tap outside and Android's back button (Escape in the browser) always close a sheet, and all mean the same. Only while something is being saved, none of them works.
+  - A further step in a sheet has a back arrow. The back button leads one step back, the X and a tap outside close the sheet.
+  - A sheet either applies changes immediately or has a button that saves, never both. No button only closes the sheet: there is no “Done” or “Cancel”.
+  - The one exception is the end of sorting items into labels: it only says what was done, so it has a “Done” button, and the back button closes it. The arrow still takes back the last answer.
+  - Choosing one thing closes the sheet. Switches and choosing several do not.
+  - If closing would lose more than one short field, the app asks first (editing several items, importing recipes). Feedback keeps its text instead.
+  - The title names the thing or the task. Destructive actions are the last row, set apart.
+  - Questions and messages can always be dismissed. For a question, that means “Cancel”.
 - **Item sheet:** everything about an item in one place. Changes apply immediately, without saving. The same sheet is opened from the shopping list, the Items tab and a recipe.
   - It first shows the item: its entries if it is on the shopping list, labels, aliases, the pantry switch, and the recipes that use it, as links. The button at the bottom is the most likely next action: check off, or add to the list.
   - Labels and aliases are changed in a step of their own. Several labels can be selected, a new label can be created right there, and a link leads to label management. For an item without a label, the labels are on the first page.

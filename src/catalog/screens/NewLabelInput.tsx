@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Keyboard } from 'react-native';
-import type { Label, WithId } from '../../schema';
-import { useI18n } from '../i18n';
-import { normalizeName } from '../lib/catalog';
-import { Input } from '../ui/components';
-import { createLabel } from './api';
+import type { Label, WithId } from '../../../schema';
+import { useI18n } from '../../i18n';
+import { normalizeName } from '../../lib/catalog';
+import { Input } from '../../ui/components';
+import { createLabel } from '../api';
 
 /** Asks for the name of a new label. An existing label with this name is used instead of creating it twice. */
 export function NewLabelInput({

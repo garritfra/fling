@@ -4,7 +4,7 @@ import { de } from '../i18n/de';
 import { en } from '../i18n/en';
 import { findIngredient, newIngredient, normalizeName } from '../lib/catalog';
 import { parseIngredientLine } from '../lib/parseIngredientLine';
-import { buildRecipe, emptyRecipe, lineFromText, newIngredients } from '../modules/recipes/editor';
+import { buildRecipe, emptyRecipe, lineFromText } from '../modules/recipes/editor';
 import type { LegacyHousehold } from './data';
 
 /**
@@ -140,11 +140,10 @@ export function planImport(
     for (const template of household.templates) {
       const items = [...template.items].sort(byText);
       const lines = items.map((item) => lineFromText(item.text, catalog));
-      const createdIds = new Map(newIngredients(lines).map((name) => [normalizeName(name), ingredientFor(name)]));
       const recipe = buildRecipe(
         emptyRecipe,
         { name: template.name, servings: emptyRecipe.ext.servings, source: '', note: '', steps: [], lines },
-        createdIds,
+        ingredientFor,
       );
       recipe.ext.ingredients.forEach((entry, index) => addLabels(entry.ingredientId, tagLabels(items[index].tags)));
       plan.recipes.push({ ...recipe, id: `legacy-${template.id}`, createdAt: now() });

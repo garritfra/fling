@@ -5,13 +5,13 @@ import { Keyboard, Text, View } from 'react-native';
 import Animated, { type AnimatedRef } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, Recipe, RecipeDraft, WithId } from '../../../../schema';
-import { ArticleSheet } from '../../../catalog/ArticleSheet';
+import { ArticleSheet } from '../../../catalog/screens/ArticleSheet';
 import { addAlias, createIngredient } from '../../../catalog/api';
 import { useI18n } from '../../../i18n';
-import { normalizeName } from '../../../lib/catalog';
+import { oncePerName } from '../../../lib/catalog';
 import { Card, KeyboardAvoid, Row, Stepper, type InputRef } from '../../../ui/components';
+import { confirm } from '../../../ui/confirm';
 import { useLayout } from '../../../ui/layout';
-import { Alert } from '../../../ui/messages';
 import { createStyles, spacing } from '../../../ui/theme';
 import { minutesFromText } from '../duration';
 import {
@@ -41,13 +41,10 @@ const stepType: LineType<string> = {
   write: (step) => step,
 };
 
-/** Confirmation before an action that leaves the form without saving (discard, delete). */
+/** An action that leaves the form without saving (discard, delete). It asks first and calls `leave` to go on. */
 export interface DangerAction {
   title: string;
-  question: string;
-  detail: string;
-  confirm: string;
-  onConfirm: () => void;
+  onPress: (leave: (navigate: () => void) => void) => void;
 }
 
 /**
@@ -129,10 +126,6 @@ export function RecipeForm({
       return;
     }
     const lines = ingredients.values;
-    const createdIds = new Map<string, string>();
-    for (const ingredientName of newIngredients(lines)) {
-      createdIds.set(normalizeName(ingredientName), createIngredient(householdId, ingredientName));
-    }
     // Remember manual assignments so that the next recipe matches on its own.
     for (const { ingredientId, alias } of aliasesToLearn(lines, catalog)) addAlias(householdId, ingredientId, alias);
     const { time, source, note, image } = details;
@@ -140,16 +133,9 @@ export function RecipeForm({
     const recipe = buildRecipe(
       { ...base, image },
       { name, servings, ...(totalMinutes ? { totalMinutes } : {}), source, note, steps: steps.values, lines },
-      createdIds,
+      oncePerName((ingredientName) => createIngredient(householdId, ingredientName)),
     );
     leave(() => onSave(recipe));
-  }
-
-  function confirmDanger(action: DangerAction) {
-    Alert.alert(action.question, action.detail, [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: action.confirm, style: 'destructive', onPress: () => leave(action.onConfirm) },
-    ]);
   }
 
   return (
@@ -231,7 +217,7 @@ export function RecipeForm({
                 </View>
                 {danger && (
                   <Card>
-                    <Row title={danger.title} icon="trash-outline" tone="danger" onPress={() => confirmDanger(danger)} />
+                    <Row title={danger.title} icon="trash-outline" tone="danger" onPress={() => danger.onPress(leave)} />
                   </Card>
                 )}
               </View>
@@ -251,18 +237,17 @@ function useUnsavedChanges(snapshot: string, onSave: (() => void) | undefined) {
   const [released, setReleased] = useState(false);
 
   const disablePrevention = usePreventRemove(dirty && !released, ({ repeat }) => {
-    Alert.alert(t('form.unsavedTitle'), t('form.unsavedText'), [
-      { text: t('form.keepEditing'), style: 'cancel' },
-      {
-        text: t('common.discard'),
-        style: 'destructive',
-        onPress: () => {
-          setReleased(true);
-          repeat();
-        },
+    confirm({
+      title: t('form.unsavedTitle'),
+      text: t('form.unsavedText'),
+      cancel: t('form.keepEditing'),
+      action: t('common.discard'),
+      onConfirm: () => {
+        setReleased(true);
+        repeat();
       },
-      ...(onSave ? [{ text: t('common.save'), onPress: onSave }] : []),
-    ]);
+      alternative: onSave && { action: t('common.save'), onPress: onSave },
+    });
   });
 
   /** Leaves the form on purpose, without asking about unsaved changes. */
@@ -375,13 +360,12 @@ function IngredientsPart({
           line={assigned.value}
           catalog={catalog}
           onClose={() => setAssigning(null)}
-          onSave={(target) => {
+          onAssign={(target) => {
             assign(assigned.key, target);
             setAssigning(null);
           }}
-          onOpenArticle={(target, ingredientId) => {
+          onOpenArticle={(ingredientId) => {
             // The assignment closes before the item sheet opens, never two modals on top of each other.
-            assign(assigned.key, target);
             setAssigning(null);
             setOpenedArticle(ingredientId);
           }}

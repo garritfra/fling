@@ -201,7 +201,20 @@ describe('Managing members', () => {
 });
 
 describe('Deleting an account', () => {
-  it('the only member deletes the household with its content', async () => {
+  it('the only member leaves together with their person and marks the household as deleted', async () => {
+    const db = as('garrit');
+    await setDoc(doc(db, 'households/h1/people/p1'), { displayName: 'Garrit', uid: 'garrit' });
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'households/h1/people/p1'));
+    batch.update(doc(db, 'households/h1'), {
+      memberUids: arrayRemove('garrit'),
+      adminUids: arrayRemove('garrit'),
+      deletedAt: Timestamp.now(),
+    });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('up to version 1.4, the only member deletes the household with its content', async () => {
     const db = as('garrit');
     await assertSucceeds(deleteDoc(doc(db, 'households/h1/shoppingItems/i1')));
     await setDoc(doc(db, 'households/h1/people/p1'), { displayName: 'Garrit', uid: 'garrit' });
@@ -473,6 +486,23 @@ describe('Invitation links', () => {
     await assertSucceeds(getDoc(doc(anyone, `invites/${token}`)));
     await assertFails(getDoc(doc(anyone, 'invites/VALID1')));
     await assertFails(getDocs(collection(anyone, 'invites')));
+  });
+
+  it('can be withdrawn and brought back with the same link and code', async () => {
+    const code = { householdId: 'h1', createdBy: 'garrit', expiresAt: inHours(4), pair: token };
+    const db = as('garrit');
+    const both = (change: (batch: ReturnType<typeof writeBatch>) => void) => {
+      const batch = writeBatch(db);
+      change(batch);
+      return batch.commit();
+    };
+    const restore = () =>
+      both((batch) => void batch.set(doc(db, `invites/${token}`), link).set(doc(db, 'invites/CODE11'), code));
+    await assertSucceeds(restore());
+    await assertSucceeds(both((batch) => void batch.delete(doc(db, `invites/${token}`)).delete(doc(db, 'invites/CODE11'))));
+    await assertFails(join('lia', token));
+    await assertSucceeds(restore());
+    await assertSucceeds(join('lia', token));
   });
 
   it('let someone join once, and the short code goes with them', async () => {

@@ -1,5 +1,5 @@
 import type { RecipeIngredientEntry, Unit } from '../../../schema';
-import { currentLanguage, type Language } from '../../i18n/core';
+import { currentLanguage, translators, type Language } from '../../i18n/core';
 import { formatAmount, formatNumber, unitLabel } from '../../lib/units';
 import { parseRecipeLine } from './ingredientLine';
 
@@ -9,6 +9,12 @@ import { parseRecipeLine } from './ingredientLine';
  */
 export function scaleFactor(servings: number, baseServings: number): number {
   return servings > 0 && baseServings > 0 ? servings / baseServings : 1;
+}
+
+/** "1 serving", "4 servings" */
+export function servingsText(servings: number, language: Language): string {
+  const t = translators[language];
+  return servings === 1 ? t('recipe.oneServing') : t('recipe.servingsCount', { amount: formatNumber(servings, language) });
 }
 
 const FRACTIONS: [number, string][] = [

@@ -9,6 +9,8 @@ import {
   nameOwner,
   newIngredient,
   normalizeName,
+  oncePerName,
+  similarIngredients,
   suggestIngredients,
 } from '../../src/lib/catalog';
 
@@ -176,4 +178,68 @@ describe('Why an item was found', () => {
     expect(matchedAlias(tomatoes, 'milk')).toBeUndefined();
     expect(matchedAlias(tomatoes, '')).toBeUndefined();
   });
+});
+
+describe('Suggesting similar items', () => {
+  const names = (query: string, ...articles: string[]) =>
+    similarIngredients(
+      query,
+      articles.map((name) => ({ id: name, ...newIngredient(name) })),
+    ).map((i) => i.name);
+
+  it('finds varieties and components', () => {
+    expect(names('flour', 'Wheat flour', 'Milk')).toEqual(['Wheat flour']);
+    expect(names('garlic cloves', 'Garlic', 'Onion')).toEqual(['Garlic']);
+    expect(names('fresh parsley', 'Parsley')).toEqual(['Parsley']);
+    expect(names('oil', 'Olive oil')).toEqual(['Olive oil']);
+    expect(names('egg', 'Eggs')).toEqual(['Eggs']);
+    expect(names('berries', 'Strawberries')).toEqual(['Strawberries']);
+  });
+
+  it('finds German varieties and components', () => {
+    expect(names('Mehl', 'Weizenmehl', 'Milch')).toEqual(['Weizenmehl']);
+    expect(names('Knoblauchzehen', 'Knoblauch', 'Zwiebel')).toEqual(['Knoblauch']);
+    expect(names('frische Petersilie', 'Petersilie')).toEqual(['Petersilie']);
+    expect(names('Öl', 'Olivenöl')).toEqual(['Olivenöl']);
+    expect(names('Ei', 'Eier')).toEqual(['Eier']);
+  });
+
+  it('does not suggest arbitrary substrings', () => {
+    expect(names('ice', 'Spices', 'Licorice sticks')).toEqual([]);
+    expect(names('salt', 'Salted pretzels', 'Mushrooms')).toEqual(['Salted pretzels']);
+    expect(names('', 'Flour')).toEqual([]);
+    expect(names('x', 'Wax')).toEqual([]);
+  });
+
+  it('does not suggest arbitrary substrings in German, nor "Eis" (ice cream) for "Ei" (egg)', () => {
+    expect(names('Ei', 'Reis', 'Weizenmehl', 'Eis')).toEqual([]);
+    expect(names('Salz', 'Salzstangen', 'Pilze')).toEqual(['Salzstangen']);
+  });
+
+  it('lists the closest match first and respects aliases', () => {
+    expect(names('berries', 'Strawberries', 'Blueberries', 'Frozen mixed berries')).toEqual([
+      'Frozen mixed berries',
+      'Blueberries',
+      'Strawberries',
+    ]);
+    const catalogWithAlias = [{ id: 'corn', ...newIngredient('Maize'), aliases: ['corn'] }];
+    expect(similarIngredients('Cornstarch', catalogWithAlias).map((i) => i.id)).toEqual(['corn']);
+  });
+
+  it('lists the closest German match first and respects aliases', () => {
+    expect(names('Mehl', 'Dinkelvollkornmehl', 'Weizenmehl', 'Mehl Type 405')).toEqual([
+      'Mehl Type 405',
+      'Weizenmehl',
+      'Dinkelvollkornmehl',
+    ]);
+    const catalogWithAlias = [{ id: 'tomato', ...newIngredient('Paradeiser'), aliases: ['tomaten'] }];
+    expect(similarIngredients('Tomatenmark', catalogWithAlias).map((i) => i.id)).toEqual(['tomato']);
+  });
+});
+
+it('creates an item once per name, however it is written', () => {
+  const created: string[] = [];
+  const itemFor = oncePerName((name) => `id${created.push(name)}`);
+  expect(['Red  onion', 'Salt', 'red onion '].map(itemFor)).toEqual(['id1', 'id2', 'id1']);
+  expect(created).toEqual(['Red  onion', 'Salt']);
 });

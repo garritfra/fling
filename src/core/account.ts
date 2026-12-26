@@ -1,38 +1,27 @@
 import { deleteUser, type User } from '@react-native-firebase/auth';
-import { arrayRemove, collection, deleteField, getDocsFromServer, query, where } from '@react-native-firebase/firestore';
+import { collection, deleteField, getDocsFromServer, query, where } from '@react-native-firebase/firestore';
+import type { Household, WithId } from '../../schema';
 import { forgetGoogleAccount, reauthenticate, signOut } from './auth';
 import { deleteDevices } from './devices';
 import { deleteFeedback } from './feedback';
 import { commitInBatches, db, type Batch } from './firebase';
-import { contentCollections, householdCollection, householdRef } from './paths';
-
-/** Deletes a household the user is the only member of, with everything in it. */
-async function deleteHousehold(householdId: string): Promise<void> {
-  const contents = await Promise.all(
-    contentCollections.map((name) => getDocsFromServer(householdCollection(householdId, name))),
-  );
-  await commitInBatches(contents.flatMap(({ docs }) => docs.map((d) => (batch) => void batch.delete(d.ref))));
-  // Access depends on the household document, so it goes last. The people go along with it: without
-  // their person, the session would ask who the user is.
-  const people = await getDocsFromServer(householdCollection(householdId, 'people'));
-  await commitInBatches(
-    [...people.docs.map((d) => d.ref), householdRef(householdId)].map((ref) => (batch) => void batch.delete(ref)),
-  );
-}
+import { withoutMember } from './household';
+import { householdCollection, householdRef } from './paths';
 
 /**
- * Leaves a shared household and removes the user's person. Their entries stay for the others, but links to recipes
- * that they shared stop working: they put them on the internet, and nobody else may know of them.
+ * Leaves a household and removes the user's person. Without other members, a Cloud Function then deletes it with
+ * everything in it. Otherwise the user's entries stay for the others, but links to recipes that they shared stop
+ * working: they put them on the internet, and nobody else may know of them.
  */
-async function leaveSharedHousehold(householdId: string, uid: string): Promise<void> {
-  const people = await getDocsFromServer(query(householdCollection(householdId, 'people'), where('uid', '==', uid)));
+async function leaveForGood(household: WithId<Pick<Household, 'memberUids'>>, uid: string): Promise<void> {
+  const people = await getDocsFromServer(query(householdCollection(household.id, 'people'), where('uid', '==', uid)));
   const personIds = people.docs.map((d) => d.id);
-  const recipes = await getDocsFromServer(householdCollection(householdId, 'recipes'));
+  const recipes = await getDocsFromServer(householdCollection(household.id, 'recipes'));
   const shared = recipes.docs.filter((d) => personIds.includes(d.data().share?.sharedBy));
   await commitInBatches([
     ...shared.map((d) => (batch: Batch) => void batch.update(d.ref, { share: deleteField() })),
     ...people.docs.map((d) => (batch: Batch) => void batch.delete(d.ref)),
-    (batch) => void batch.update(householdRef(householdId), { memberUids: arrayRemove(uid), adminUids: arrayRemove(uid) }),
+    (batch) => void batch.update(householdRef(household.id), withoutMember(household, uid)),
   ]);
 }
 
@@ -46,10 +35,7 @@ async function deleteUserData(uid: string, deleteLegacyData: (uid: string) => Pr
   const households = await getDocsFromServer(
     query(collection(db, 'households'), where('memberUids', 'array-contains', uid)),
   );
-  for (const household of households.docs) {
-    const isOnlyMember = household.data().memberUids.length === 1;
-    await (isOnlyMember ? deleteHousehold(household.id) : leaveSharedHousehold(household.id, uid));
-  }
+  for (const household of households.docs) await leaveForGood({ id: household.id, memberUids: household.data().memberUids }, uid);
 }
 
 let deletingUid: string | undefined;

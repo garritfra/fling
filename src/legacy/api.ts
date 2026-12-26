@@ -10,7 +10,7 @@ import type { z } from 'zod';
 import { Ingredient, Label, List, type WithId } from '../../schema';
 import { currentLanguage, t } from '../i18n/core';
 import { commitInBatches, db, type Batch } from '../core/firebase';
-import { householdCollection, householdRef } from '../core/paths';
+import { householdCollection, householdRef, type CollectionName } from '../core/paths';
 import {
   LegacyHouseholdDoc,
   LegacyItemDoc,
@@ -27,6 +27,10 @@ import { planImport } from './plan';
  * As a one-time migration, this writes directly to the catalog, shopping list and recipes so that
  * everything arrives together. Reading and writing require a connection.
  */
+
+/** The old app kept other collections in a household than this one. */
+const legacyCollection = (householdId: string, name: 'members' | 'lists' | 'templates') =>
+  collection(db, 'households', householdId, name);
 
 /** `undefined` if the rules deny access, e.g. to a household the user has left since. */
 async function ifAllowed<T>(read: Promise<T>): Promise<T | undefined> {
@@ -52,7 +56,7 @@ async function loadCollections(
   name: 'lists' | 'templates',
   fallbackName: string,
 ): Promise<LegacyCollection[]> {
-  const snapshot = await getDocsFromServer(householdCollection(householdId, name));
+  const snapshot = await getDocsFromServer(legacyCollection(householdId, name));
   const collections = await Promise.all(
     snapshot.docs.map(async (d) => ({
       id: d.id,
@@ -90,7 +94,7 @@ export async function importLegacyHouseholds(
   personId: string,
   households: LegacyHousehold[],
 ): Promise<void> {
-  const target = (name: string) => householdCollection(householdId, name);
+  const target = (name: CollectionName) => householdCollection(householdId, name);
   const [ingredients, labels, lists] = await Promise.all([
     loadAll(target('ingredients'), Ingredient),
     loadAll(target('labels'), Label),
@@ -103,7 +107,7 @@ export async function importLegacyHouseholds(
     { personId, timestamp: (index) => Timestamp.fromMillis(start + index) },
   );
 
-  const create = (name: string, entries: { id: string }[]) =>
+  const create = (name: CollectionName, entries: { id: string }[]) =>
     entries.map(({ id, ...data }) => (batch: Batch) => batch.set(doc(target(name), id), data));
   const writes: ((batch: Batch) => void)[] = [
     ...create('labels', plan.labels),
@@ -140,11 +144,11 @@ export async function deleteLegacyData(uid: string): Promise<void> {
   for (const id of legacyHouseholdIds(user.data())) {
     const household = await ifAllowed(getDocFromServer(householdRef(id)));
     if (!household?.exists() || household.data()?.memberUids) continue;
-    const members = await getDocsFromServer(householdCollection(id, 'members'));
-    const last: (typeof userRef)[] = [doc(householdCollection(id, 'members'), uid)];
+    const members = await getDocsFromServer(legacyCollection(id, 'members'));
+    const last: (typeof userRef)[] = [doc(legacyCollection(id, 'members'), uid)];
     if (members.docs.every((member) => member.id === uid)) {
       const collections = await Promise.all(
-        ['lists', 'templates'].map((name) => getDocsFromServer(householdCollection(id, name))),
+        (['lists', 'templates'] as const).map((name) => getDocsFromServer(legacyCollection(id, name))),
       );
       const parents = collections.flatMap((snapshot) => snapshot.docs.map((d) => d.ref));
       const items = await Promise.all(parents.map((parent) => getDocsFromServer(collection(parent, 'items'))));

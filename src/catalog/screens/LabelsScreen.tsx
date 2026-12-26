@@ -13,8 +13,8 @@ import { Input, KeyboardAvoid, Section } from '../../ui/components';
 import { afterClosing } from '../../ui/sheets';
 import { Inert, SelectButton, SelectionActions, SelectionHeader, SelectionMark, useSelection } from '../../ui/selection';
 import { createStyles, spacing, useColors } from '../../ui/theme';
-import { useLabelActions } from '../actions';
-import { KeepSheet, LabelMenu } from '../CatalogSheets';
+import { useLabelActions } from './actions';
+import { KeepSheet, LabelMenu } from './CatalogSheets';
 import { createLabel, useIngredients, useLabels, useLists } from '../api';
 
 /** Create, rename, merge and delete the household's labels. */

@@ -5,14 +5,15 @@ import { useReadySession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
 import { serverErrorText } from '../../../lib/serverErrors';
 import { offerUndo } from '../../../lib/undo';
-import { formatNumber } from '../../../lib/units';
+import { notify } from '../../../ui/confirm';
 import { saveFile } from '../../../ui/files';
-import { Alert, showToast } from '../../../ui/messages';
+import { showToast } from '../../../ui/messages';
 import { shareLink, shareText } from '../../../ui/share';
 import { ActionRows, Sheet, type MenuAction } from '../../../ui/sheets';
 import { sourceHost } from '../importRecipe';
 import { safeFileName, toJson, toMarkdownZip, toZip } from '../recipeFiles';
 import { toRecipeMd, type RecipeMdLabels } from '../recipeMd';
+import { servingsText } from '../scaling';
 import { RecipeTooLongError, pageLink, recipeLink, shareRecipe, stopSharing } from '../shareApi';
 import { isFromWebsite } from '../sharing';
 
@@ -21,11 +22,14 @@ export function ExportSheet({
   recipes,
   onBack,
   onClose,
+  onDone = onClose,
 }: {
   /** As they are now: sharing a link changes the recipe while the sheet is open. */
   recipes: WithId<Recipe>[];
   onBack?: () => void;
   onClose: () => void;
+  /** Instead of `onClose` after something was chosen, not only closed. */
+  onDone?: () => void;
 }) {
   const { t, language } = useI18n();
   const { household, me } = useReadySession();
@@ -35,7 +39,7 @@ export function ExportSheet({
   const [sending, setSending] = useState(false);
 
   const labels = ({ ext: { servings } }: Recipe): RecipeMdLabels => ({
-    servings: servings === 1 ? t('recipe.oneServing') : t('recipe.servingsCount', { amount: formatNumber(servings, language) }),
+    servings: servingsText(servings, language),
     time: t('form.time'),
     source: t('form.source'),
   });
@@ -58,11 +62,11 @@ export function ExportSheet({
         console.warn('Could not open the share sheet', error);
         return false;
       });
-      if (sent) onClose();
+      if (sent) onDone();
       else showToast(t('export.linkReady'));
     } catch (error) {
       console.warn('Could not share the recipe', error);
-      Alert.alert(t('export.linkFailed'), error instanceof RecipeTooLongError ? t('export.linkTooLong') : serverErrorText(error));
+      notify(t('export.linkFailed'), error instanceof RecipeTooLongError ? t('export.linkTooLong') : serverErrorText(error));
     } finally {
       setSending(false);
     }
@@ -163,7 +167,7 @@ export function ExportSheet({
           if (action.staysOpen) return action.onPress();
           // First, because the browser only shares and downloads right after a tap.
           action.onPress();
-          onClose();
+          onDone();
         }}
       />
     </Sheet>

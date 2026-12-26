@@ -1,8 +1,8 @@
 import { gunzipSync, strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import type { Ingredient, Recipe, SchemaOrgRecipe, WithId } from '../../../schema';
-import { newIngredient, normalizeName } from '../../lib/catalog';
+import { SchemaOrgRecipe, type Ingredient, type Recipe, type WithId } from '../../../schema';
+import { newIngredient, normalizeName, oncePerName } from '../../lib/catalog';
 import { toIsoDuration } from './duration';
-import { buildRecipe, initialFields, initialLines, newIngredients } from './editor';
+import { buildRecipe, initialFields, initialLines } from './editor';
 import { buildDraftRecipe, extractJsonLdRecipe, normalizeRecipe } from './importRecipe';
 import { parseRecipeMd, toRecipeMd, type ImportedRecipe, type LeftOut, type RecipeMdLabels } from './recipeMd';
 
@@ -157,16 +157,15 @@ export function planFor(plan: ImportPlan, chosen: (index: number) => boolean): I
 /** Assigns all ingredients without asking. An item that is created for one recipe is found by the next ones. */
 export function planImport(recipes: SchemaOrgRecipe[], catalog: WithId<Ingredient>[], newId: () => string): ImportPlan {
   const items: WithId<Ingredient>[] = [];
+  const itemFor = oncePerName((name) => {
+    const item = { id: newId(), ...newIngredient(name) };
+    items.push(item);
+    return item.id;
+  });
   const planned = recipes.map((recipe) => {
-    const createdIds = new Map<string, string>();
     const base = buildDraftRecipe(recipe, [...catalog, ...items]);
     const lines = initialLines(base, [...catalog, ...items]);
-    for (const name of newIngredients(lines)) {
-      const item = { id: newId(), ...newIngredient(name) };
-      items.push(item);
-      createdIds.set(normalizeName(name), item.id);
-    }
-    return buildRecipe(base, { ...initialFields(base), lines }, createdIds);
+    return buildRecipe(base, { ...initialFields(base), lines }, itemFor);
   });
   return { recipes: planned, items };
 }
@@ -175,13 +174,11 @@ export function planImport(recipes: SchemaOrgRecipe[], catalog: WithId<Ingredien
 // Export
 // ---------------------------------------------------------------------------
 
-/** The stored recipe without what only means something inside this household. */
+/** Only the fields of schema.org: everything else means something inside this household or this app at most. */
 export function toSchemaOrg(recipe: Recipe): SchemaOrgRecipe & { url?: string } {
-  const { ext, createdAt, share, fromLink, ...rest } = recipe as WithId<Recipe>;
-  const { id, ...schemaOrg } = rest;
   return {
-    ...schemaOrg,
-    recipeYield: String(ext.servings),
+    ...SchemaOrgRecipe.parse(recipe),
+    recipeYield: String(recipe.ext.servings),
     // Other apps look for the source here.
     ...(/^https?:/.test(recipe.isBasedOn ?? '') ? { url: recipe.isBasedOn } : {}),
   };

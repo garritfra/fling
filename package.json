@@ -10,7 +10,7 @@
     "web": "expo start --web",
     "build:web": "expo export --platform web --clear",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint",
+    "lint": "expo lint src schema functions/src functions/test test",
     "test": "vitest run test/unit",
     "test:rules": "firebase emulators:exec --only firestore --project demo-fling \"vitest run test/rules\"",
     "test:functions": "firebase emulators:exec --only firestore --project demo-fling \"vitest run functions/test\"",
