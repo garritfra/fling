@@ -277,7 +277,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all lists.
 - Checked entries appear under “Done”; a list only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current list shows.
 - If a recipe needs an item that is already checked off, a new, open entry is created.
-- The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)` and `removeShoppingItemsBySource(mealPlanEntryId)`. Other modules never write to `shoppingItems` directly.
+- The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)`. One that removes the items of a meal plan entry comes with the meal plan. Other modules never write to `shoppingItems` directly.
 
 - Selected entries can be sent as text (“2 l Milk”, one per line), e.g. to someone without Fling.
 

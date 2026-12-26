@@ -8,7 +8,6 @@ import { FeedbackLink } from '../../../core/screens/FeedbackLink';
 import { useReadySession } from '../../../core/session';
 import { compareText, useI18n } from '../../../i18n';
 import { normalizeName } from '../../../lib/catalog';
-import { formatNumber } from '../../../lib/units';
 import { offerUndo } from '../../../lib/undo';
 import { Input } from '../../../ui/components';
 import { confirm, nameList } from '../../../ui/confirm';
@@ -25,6 +24,7 @@ import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { deleteRecipes, usePendingDrafts, useRecipes } from '../api';
 import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
+import { servingsText } from '../scaling';
 import { matchesSearch } from '../search';
 import { ExportSheet } from './ExportSheet';
 
@@ -102,9 +102,7 @@ export function RecipeListScreen() {
             name: r.name,
             image: r.image,
             detail: [
-              r.ext.servings === 1
-                ? t('recipe.oneServing')
-                : t('recipe.servingsCount', { amount: formatNumber(r.ext.servings, language) }),
+              servingsText(r.ext.servings, language),
               duration(r.totalTime),
               sourceHost(r.isBasedOn),
             ]

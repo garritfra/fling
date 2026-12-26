@@ -1,11 +1,10 @@
 import type { SharedRecipe } from '../../../schema/index.js';
 import { translators, type Language } from '../../../src/i18n/core.js';
 import { recipePath, screenPath } from '../../../src/lib/links.js';
-import { formatNumber } from '../../../src/lib/units.js';
 import { formatDuration, parseDuration } from '../../../src/modules/recipes/duration.js';
 import { parseRecipeLine } from '../../../src/modules/recipes/ingredientLine.js';
 import { sourceHost } from '../../../src/modules/recipes/importRecipe.js';
-import { displayIngredient, scaleFactor } from '../../../src/modules/recipes/scaling.js';
+import { displayIngredient, scaleFactor, servingsText } from '../../../src/modules/recipes/scaling.js';
 import { fromSharedRecipe, isFromWebsite } from '../../../src/modules/recipes/sharing.js';
 import { intentUrl, playUrl, webOrigin } from './app.js';
 import { html, jsonScript, page, type Html } from './html.js';
@@ -13,11 +12,6 @@ import { html, jsonScript, page, type Html } from './html.js';
 /** The page has the amounts for this many servings. More would only make it larger. */
 const MIN_SERVINGS_SHOWN = 12;
 const MAX_SERVINGS_SHOWN = 48;
-
-const servingsText = (servings: number, language: Language) =>
-  servings === 1
-    ? translators[language]('recipe.oneServing')
-    : translators[language]('recipe.servingsCount', { amount: formatNumber(servings, language) });
 
 /** How many servings can be chosen, `undefined` if the base does not fit the buttons. */
 function maxServings(base: number): number | undefined {

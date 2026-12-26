@@ -9,20 +9,18 @@ import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { useI18n } from '../../../i18n';
-import { formatNumber } from '../../../lib/units';
-import { offerUndo } from '../../../lib/undo';
 import { Button, Card, Centered, Stepper } from '../../../ui/components';
-import { confirm } from '../../../ui/confirm';
 import { useLayout } from '../../../ui/layout';
 import { ActionRows, MenuSheet, MoreButton, Sheet, afterClosing } from '../../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { deleteRecipes, useRecipes } from '../api';
+import { useRecipes } from '../api';
 import { formatDuration, parseDuration } from '../duration';
 import { sourceHost } from '../importRecipe';
 import { resolveIngredient } from '../resolve';
-import { displayIngredient, scaleFactor, type DisplayIngredient } from '../scaling';
+import { displayIngredient, scaleFactor, servingsText, type DisplayIngredient } from '../scaling';
 import { ingredientsByStep } from '../stepIngredients';
 import { ExportSheet } from './ExportSheet';
+import { useDeleteRecipe } from './useDeleteRecipe';
 
 /** Width of the back button, share, edit and the menu in the header, including margins. */
 const HEADER_BUTTONS = 224;
@@ -284,8 +282,6 @@ export function Ingredients({
   /** Lines of the ingredients that are ticked off. Only for this visit. */
   const [ticked, setTicked] = useState<string[]>([]);
   const base = recipe.ext.servings;
-  const baseText =
-    base === 1 ? t('recipe.oneServing') : t('recipe.servingsCount', { amount: formatNumber(base, language) });
 
   if (lines.length === 0) {
     return (
@@ -305,7 +301,7 @@ export function Ingredients({
       </PartHeader>
       {servings !== base && (
         <View style={styles.scaled}>
-          <Text style={styles.scaledText}>{t('recipe.scaledFrom', { amount: baseText })}</Text>
+          <Text style={styles.scaledText}>{t('recipe.scaledFrom', { amount: servingsText(base, language) })}</Text>
           <Pressable accessibilityRole="button" hitSlop={14} onPress={() => onServings(null)}>
             <Text style={styles.action}>{t('recipe.resetServings')}</Text>
           </Pressable>
@@ -454,6 +450,7 @@ function RecipeMenu({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const deleteRecipe = useDeleteRecipe(householdId);
   /** The items of the ingredients as a step of their own. */
   const [choosingItem, setChoosingItem] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -461,19 +458,6 @@ function RecipeMenu({
     const found = recipe.ext.ingredients.flatMap((entry) => resolveIngredient(entry, catalog) ?? []);
     return [...new Map(found.map((item) => [item.id, item])).values()];
   }, [recipe, catalog]);
-
-  function confirmDelete() {
-    confirm({
-      title: t('recipe.deleteTitle'),
-      text: t('recipe.deleteText', { name: recipe.name }),
-      action: t('common.delete'),
-      onConfirm: () => {
-        const undo = deleteRecipes(householdId, [recipe]);
-        router.back();
-        offerUndo(t('undo.deleted', { name: recipe.name }), undo);
-      },
-    });
-  }
 
   if (exporting) return <ExportSheet recipes={[recipe]} onBack={() => setExporting(false)} onClose={onClose} />;
   if (choosingItem) {
@@ -515,7 +499,12 @@ function RecipeMenu({
           staysOpen: true,
           onPress: () => setChoosingItem(true),
         },
-        { title: t('recipe.delete'), icon: 'trash-outline', danger: true, onPress: confirmDelete },
+        {
+          title: t('recipe.delete'),
+          icon: 'trash-outline',
+          danger: true,
+          onPress: () => deleteRecipe(recipe, () => router.back()),
+        },
       ]}
     />
   );

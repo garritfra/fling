@@ -6,6 +6,7 @@ import { useLast } from '../../../core/useLast';
 import { useI18n } from '../../../i18n';
 import { offerUndo } from '../../../lib/undo';
 import { Button, Centered } from '../../../ui/components';
+import { confirm } from '../../../ui/confirm';
 import { createStyles } from '../../../ui/theme';
 import { acceptDraft, discardDrafts, usePendingDrafts } from '../api';
 import { RecipeForm } from './RecipeForm';
@@ -45,14 +46,17 @@ export function DraftReviewScreen() {
       }}
       danger={{
         title: t('draft.discard'),
-        question: t('draft.discardTitle'),
-        detail: t('draft.discardText'),
-        confirm: t('common.discard'),
-        onConfirm: () => {
-          const undo = discardDrafts(hid, [draft.id]);
-          router.back();
-          offerUndo(t('draft.discarded', { name: draft.recipe.name }), undo);
-        },
+        onPress: (leave) =>
+          confirm({
+            title: t('draft.discardTitle'),
+            text: t('draft.discardText'),
+            action: t('common.discard'),
+            onConfirm: () => {
+              const undo = discardDrafts(hid, [draft.id]);
+              leave(() => router.back());
+              offerUndo(t('draft.discarded', { name: draft.recipe.name }), undo);
+            },
+          }),
       }}
     />
   );

@@ -41,13 +41,10 @@ const stepType: LineType<string> = {
   write: (step) => step,
 };
 
-/** Confirmation before an action that leaves the form without saving (discard, delete). */
+/** An action that leaves the form without saving (discard, delete). It asks first and calls `leave` to go on. */
 export interface DangerAction {
   title: string;
-  question: string;
-  detail: string;
-  confirm: string;
-  onConfirm: () => void;
+  onPress: (leave: (navigate: () => void) => void) => void;
 }
 
 /**
@@ -141,13 +138,6 @@ export function RecipeForm({
     leave(() => onSave(recipe));
   }
 
-  function confirmDanger(action: DangerAction) {
-    Alert.alert(action.question, action.detail, [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: action.confirm, style: 'destructive', onPress: () => leave(action.onConfirm) },
-    ]);
-  }
-
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <RecipeFormHeader onSave={save} onImport={dirty ? undefined : onImport} />
@@ -227,7 +217,7 @@ export function RecipeForm({
                 </View>
                 {danger && (
                   <Card>
-                    <Row title={danger.title} icon="trash-outline" tone="danger" onPress={() => confirmDanger(danger)} />
+                    <Row title={danger.title} icon="trash-outline" tone="danger" onPress={() => danger.onPress(leave)} />
                   </Card>
                 )}
               </View>
