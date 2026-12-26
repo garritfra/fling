@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SharedRecipe, type Recipe, type WithId } from '../../schema';
-import { findSaved, fromSharedRecipe, toSharedRecipe } from '../../src/modules/recipes/sharing';
+import { findSaved, fitsOnPage, fromSharedRecipe, toSharedRecipe } from '../../src/modules/recipes/sharing';
 
 const recipe = (extra: Partial<Recipe> = {}): WithId<Recipe> => ({
   id: 'r1',
@@ -50,6 +50,16 @@ describe('toSharedRecipe', () => {
       recipeIngredient: ['2 onions'],
       recipeInstructions: [{ text: 'Cook.' }],
     });
+  });
+});
+
+describe('fitsOnPage', () => {
+  it('keeps to the limits of the security rules', () => {
+    const fits = (extra: Partial<Recipe>) => fitsOnPage(toSharedRecipe(recipe(extra), 'en'));
+    expect(fits({ name: 'x'.repeat(500), description: 'x'.repeat(10_000) })).toBe(true);
+    expect(fits({ name: 'x'.repeat(501) })).toBe(false);
+    expect(fits({ description: 'x'.repeat(10_001) })).toBe(false);
+    expect(fits({ recipeInstructions: Array(301).fill({ '@type': 'HowToStep', text: 'Cook.' }) })).toBe(false);
   });
 });
 

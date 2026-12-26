@@ -3,6 +3,7 @@ import { connectFirestoreEmulator, writeBatch } from '@react-native-firebase/fir
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { emulatorHost } from '../lib/emulator';
+import { NoResponseError } from '../lib/serverErrors';
 import { auth, db } from './firebaseApp';
 
 export { auth, db };
@@ -52,7 +53,7 @@ export function writeAll(writes: ((batch: Batch) => void)[]): void {
 function commit(batch: Batch): Promise<void> {
   return Promise.race([
     batch.commit(),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out')), COMMIT_TIMEOUT_MS)),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new NoResponseError('Timed out')), COMMIT_TIMEOUT_MS)),
   ]);
 }
 

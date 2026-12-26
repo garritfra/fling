@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { useI18n } from '../../i18n';
 import type { TranslationKey } from '../../i18n/core';
+import { serverErrorText } from '../../lib/serverErrors';
 import { Button, Centered } from '../../ui/components';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import { canOpenHousehold, loadInvite, type InviteProblem } from '../household';
@@ -11,8 +12,7 @@ import { useReadySession } from '../session';
 import { useLoaded } from '../useLoaded';
 import { useJoin } from './useJoin';
 
-const problemTexts: Record<InviteProblem, TranslationKey> = {
-  offline: 'join.offline',
+const problemTexts: Record<Exclude<InviteProblem, 'failed'>, TranslationKey> = {
   unknown: 'invitation.unknown',
   used: 'invitation.used',
   expired: 'invitation.expired',
@@ -36,7 +36,7 @@ export function InvitationScreen() {
       </Centered>
     );
   }
-  const { invite, problem } = loaded;
+  const { invite, problem, error } = loaded;
   const existing = households.find((h) => h.id === invite?.householdId);
 
   // First, because whoever has joined with this link should not read that it was used already.
@@ -46,7 +46,7 @@ export function InvitationScreen() {
         <Button
           title={t('invitation.open', { name: existing.name })}
           onPress={async () => {
-            if (existing.id === household.id || (await canOpenHousehold(existing.id, user.uid))) setActiveHousehold(existing.id);
+            if (existing.id === household.id || (await canOpenHousehold(existing.id, user.uid)).canOpen) setActiveHousehold(existing.id);
             close();
           }}
         />
@@ -57,16 +57,16 @@ export function InvitationScreen() {
     return (
       <Message
         icon="alert-circle-outline"
-        title={t(problemTexts[problem ?? 'unknown'])}
+        title={problem === 'failed' ? serverErrorText(error) : t(problemTexts[problem ?? 'unknown'])}
         text={
-          problem === 'offline'
+          problem === 'failed'
             ? undefined
             : invite?.inviterName
               ? t('invitation.askName', { name: invite.inviterName })
               : t('invitation.ask')
         }
       >
-        {problem === 'offline' && <Button title={t('crash.retry')} onPress={retry} />}
+        {problem === 'failed' && <Button title={t('crash.retry')} onPress={retry} />}
         <Button title={t('common.close')} variant="secondary" onPress={close} />
       </Message>
     );

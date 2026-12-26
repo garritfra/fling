@@ -7,6 +7,7 @@ import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLoaded } from '../../../core/useLoaded';
 import { useI18n } from '../../../i18n';
+import { serverErrorText } from '../../../lib/serverErrors';
 import { offerUndo } from '../../../lib/undo';
 import { Button, Centered } from '../../../ui/components';
 import { useLayout } from '../../../ui/layout';
@@ -43,7 +44,7 @@ export function SharedRecipeScreen() {
   if (loaded?.problem) {
     return (
       <Centered>
-        <Text style={styles.problem}>{t(loaded.problem === 'gone' ? 'shared.gone' : 'shared.offline')}</Text>
+        <Text style={styles.problem}>{loaded.problem === 'gone' ? t('shared.gone') : serverErrorText(loaded.error)}</Text>
         {loaded.problem === 'gone' ? (
           <Button title={t('common.close')} variant="secondary" onPress={() => router.dismissTo('/')} />
         ) : (

@@ -16,6 +16,11 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - “Skip” is now called “Later” when sorting items into labels, and the progress bar only counts items you have sorted
+- Error messages say what went wrong: no connection, no access, an overloaded server or an error in Fling. Before, sharing, inviting and joining always blamed the internet connection
+
+### Fixed
+
+- Sharing a recipe with a link works in the Android app. It always failed and asked for an internet connection
 
 ## v1.4.0 (2026-12-26)
 
