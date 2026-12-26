@@ -34,24 +34,26 @@ export function ListHeader({
         <SelectionHeader selection={selection} visible={visible} />
       ) : (
         <>
-          <Pressable
-            style={({ pressed }) => [styles.titles, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('lists.switch', { name: title })}
-            onPress={onSwitchList}
-          >
-            <View style={styles.switcher}>
-              <Text style={styles.title} numberOfLines={1}>
-                {title}
-              </Text>
-              <Ionicons name="chevron-down" size={22} color={colors.muted} />
-            </View>
-            {households.length > 1 && (
-              <Text style={styles.household} numberOfLines={1}>
-                {household.name}
-              </Text>
-            )}
-          </Pressable>
+          <View style={styles.titles} accessibilityRole="header">
+            <Pressable
+              style={({ pressed }) => pressed && styles.pressed}
+              accessibilityRole="button"
+              accessibilityLabel={t('lists.switch', { name: title })}
+              onPress={onSwitchList}
+            >
+              <View style={styles.switcher}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {title}
+                </Text>
+                <Ionicons name="chevron-down" size={22} color={colors.muted} />
+              </View>
+              {households.length > 1 && (
+                <Text style={styles.household} numberOfLines={1}>
+                  {household.name}
+                </Text>
+              )}
+            </Pressable>
+          </View>
           {canSelect && <SelectButton onPress={() => selection.start()} />}
           {action}
         </>

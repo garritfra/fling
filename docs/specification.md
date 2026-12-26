@@ -284,6 +284,12 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - Input is free text, e.g. “2 l milk”. A **shared parser** splits it into amount, unit and name. The same parser is used for the ingredient lines of recipes.
 - The name is looked up in the item catalog via `nameNormalized` and `aliases` (see 6.5). If there is no match, a new item without a label is created without asking.
 - While typing, up to five matching items of the household appear below the input, found by name or alias. Tapping one adds it right away with the amount typed so far (“2 l mi” → “Milk”, 2 l). Submitting the text still adds exactly what was typed.
+  - If nothing matches, items with a similar name appear under “Did you mean” (“spinch” → “Spinach”), found like in the Items tab (see 6.5).
+  - Suggestions say what is already on the list (“already on the list: 200 g”).
+- After adding, a line below the input says what happened for a few seconds, because the entry is often further down: added, added as a new item, the new total, or that it was already there.
+
+![A typing mistake, what was added, and undo after checking off](screenshots/shopping-list-feedback.png)
+
 - Tapping an entry opens its item sheet (see 6.5). It also shows the sources of the entry.
 - **One entry is stored per source. Entries are only combined for display:**
   - Grouped by `ingredientId`, with a total per dimension within each group.
@@ -291,6 +297,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - The item sheet shows the sources of a group (amount, origin, person). There, the amount of each entry can be changed, the entry deleted or moved to another item; the origin “Recipe” leads to the recipe.
 - **New entries:** items that others have added since the last visit are marked “New” until the user leaves the list. Each device remembers the IDs of the entries it has shown. Entries hidden by the selected shop stay new.
 - **Push notifications:** the other members are told when something is added (“Lia added Milk and Eggs”). Additions are collected per household and reported together after two minutes without another one, at the latest after ten minutes. Own additions and entries that are already checked off or removed again are left out. The app asks for permission once, as soon as a household has a second member, and does not show notifications while it is open.
+- Checking off offers “Undo”. Taps in a row share one offer, which takes all of them back. The whole start of the row reacts, not only the circle.
 - Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all shops.
 - Checked entries appear under “Done”; a shop only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current shop shows.
 - If a recipe needs an item that is already checked off, a new, open entry is created.

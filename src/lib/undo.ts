@@ -6,6 +6,8 @@ export interface UndoOffer {
   id: number;
   message: string;
   undo: Undo;
+  /** Set by `offerUndoTogether`. */
+  series?: { key: string; count: number };
 }
 
 let current: UndoOffer | null = null;
@@ -20,6 +22,21 @@ function set(offer: UndoOffer | null): void {
 /** Says what was done and offers to take it back. A new offer replaces the previous one. */
 export function offerUndo(message: string, undo: Undo): void {
   set({ id: nextId++, message, undo });
+}
+
+/**
+ * For something done one by one, e.g. checking off entries: as long as the previous offer is still there
+ * and has the same `key`, both become one that takes back everything. `message` gets the number.
+ */
+export function offerUndoTogether(key: string, message: (count: number) => string, undo: Undo): void {
+  const previous = current?.series?.key === key ? current : null;
+  const count = (previous?.series?.count ?? 0) + 1;
+  set({
+    id: nextId++,
+    message: message(count),
+    undo: previous ? combineUndo(undo, previous.undo) : undo,
+    series: { key, count },
+  });
 }
 
 export function currentUndo(): UndoOffer | null {
