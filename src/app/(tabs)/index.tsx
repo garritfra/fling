@@ -1,18 +1,21 @@
 import { useReadySession } from '../../core/session';
+import { useChecklistItems } from '../../modules/checklists/api';
+import { ListsTab } from '../../modules/checklists/screens/ListsTab';
 import { useRecipes } from '../../modules/recipes/api';
-import { ShoppingListScreen } from '../../modules/shopping/screens/ShoppingListScreen';
 
-export default function ShoppingRoute() {
+export default function ListsRoute() {
   return (
     <>
-      <PreloadRecipes />
-      <ShoppingListScreen />
+      <Preload />
+      <ListsTab />
     </>
   );
 }
 
-/** For the item sheet, so that it can name the recipes right away. The shopping list itself does not know them. */
-function PreloadRecipes() {
-  useRecipes(useReadySession().household.id);
+/** What is only needed once something is opened, so that it is there right away: recipes for the item sheet, other lists. */
+function Preload() {
+  const { household } = useReadySession();
+  useRecipes(household.id);
+  useChecklistItems(household.id);
   return null;
 }

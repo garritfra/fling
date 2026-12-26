@@ -10,11 +10,13 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your lists
+- Lists for everything that is not shopping, e.g. to-dos or packing lists. Tap the title “Shopping list” to switch between lists or create one. Entries are plain text, and “Put all back” lets you use a list again
+- New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your shops
 - After sorting items into labels, Fling says how many you have sorted and how many are left
 
 ### Changed
 
+- The “Shopping” tab is now called “Lists”, and what used to be lists, such as “Supermarket”, are now called shops. They work as before
 - “Skip” is now called “Later” when sorting items into labels, and the progress bar only counts items you have sorted
 - Error messages say what went wrong: no connection, no access, an overloaded server or an error in Fling. Before, sharing, inviting and joining always blamed the internet connection
 - All dialogs close the same way: with the X, by tapping outside or with back. “Done” and “Cancel” are gone where they did the same
