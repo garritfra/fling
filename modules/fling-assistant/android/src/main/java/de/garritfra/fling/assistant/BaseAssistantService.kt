@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * What assistants such as Gemini can do in Fling (Android 16 and later). The comments on the
+ * What assistants such as Gemini can do in Pudding (Android 16 and later). The comments on the
  * functions are part of the interface: assistants read them to choose a function.
  *
  * Nothing is decided here. The logic is in `src/assistant/actions.ts`, shared with the app.

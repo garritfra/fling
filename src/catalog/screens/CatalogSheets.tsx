@@ -250,6 +250,6 @@ const useStyles = createStyles((colors) => ({
   hint: { color: colors.muted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   rows: { gap: spacing.xs, marginTop: spacing.m },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, backgroundColor: colors.surface, borderRadius: 10, padding: spacing.m },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, backgroundColor: colors.surface, borderRadius: 16, padding: spacing.m },
   rowText: { flex: 1, fontSize: 16, color: colors.text },
 }));

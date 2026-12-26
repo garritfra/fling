@@ -63,7 +63,7 @@ export interface Page {
   description?: string;
   /** Absolute address, for the preview. */
   url: string;
-  /** Only the page about Fling may be found with a search engine. */
+  /** Only the page about Pudding may be found with a search engine. */
   indexed?: boolean;
   body: Html;
   /** Line above the links at the end. */
@@ -84,7 +84,7 @@ export function page({ language, title, description, url, indexed, body, footer,
 ${!indexed && html`<meta name="robots" content="noindex">`}
 ${description && html`<meta name="description" content="${description}"><meta property="og:description" content="${description}">`}
 <meta property="og:title" content="${title}">
-<meta property="og:site_name" content="Fling">
+<meta property="og:site_name" content="Pudding">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${url}">
 <meta property="og:image" content="${image}">
@@ -93,7 +93,7 @@ ${description && html`<meta name="description" content="${description}"><meta pr
 <style>${new Html(style)}</style>
 </head>
 <body>
-<header><a href="/about">Fling</a></header>
+<header><a href="/about"><img src="/icon-192.png" width="32" height="32" alt="">Pudding</a></header>
 ${body}
 <footer>
 ${footer && html`<p>${footer}</p>`}

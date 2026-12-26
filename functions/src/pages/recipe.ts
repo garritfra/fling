@@ -93,14 +93,14 @@ ${
 </dialog>
 ${jsonScript('application/ld+json', fromSharedRecipe(recipe))}`;
 
-  const [before, after] = t('page.footer').split('{fling}');
+  const [before, after] = t('page.footer').split('{app}');
   return page({
     language,
     title: name,
     description: preview.filter(Boolean).join(' · '),
     url: webOrigin + recipePath(id),
     body,
-    footer: html`${before}<a href="/about">Fling</a>${after}`,
+    footer: html`${before}<a href="/about">Pudding</a>${after}`,
     reportUrl: `${recipePath(id)}/report`,
   });
 }

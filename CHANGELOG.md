@@ -11,12 +11,13 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your lists
-- After sorting items into labels, Fling says how many you have sorted and how many are left
+- After sorting items into labels, Pudding says how many you have sorted and how many are left
 
 ### Changed
 
+- Fling is now called Pudding, with a new logo and icon, warm colors in the light and the dark theme, and rounder corners. Your households, lists, recipes and links stay as they are
 - “Skip” is now called “Later” when sorting items into labels, and the progress bar only counts items you have sorted
-- Error messages say what went wrong: no connection, no access, an overloaded server or an error in Fling. Before, sharing, inviting and joining always blamed the internet connection
+- Error messages say what went wrong: no connection, no access, an overloaded server or an error in Pudding. Before, sharing, inviting and joining always blamed the internet connection
 - All dialogs close the same way: with the X, by tapping outside or with back. “Done” and “Cancel” are gone where they did the same
 - Back in a dialog with several steps goes to the previous step
 - Closing a dialog with unsaved changes asks first

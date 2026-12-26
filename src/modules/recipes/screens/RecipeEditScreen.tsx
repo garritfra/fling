@@ -22,7 +22,7 @@ import { useDeleteRecipe } from './useDeleteRecipe';
  */
 export function RecipeNewScreen() {
   const { household } = useReadySession();
-  /** What another app shared with Fling, see `LinkOpener`. */
+  /** What another app shared with Pudding, see `LinkOpener`. */
   const { import: shared } = useLocalSearchParams<{ import?: string }>();
   const ingredients = useIngredients(household.id);
   const [importOpen, setImportOpen] = useState(!!shared);

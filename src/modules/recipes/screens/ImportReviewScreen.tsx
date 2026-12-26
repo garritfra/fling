@@ -236,7 +236,7 @@ const useStyles = createStyles((colors) => ({
     gap: spacing.m,
     minHeight: 56,
     backgroundColor: colors.surface,
-    borderRadius: 10,
+    borderRadius: 16,
     marginBottom: spacing.xs,
     paddingHorizontal: spacing.m,
     paddingVertical: spacing.s,

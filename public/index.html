@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#FFF8E8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1A120D" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="Shared shopping list and recipes for your household" />
     <title>%WEB_TITLE%</title>
     <link rel="manifest" href="/manifest.json" />
@@ -21,7 +21,7 @@
         overflow: hidden;
       }
       html {
-        background: #f7f7f5;
+        background: #fff8e8;
       }
       #root {
         display: flex;
@@ -33,7 +33,7 @@
         outline: none;
       }
       :focus-visible {
-        outline: 2px solid #2f7d4f;
+        outline: 2px solid #9a4e15;
       }
       /* These fields show the focus themselves. */
       [data-plain]:focus-visible {
@@ -50,16 +50,16 @@
       }
       @media (prefers-color-scheme: dark) {
         html {
-          background: #121212;
+          background: #1a120d;
         }
         :focus-visible {
-          outline-color: #6cc68e;
+          outline-color: #ffd66b;
         }
       }
     </style>
   </head>
   <body>
-    <noscript>Fling needs JavaScript.</noscript>
+    <noscript>Pudding needs JavaScript.</noscript>
     <div id="root"></div>
   </body>
 </html>

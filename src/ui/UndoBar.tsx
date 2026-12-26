@@ -78,7 +78,7 @@ const useStyles = createStyles((colors) => ({
     alignItems: 'center',
     minHeight: 48,
     paddingLeft: spacing.l,
-    borderRadius: 10,
+    borderRadius: 16,
     backgroundColor: colors.text,
     elevation: 6,
   },

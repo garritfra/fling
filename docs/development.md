@@ -1,7 +1,12 @@
 # Development
 
-The quickest way to run Fling is described in the [readme](../README.md#development). This page has the details.
-How it is meant to work is in the [specification](specification.md).
+The quickest way to run Pudding is described in the [readme](../README.md#development). This page has the details.
+How it is meant to work is in the [specification](specification.md), how it looks and speaks in the
+[brand kit](../brand/README.md).
+
+Pudding was called Fling up to version 1.4.0. The old name stays in everything that installed apps, links and servers
+depend on: the package `de.garritfra.fling`, the scheme `fling://`, the storage keys `fling:*`, the Firebase projects and
+the web address.
 
 ## Setup
 
@@ -55,7 +60,7 @@ in English.
 
 The app shows [`PRIVACY.md`](../PRIVACY.md) itself: `metro.markdown.js` lets it import the file as text, and
 `src/lib/markdown.ts` reads the small part of Markdown the file uses. Update it, in both languages and with a new date,
-whenever Fling stores something new, sends data somewhere else or keeps it longer. `npm test` checks that both
+whenever Pudding stores something new, sends data somewhere else or keeps it longer. `npm test` checks that both
 languages have the same structure.
 
 ## Firebase projects
@@ -149,7 +154,7 @@ adb shell "cmd app_function execute-app-function --package de.garritfra.fling.de
 ## Pull request previews
 
 `.github/workflows/preview.yml` publishes the JavaScript of each pull request with EAS Update and comments
-a QR code that opens it in the installed development build ("Fling (dev)", dev Firebase project). Changes
+a QR code that opens it in the installed development build ("Pudding (dev)", dev Firebase project). Changes
 to native dependencies, the app config or the app version need a new development build, and changed
 Firestore rules are not deployed. Pull requests from forks and Dependabot get no preview.
 
@@ -192,7 +197,7 @@ What users send from the app is in the collection `feedback` of the
 
 To be notified about new feedback, create an empty document `maintainers/{uid}` there, with the `uid` of your account
 from Authentication. The notification goes to every device on which you are signed in and have allowed notifications in
-Fling's settings.
+Pudding's settings.
 
 ## Notes
 

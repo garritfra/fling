@@ -6,7 +6,7 @@ As of December 26, 2026
 
 A cross-platform household management app for two people (Garrit and Lia), with a shared shopping list, recipes and a meal plan. More modules can be added later.
 
-- Built for our own household. SaaS is a possible later stage, but not a goal. Others are welcome to use Fling, and it should spread by being useful to share (see 6.8), not by advertising.
+- Built for our own household. SaaS is a possible later stage, but not a goal. Others are welcome to use Pudding, and it should spread by being useful to share (see 6.8), not by advertising.
 - The **household** is the central unit from the start: every piece of data belongs to exactly one household.
 - Shopping happens in several stores: there is one shared shopping need; lists such as “Supermarket”, “dm” or “Hornbach” are views of it.
 - Guiding principle: **as simple as possible**. No additional service in the core.
@@ -279,7 +279,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - If a recipe needs an item that is already checked off, a new, open entry is created.
 - The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)`. One that removes the items of a meal plan entry comes with the meal plan. Other modules never write to `shoppingItems` directly.
 
-- Selected entries can be sent as text (“2 l Milk”, one per line), e.g. to someone without Fling.
+- Selected entries can be sent as text (“2 l Milk”, one per line), e.g. to someone without Pudding.
 
 #### Lists
 
@@ -306,12 +306,12 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - **Creating:** The plus in the Recipes tab immediately opens the empty form with the cursor in the name. As long as nothing has been typed, the header offers “Import recipes”; after that, “Save” takes its place.
 - **Import, entirely in the app:** one field takes a link or a copied recipe, and a button next to it opens a file. Nobody has to choose a format; the app recognizes it.
   - Link: load the HTML and read the schema.org JSON-LD. Not available in the browser, which does not let a website read the pages of another one.
-  - Text or file: RecipeMD, schema.org JSON or a saved recipe page. Archives: Nextcloud Cookbook (`.zip`), Paprika (`.paprikarecipes`) and Fling's own export.
+  - Text or file: RecipeMD, schema.org JSON or a saved recipe page. Archives: Nextcloud Cookbook (`.zip`), Paprika (`.paprikarecipes`) and Pudding's own export.
   - All of them become a schema.org/Recipe. The ingredient lines are split with the shared parser and mapped to the catalog.
   - **One recipe** becomes a draft that is reviewed in the same form.
   - **Several recipes** share one review: a list to choose from, how many new items they add, and which files could not be read. Recipes the household already has (same name or same link) are listed separately and deselected. The chosen ones are saved directly, along with their new items; undo removes both.
   - Tags and headings such as “Dough” have no field yet. The review lists them as “Not imported”, so that nothing goes missing silently.
-- Links and texts that other Android apps share with Fling open the import. A link to a shared recipe opens that recipe instead.
+- Links and texts that other Android apps share with Pudding open the import. A link to a shared recipe opens that recipe instead.
 - **Export:** a single recipe with the share icon next to the pencil (“Share recipe”), several from the selection (“Export”). Selecting all of them is also the way to a backup.
   - One recipe: as a link (see 6.8), as text to send, as a RecipeMD file or as a schema.org JSON file. Several: one `.zip` with a `recipe.json` per folder, laid out like the folder of Nextcloud Cookbook, or one with RecipeMD files.
   - RecipeMD has no field for the total time and the source. They are written as lines of the description (“Time: 35 min”) and read back from there.
@@ -444,7 +444,7 @@ Assistants on the phone, such as Gemini, can use the app through Android AppFunc
 
 ### 6.8 Sharing by link
 
-Fling spreads when someone gets something useful from it. That is why everything that is shared works for the recipient first, without an account, and only then leads to the app.
+Pudding spreads when someone gets something useful from it. That is why everything that is shared works for the recipient first, without an account, and only then leads to the app.
 
 **Sharing a recipe**
 
@@ -457,7 +457,7 @@ Fling spreads when someone gets something useful from it. That is why everything
 
 - It is good to cook from: servings can be changed, ingredients ticked off and copied, and the screen stays on.
 - Buttons are in the language of the reader, the recipe is as written. Messengers show a preview with time, servings and number of ingredients.
-- One main button: “Save in Fling”. On Android, it offers Google Play or the browser; elsewhere, it leads to the web app without mentioning Google Play. There are no banners and no pop-ups.
+- One main button: “Save in Pudding”. On Android, it offers Google Play or the browser; elsewhere, it leads to the web app without mentioning Google Play. There are no banners and no pop-ups.
 - It sets no cookies, loads nothing from other servers and does not appear in search engines. At the end, it can be reported; the maintainers are notified as about feedback.
 - In the app, the link opens the recipe to read. “Save recipe” saves it right away, with undo. If the household already has it, that one opens.
 
@@ -465,7 +465,7 @@ Fling spreads when someone gets something useful from it. That is why everything
 
 - The Android app opens `/r/` and `/join/` directly, everything else on this address stays in the browser. The page itself is also at `/view/{id}`, which the app does not open.
 - If the app has to be installed first, Google Play hands the link over to it.
-- `/about` explains Fling to those who come across it. It is the only page for search engines.
+- `/about` explains Pudding to those who come across it. It is the only page for search engines.
 
 **Counting:** Cloud Functions count per month how many recipe links were created, recipes saved from a link and invitations used (`stats/{YYYY-MM}`). Only numbers, nothing about people or recipes. Google Play shows which of the pages installations come from.
 
@@ -517,7 +517,7 @@ interface RecipeDraft {
     | { type: 'url'; url: string }
     | { type: 'file'; name?: string }   // chosen file or pasted text
     | { type: 'n8n'; input: 'image' | 'text' | 'url' | 'search' };
-  leftOut?: { tags: string[]; headings: string[] };  // in the source, but without a field in Fling
+  leftOut?: { tags: string[]; headings: string[] };  // in the source, but without a field in Pudding
   status: 'pending' | 'accepted' | 'discarded';
   createdAt: Timestamp;
 }

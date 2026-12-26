@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/** A text that another app shared with Fling, until the import opens with it. Only kept in memory. */
+/** A text that another app shared with Pudding, until the import opens with it. Only kept in memory. */
 let current: string | null = null;
 const listeners = new Set<() => void>();
 

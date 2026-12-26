@@ -2,7 +2,7 @@ import { translators, type Language } from '../../../src/i18n/core.js';
 import { playUrl, webOrigin } from './app.js';
 import { html, page } from './html.js';
 
-/** What Fling is, for everyone who finds it through a shared recipe or a search engine. */
+/** What Pudding is, for everyone who finds it through a shared recipe or a search engine. */
 export function aboutPage(language: Language): string {
   const t = translators[language];
   const parts = [
@@ -12,7 +12,7 @@ export function aboutPage(language: Language): string {
   ] as const;
   return page({
     language,
-    title: `Fling: ${t('page.tagline')}`,
+    title: `Pudding: ${t('page.tagline')}`,
     description: t('page.aboutListText'),
     url: `${webOrigin}/about`,
     indexed: true,
