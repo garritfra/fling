@@ -13,7 +13,7 @@ import { Button, Card, Centered, Input, Row } from '../../../ui/components';
 import { notify } from '../../../ui/confirm';
 import { useDocumentTitle } from '../../../ui/documentTitle';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { joinList, loadListLink, useSharedLists } from '../shareApi';
+import { joinList, loadListLink, useSharedLists, type LoadedListLink } from '../shareApi';
 import { ListMessage } from './ListMessage';
 
 const MAX_NAME_LENGTH = 40;
@@ -26,43 +26,54 @@ export function JoinListScreen() {
   const { t } = useI18n();
   const colors = useColors();
   const { token } = useLocalSearchParams<{ token: string }>();
-  const { status, user, me, households } = useSession();
+  const { status, user, me } = useSession();
   const { loaded, retry } = useLoaded(loadListLink, token);
-  const lists = useSharedLists(user?.uid);
   const link = loaded?.link;
+  const { listId, known } = useOwnListId(token, link?.householdId, link?.checklistId);
   useDocumentTitle(link?.listName ?? t('nav.sharedList'));
 
-  // By the link as well: it leads back to the list even after it was turned off for everyone else.
-  const joined = user ? lists.data.find((list) => list.id === link?.checklistId || list.share.guests[user.uid]?.link === token) : undefined;
-  const ownId = link && households.some((household) => household.id === link.householdId) ? link.checklistId : undefined;
-  const listId = ownId ?? joined?.id;
   useEffect(() => {
     if (listId) router.replace({ pathname: '/lists/[id]', params: { id: listId } });
   }, [listId]);
 
-  if (listId || !loaded || (user && !lists.loaded)) {
+  if (listId || !loaded || !known) {
     return (
       <Centered>
         <ActivityIndicator color={colors.primary} />
       </Centered>
     );
   }
-  if (!link) {
-    const failed = loaded.problem === 'failed';
-    return (
-      <ListMessage
-        icon="alert-circle-outline"
-        title={failed ? serverErrorText(loaded.error) : t('shareList.gone')}
-        text={failed ? undefined : t('shareList.askForLink')}
-      >
-        {failed && <Button title={t('crash.retry')} onPress={retry} />}
-        {status === 'ready' && <Button title={t('common.close')} variant="secondary" onPress={() => router.dismissTo('/')} />}
-      </ListMessage>
-    );
-  }
+  if (!link) return <LinkProblem loaded={loaded} onRetry={retry} />;
   const account = !!user && status !== 'guest';
   const ownName = account ? (me?.displayName ?? user.displayName?.split(' ')[0]) : undefined;
   return <JoinForm link={link} account={account} ownName={ownName} />;
+}
+
+/** The list a link leads to, if the user can use it already. `known`: whether that is certain. */
+function useOwnListId(token: string, householdId?: string, checklistId?: string): { listId?: string; known: boolean } {
+  const { user, households } = useSession();
+  const lists = useSharedLists(user?.uid);
+  if (!user) return { known: true };
+  if (households.some((household) => household.id === householdId)) return { listId: checklistId, known: true };
+  // By the link as well: it leads back to the list even after it was turned off for everyone else.
+  const joined = lists.data.find((list) => list.id === checklistId || list.share.guests[user.uid]?.link === token);
+  return { listId: joined?.id, known: lists.loaded };
+}
+
+function LinkProblem({ loaded, onRetry }: { loaded: LoadedListLink; onRetry: () => void }) {
+  const { t } = useI18n();
+  const { status } = useSession();
+  const failed = loaded.problem === 'failed';
+  return (
+    <ListMessage
+      icon="alert-circle-outline"
+      title={failed ? serverErrorText(loaded.error) : t('shareList.gone')}
+      text={failed ? undefined : t('shareList.askForLink')}
+    >
+      {failed && <Button title={t('crash.retry')} onPress={onRetry} />}
+      {status === 'ready' && <Button title={t('common.close')} variant="secondary" onPress={() => router.dismissTo('/')} />}
+    </ListMessage>
+  );
 }
 
 function JoinForm({
@@ -70,7 +81,7 @@ function JoinForm({
   account,
   ownName,
 }: {
-  link: NonNullable<Awaited<ReturnType<typeof loadListLink>>['link']>;
+  link: NonNullable<LoadedListLink['link']>;
   account: boolean;
   /** Missing for whoever has no account yet. */
   ownName?: string;

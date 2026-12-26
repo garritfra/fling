@@ -121,7 +121,6 @@ export function ChecklistScreen({
   const mayChange = (entry: Entry) => member || entry.createdBy === personId;
 
   const selected = entries.filter((entry) => selection.ids?.includes(entry.id));
-  const allDone = selected.length > 0 && selected.every((entry) => entry.checkedAt);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -189,37 +188,12 @@ export function ChecklistScreen({
       />
 
       {selection.active && (
-        <SelectionActions
-          actions={[
-            {
-              title: allDone ? t('shopping.uncheck') : t('shopping.check'),
-              icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
-              disabled: selected.length === 0,
-              onPress: () => {
-                selection.stop();
-                checkAll(selected.filter((entry) => !entry.checkedAt === !allDone), !allDone);
-              },
-            },
-            {
-              title: t('shopping.send'),
-              icon: 'share-social-outline',
-              disabled: selected.length === 0,
-              onPress: () => {
-                void shareText(selected.map((entry) => entry.text).join('\n'));
-                selection.stop();
-              },
-            },
-            {
-              title: t('common.remove'),
-              icon: 'trash-outline',
-              danger: true,
-              disabled: selected.length === 0 || !selected.every(mayChange),
-              onPress: () => {
-                selection.stop();
-                remove(selected);
-              },
-            },
-          ]}
+        <EntryActions
+          selected={selected}
+          mayRemove={selected.every(mayChange)}
+          onStop={selection.stop}
+          onCheck={checkAll}
+          onRemove={remove}
         />
       )}
 
@@ -249,6 +223,59 @@ export function ChecklistScreen({
       {users && shared && <UsersSheet list={shared} viewer={viewer} onClose={() => setUsers(false)} />}
       {!viewer.account && !selection.active && <AccountFooter />}
     </SafeAreaView>
+  );
+}
+
+/** What can be done with the selected entries. */
+function EntryActions({
+  selected,
+  mayRemove,
+  onStop,
+  onCheck,
+  onRemove,
+}: {
+  selected: Entry[];
+  mayRemove: boolean;
+  onStop: () => void;
+  onCheck: (entries: Entry[], checked: boolean) => void;
+  onRemove: (entries: Entry[]) => void;
+}) {
+  const { t } = useI18n();
+  const none = selected.length === 0;
+  const allDone = !none && selected.every((entry) => entry.checkedAt);
+  return (
+    <SelectionActions
+      actions={[
+        {
+          title: allDone ? t('shopping.uncheck') : t('shopping.check'),
+          icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
+          disabled: none,
+          onPress: () => {
+            onStop();
+            onCheck(selected.filter((entry) => !entry.checkedAt === !allDone), !allDone);
+          },
+        },
+        {
+          title: t('shopping.send'),
+          icon: 'share-social-outline',
+          disabled: none,
+          onPress: () => {
+            void shareText(selected.map((entry) => entry.text).join('\n'));
+            onStop();
+          },
+        },
+        {
+          title: t('common.remove'),
+          icon: 'trash-outline',
+          danger: true,
+          disabled: none || !mayRemove,
+          onPress: () => {
+            onStop();
+            onRemove(selected);
+          },
+        },
+      ]}
+    />
   );
 }
 
