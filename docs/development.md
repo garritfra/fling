@@ -24,10 +24,11 @@ schema/                  Zod data model (single source of truth)
 firestore.rules          Security rules
 src/app/                 Routes (Expo Router), only thin re-exports
 src/core/                Core: Firebase, sign-in, session, household, people, invitation
-src/catalog/             Catalog (shared by all modules): items, labels, lists, item sheet
+src/catalog/             Catalog (shared by all modules): items, labels, shops (`List`), item sheet
 src/i18n/                UI texts in English and German
 src/lib/                 Pure logic: parser, units, catalog matching, lists, starter content
 src/modules/shopping/    Shopping list module (api.ts = public interface for other modules)
+src/modules/checklists/  Lists that are not for shopping, and the tab they share with the shopping list
 src/modules/recipes/     Recipes module: import and export, form, scaling, cooking mode, adding to the shopping list
 functions/src/pages/     Public pages of shared recipes and invitations, served by a Cloud Function
 src/assistant/           What assistants such as Gemini can do in the app (runs without the UI)

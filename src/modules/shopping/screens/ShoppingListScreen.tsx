@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, ShoppingItem, WithId } from '../../../../schema';
 import { ArticleSheet } from '../../../catalog/screens/ArticleSheet';
@@ -20,9 +20,7 @@ import { Chip } from '../../../ui/components';
 import { showToast } from '../../../ui/messages';
 import {
   Inert,
-  SelectButton,
   SelectionActions,
-  SelectionHeader,
   useHiddenTabBar,
   useSelection,
   type Selection,
@@ -34,8 +32,10 @@ import { useUnread } from '../useUnread';
 import { buildListView, groupByIngredient, groupsAsText } from '../grouping';
 import { AddInput } from './AddInput';
 import { GroupList, rowKey, type Section } from './GroupList';
+import { ListHeader } from './ListHeader';
 
-export function ShoppingListScreen() {
+/** `onSwitchList` opens the other lists, which have nothing to do with the shopping list. */
+export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void }) {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
@@ -73,7 +73,7 @@ export function ShoppingListScreen() {
     () => new Set([...view.sections.flatMap((s) => s.groups), ...view.unlabeled, ...view.done].flatMap((g) => g.items.map((item) => item.id))),
     [view],
   );
-  const unread = useUnread(
+  const unreadItems = useUnread(
     `fling:seen:${user.uid}:${hid}`,
     items.data,
     // Until the remembered list is known, the view shows all entries.
@@ -81,6 +81,7 @@ export function ShoppingListScreen() {
     shownIds,
     me.id,
   );
+  const unread = useMemo(() => new Set(unreadItems.map((item) => item.ingredientId)), [unreadItems]);
 
   const sections = useMemo(() => {
     const result: Section[] = view.sections.map((s) => ({ key: s.labelId, kind: 'label', title: s.title, data: s.groups }));
@@ -145,7 +146,13 @@ export function ShoppingListScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <Header selection={selection} visible={visibleKeys} canSelect={items.data.length > 0} />
+      <ListHeader
+        title={t('shopping.title')}
+        selection={selection}
+        visible={visibleKeys}
+        canSelect={items.data.length > 0}
+        onSwitchList={onSwitchList}
+      />
 
       <ScrollView
         horizontal
@@ -173,11 +180,11 @@ export function ShoppingListScreen() {
         <Pressable
           style={styles.editLists}
           hitSlop={8}
-          accessibilityLabel={t('shopping.editLists')}
+          accessibilityLabel={t('shopping.editShops')}
           onPress={() => router.push('/lists')}
         >
           <Ionicons name="options-outline" size={18} color={colors.primary} />
-          <Text style={styles.editListsText}>{t('nav.lists')}</Text>
+          <Text style={styles.editListsText}>{t('nav.shops')}</Text>
         </Pressable>
       </ScrollView>
 
@@ -216,31 +223,6 @@ export function ShoppingListScreen() {
 
       {sorting && <ArticleSortingRun householdId={hid} ingredientIds={sorting} onClose={() => setSorting(null)} />}
     </SafeAreaView>
-  );
-}
-
-function Header({ selection, visible, canSelect }: { selection: Selection; visible: string[]; canSelect: boolean }) {
-  const { t } = useI18n();
-  const styles = useStyles();
-  const { households, household } = useReadySession();
-  return (
-    <View style={[styles.header, households.length > 1 && styles.tall]}>
-      {selection.active ? (
-        <SelectionHeader selection={selection} visible={visible} />
-      ) : (
-        <>
-          <View style={styles.titles}>
-            <Text style={styles.title}>{t('shopping.title')}</Text>
-            {households.length > 1 && (
-              <Text style={styles.household} numberOfLines={1}>
-                {household.name}
-              </Text>
-            )}
-          </View>
-          {canSelect && <SelectButton onPress={() => selection.start()} />}
-        </>
-      )}
-    </View>
   );
 }
 
@@ -329,12 +311,6 @@ function EntrySelection({
 
 const useStyles = createStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: spacing.l, paddingTop: spacing.m },
-  titles: { flex: 1 },
-  // Same height as with the household's name, so that the rows do not move when selecting.
-  tall: { minHeight: 71 },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text },
-  household: { fontSize: 15, color: colors.muted },
   // Do not shrink: otherwise a long list squeezes the chips.
   listBar: { flexGrow: 0, flexShrink: 0, marginTop: spacing.m },
   listBarContent: { paddingHorizontal: spacing.l, gap: spacing.s, alignItems: 'center' },

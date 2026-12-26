@@ -124,7 +124,8 @@ export const Label = stored(
 export type Label = z.infer<typeof Label>;
 
 /**
- * A list is a view of everything the household needs: an ordered selection of labels.
+ * A view of everything the household needs: an ordered selection of labels. The UI calls it a "shop"; the lists
+ * the user creates there are `Checklist`s.
  * `lists/all` is built in and always contains all labels; there, `labelIds` only sets the order.
  */
 export const List = stored(
@@ -185,6 +186,38 @@ export const ShoppingItem = stored(
   }),
 );
 export type ShoppingItem = z.infer<typeof ShoppingItem>;
+
+// ---------------------------------------------------------------------------
+// Module: checklists
+//
+// Lists that are not for shopping, e.g. to-dos or packing lists. Entries are plain text and have nothing to do with
+// the catalog. In the UI, they are simply "lists".
+// ---------------------------------------------------------------------------
+
+export const Checklist = stored(
+  z.object({
+    name: z.string(),
+    createdAt: timestamp,
+  }),
+);
+export type Checklist = z.infer<typeof Checklist>;
+
+export const ChecklistItem = stored(
+  z.object({
+    checklistId: z.string(),
+    /** As typed: neither amounts nor items are recognized. */
+    text: z.string(),
+    checkedAt: timestamp.nullable().optional(),
+    /** personId */
+    checkedBy: z.string().optional(),
+    createdAt: timestamp,
+    /** personId */
+    createdBy: z.string(),
+    /** Brought back with "Undo", so it is not new to the others. */
+    restored: z.boolean().optional(),
+  }),
+);
+export type ChecklistItem = z.infer<typeof ChecklistItem>;
 
 /** A document plus its Firestore ID. */
 export type WithId<T> = T & { id: string };

@@ -73,12 +73,14 @@ describe('Household', () => {
   it('members read and write everything under the household', async () => {
     await assertSucceeds(getDoc(doc(as('garrit'), 'households/h1/shoppingItems/i1')));
     await assertSucceeds(setDoc(doc(as('garrit'), 'households/h1/shoppingItems/i2'), { ingredientId: 'x' }));
+    await assertSucceeds(setDoc(doc(as('garrit'), 'households/h1/checklistItems/c1'), { checklistId: 'todo', text: 'x' }));
   });
 
   it('non-members have no access', async () => {
     await assertFails(getDoc(doc(as('mallory'), 'households/h1')));
     await assertFails(getDoc(doc(as('mallory'), 'households/h1/shoppingItems/i1')));
     await assertFails(setDoc(doc(as('mallory'), 'households/h1/shoppingItems/i2'), { ingredientId: 'x' }));
+    await assertFails(setDoc(doc(as('mallory'), 'households/h1/checklistItems/c1'), { checklistId: 'todo', text: 'x' }));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'households/h1')));
   });
 

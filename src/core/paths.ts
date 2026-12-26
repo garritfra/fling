@@ -17,6 +17,8 @@ const collections = {
   lists: false,
   ingredients: true,
   shoppingItems: true,
+  checklists: true,
+  checklistItems: true,
   recipes: true,
   recipeDrafts: true,
 } as const satisfies Record<string, boolean>;
