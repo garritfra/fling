@@ -7,14 +7,21 @@ import { auth, db } from './firebase';
 import { migrateHouseholdToLabels } from './seed';
 import { needsEmailVerification } from '../lib/emailVerification';
 import { openHouseholds, pickHousehold } from '../lib/households';
+import {
+  needsNewHousehold,
+  noKnownHouseholds,
+  sessionStatus,
+  wasRemoved,
+  withHouseholds,
+  type KnownHouseholds,
+  type SessionStatus,
+} from '../lib/session';
 import { activeHouseholdKey, useDeviceValue } from './deviceStorage';
 import { createHousehold } from './household';
 import { householdCollection } from './paths';
 import { t } from '../i18n/core';
 import { useQuery } from './useQuery';
 import { notify } from '../ui/confirm';
-
-export type SessionStatus = 'loading' | 'signedOut' | 'needsVerification' | 'needsPerson' | 'ready';
 
 interface SessionValue {
   status: SessionStatus;
@@ -75,33 +82,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const household = storedId === undefined ? undefined : pickHousehold(households, [storedId, shownId]);
   if (household && household.id !== shownId) setShownId(household.id);
 
-  // First sign-in, or removed from the only household: a household is only created once the server
-  // confirms that there is none. (An empty cache snapshot only means "nothing loaded yet".)
-  const known = useRef<{ uid: string; ids: Set<string>; createdId?: string } | null>(null);
+  const known = useRef<(KnownHouseholds & { uid: string }) | null>(null);
   useEffect(() => {
     if (!user) {
       known.current = null;
       return;
     }
-    if (needsVerification || storedId === undefined || isDeletingAccount(user.uid)) return;
-    if (known.current?.uid !== user.uid) known.current = { uid: user.uid, ids: new Set() };
-    const { ids } = known.current;
-    households.forEach((h) => {
-      ids.add(h.id);
-      // With other members it has reached the server, so if it disappears now, the user was removed.
-      if (h.id === known.current?.createdId && h.memberUids.length > 1) known.current.createdId = undefined;
-    });
-    if (households.length > 0 || !memberships.loaded || memberships.fromCache) return;
-    // The query can be empty briefly while joining: the joined household is selected but not here yet.
-    if (ids.size > 0 && storedId && !ids.has(storedId)) return;
-    // Do not create another one if the server rejects the household just created.
-    if (known.current.createdId && storedId === known.current.createdId) return;
-    known.current.createdId = createHousehold(user.uid, user.displayName?.split(' ')[0] || t('whoAmI.me'));
-    setActiveHousehold(known.current.createdId);
+    const { uid } = user;
+    if (needsVerification || storedId === undefined || isDeletingAccount(uid)) return;
+    const before = known.current?.uid === uid ? known.current : noKnownHouseholds;
+    known.current = { uid, ...withHouseholds(before, households) };
+    const state = { households, loaded: memberships.loaded, fromCache: memberships.fromCache };
+    if (!needsNewHousehold(known.current, storedId, state)) return;
+    const createdId = createHousehold(uid, user.displayName?.split(' ')[0] || t('whoAmI.me'));
+    known.current = { ...known.current, createdId };
+    setActiveHousehold(createdId);
   }, [user, needsVerification, memberships.loaded, memberships.fromCache, households, storedId, setActiveHousehold]);
 
   // Removed from the active household: say so, otherwise the app would switch without a reason.
-  // Users who leave on their own have selected another household before.
   const lastActive = useRef<{ uid: string; household: WithId<Household> } | null>(null);
   useEffect(() => {
     if (!uid || isDeletingAccount(uid)) {
@@ -110,11 +108,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     if (storedId === undefined || !memberships.loaded || memberships.fromCache) return;
     const last = lastActive.current;
-    if (
-      last?.uid === uid &&
-      (storedId === null || storedId === last.household.id) &&
-      !memberships.data.some((h) => h.id === last.household.id)
-    ) {
+    if (last?.uid === uid && wasRemoved(last.household.id, storedId, memberships.data)) {
       notify(t('household.removedTitle'), t('household.removedText', { name: last.household.name }));
       if (household) setActiveHousehold(household.id);
     }
@@ -138,14 +132,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const people = usePeople(hid);
   const me = people.data.find((p) => p.uid === uid);
 
-  let status: SessionStatus;
-  if (!authReady) status = 'loading';
-  else if (!user) status = 'signedOut';
-  else if (needsVerification) status = 'needsVerification';
-  else if (!household || !people.loaded) status = 'loading';
-  else if (me) status = 'ready';
-  // A person is only really missing once the server has confirmed it.
-  else status = people.fromCache ? 'loading' : 'needsPerson';
+  const status = sessionStatus({
+    authReady,
+    signedIn: !!user,
+    needsVerification,
+    hasHousehold: !!household,
+    people,
+    hasPerson: !!me,
+  });
 
   const value = useMemo(
     () => ({ status, user, refreshUser, households, household, setActiveHousehold, people: people.data, me }),

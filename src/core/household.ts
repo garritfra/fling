@@ -7,9 +7,11 @@ import {
   getDocFromServer,
   getDocsFromCache,
   getDocsFromServer,
+  limit,
   query,
   setDoc,
   updateDoc,
+  waitForPendingWrites,
   where,
   writeBatch,
 } from '@react-native-firebase/firestore';
@@ -19,9 +21,9 @@ import { t, type TranslationKey } from '../i18n/core';
 import { adminsOf } from '../lib/households';
 import { serverErrorText, serverProblem } from '../lib/serverErrors';
 import type { Undo } from '../lib/undo';
-import { commitInBatches, db, fireAndForget, writeAll, type Batch } from './firebase';
+import { commitInBatches, db, fireAndForget, withTimeout, writeAll, type Batch } from './firebase';
 import { newLinkToken } from './linkToken';
-import { householdCollection, householdRef, inviteRef } from './paths';
+import { contentCollections, householdCollection, householdRef, inviteRef } from './paths';
 import { useQuery } from './useQuery';
 
 const defaultModules = ['shopping', 'recipes'];
@@ -254,17 +256,37 @@ export async function joinHousehold(id: string, uid: string, households: WithId<
   return invite.householdId;
 }
 
+const EMPTY_TIMEOUT_MS = 5_000;
+
+/** Whether nothing was added to the household yet. `false` as well if the server cannot confirm that. */
+export async function isEmptyHousehold(householdId: string): Promise<boolean> {
+  async function check() {
+    // The server only knows what was sent already.
+    await waitForPendingWrites(db);
+    const contents = await Promise.all(
+      contentCollections.map((name) => getDocsFromServer(query(householdCollection(householdId, name), limit(1)))),
+    );
+    return contents.every((snapshot) => snapshot.empty);
+  }
+  try {
+    return await withTimeout(check(), EMPTY_TIMEOUT_MS);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Leaves the household. The last member deletes it by doing so: it is marked as deleted, and a Cloud
- * Function removes it with everything in it.
+ * What changes in a household when someone leaves it. The last member deletes it by doing so: it is marked as
+ * deleted, and a Cloud Function removes it with everything in it.
  */
+export function withoutMember({ memberUids }: Pick<Household, 'memberUids'>, uid: string) {
+  return {
+    memberUids: arrayRemove(uid),
+    adminUids: arrayRemove(uid),
+    ...(memberUids.length <= 1 ? { deletedAt: Timestamp.now() } : {}),
+  };
+}
+
 export function leaveHousehold(household: WithId<Household>, uid: string): void {
-  const isLastMember = household.memberUids.length <= 1;
-  fireAndForget(
-    updateDoc(householdRef(household.id), {
-      memberUids: arrayRemove(uid),
-      adminUids: arrayRemove(uid),
-      ...(isLastMember ? { deletedAt: Timestamp.now() } : {}),
-    }),
-  );
+  fireAndForget(updateDoc(householdRef(household.id), withoutMember(household, uid)));
 }

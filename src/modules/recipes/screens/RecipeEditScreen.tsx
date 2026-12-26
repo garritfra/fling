@@ -5,16 +5,16 @@ import { useIngredients } from '../../../catalog/api';
 import { useReadySession } from '../../../core/session';
 import { useLast } from '../../../core/useLast';
 import { useI18n } from '../../../i18n';
-import { offerUndo } from '../../../lib/undo';
 import { Button, Centered } from '../../../ui/components';
 import { createStyles } from '../../../ui/theme';
-import { createDraft, createRecipe, deleteRecipes, updateRecipe, useRecipes } from '../api';
+import { createDraft, createRecipe, updateRecipe, useRecipes } from '../api';
 import { emptyRecipe } from '../editor';
 import { buildDraftRecipe } from '../importRecipe';
 import { setPendingImport } from '../pendingImport';
 import type { ImportResult } from '../recipeFiles';
 import { ImportSheet } from './ImportSheet';
 import { RecipeForm } from './RecipeForm';
+import { useDeleteRecipe } from './useDeleteRecipe';
 
 /**
  * Create a recipe. The main way is typing: the recipe does not come from outside and is saved
@@ -71,6 +71,7 @@ export function RecipeEditScreen() {
   const { household } = useReadySession();
   const recipes = useRecipes(household.id);
   const ingredients = useIngredients(household.id);
+  const deleteRecipe = useDeleteRecipe(household.id);
   const recipe = useLast(recipes.data.find((r) => r.id === id));
 
   if (!recipes.loaded || !ingredients.loaded) return null;
@@ -94,15 +95,8 @@ export function RecipeEditScreen() {
       }}
       danger={{
         title: t('recipe.delete'),
-        question: t('recipe.deleteTitle'),
-        detail: t('recipe.deleteText', { name: recipe.name }),
-        confirm: t('common.delete'),
-        onConfirm: () => {
-          const undo = deleteRecipes(household.id, [recipe]);
-          // Back to the list: the recipe view underneath no longer exists either.
-          router.dismissAll();
-          offerUndo(t('undo.deleted', { name: recipe.name }), undo);
-        },
+        // Back to the list: the recipe view underneath no longer exists either.
+        onPress: (leave) => deleteRecipe(recipe, () => leave(() => router.dismissAll())),
       }}
     />
   );

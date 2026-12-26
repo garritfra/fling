@@ -4,10 +4,10 @@ import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Ingredient, ShoppingItem, WithId } from '../../../../schema';
-import { ArticleSheet } from '../../../catalog/ArticleSheet';
-import { ArticleSortingRun } from '../../../catalog/ArticleSortingRun';
+import { ArticleSheet } from '../../../catalog/screens/ArticleSheet';
+import { ArticleSortingRun } from '../../../catalog/screens/ArticleSortingRun';
 import { createIngredient, useIngredients, useLabels, useLists } from '../../../catalog/api';
-import { BulkEditSheet } from '../../../catalog/CatalogSheets';
+import { BulkEditSheet } from '../../../catalog/screens/CatalogSheets';
 import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
 import { useHandler } from '../../../core/useHandler';
@@ -29,7 +29,6 @@ import {
 } from '../../../ui/selection';
 import { shareText } from '../../../ui/share';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { useRecipes } from '../../recipes/api';
 import { addShoppingItems, deleteShoppingItems, setChecked, useShoppingItems } from '../api';
 import { useUnread } from '../useUnread';
 import { buildListView, groupByIngredient, groupsAsText } from '../grouping';
@@ -46,8 +45,6 @@ export function ShoppingListScreen() {
   const labels = useLabels(hid);
   const lists = useLists(hid);
   const items = useShoppingItems(hid);
-  // Loaded ahead for the item sheet, so that it can name the recipes right away.
-  useRecipes(hid);
 
   // The device remembers which list is selected, the lists themselves belong to the household.
   const [storedListId, setListId] = useDeviceValue(`fling:list:${hid}`);

@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import type { Ingredient, WithId } from '../../../../schema';
 import { useI18n } from '../../../i18n';
-import { normalizeName } from '../../../lib/catalog';
+import { normalizeName, similarIngredients } from '../../../lib/catalog';
 import { Card, Input, Row } from '../../../ui/components';
 import { ActionRows, Sheet, type MenuAction } from '../../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { similarIngredients, targetForName, type EditorLine, type EditorTarget } from '../editor';
+import { targetForName, type EditorLine, type EditorTarget } from '../editor';
 
 /** The item a line belongs to: tapping one assigns it. The text of the line is changed directly in the form. */
 export function AssignmentSheet({

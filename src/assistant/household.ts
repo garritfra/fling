@@ -13,7 +13,7 @@ import type { z } from 'zod';
 import { Household, Person, type WithId } from '../../schema';
 import { activeHouseholdKey } from '../core/deviceStorage';
 import { auth, db } from '../core/firebase';
-import { householdCollection } from '../core/paths';
+import { householdCollection, type CollectionName } from '../core/paths';
 import { openHouseholds, pickHousehold } from '../lib/households';
 import { AssistantError } from './error';
 
@@ -22,7 +22,7 @@ export interface AssistantHousehold {
   household: WithId<Household>;
   me: WithId<Person>;
   /** All valid documents of a collection of the household. */
-  read: <T>(name: string, schema: z.ZodType<T>) => Promise<WithId<T>[]>;
+  read: <T>(name: CollectionName, schema: z.ZodType<T>) => Promise<WithId<T>[]>;
 }
 
 const SERVER_TIMEOUT_MS = 4_000;

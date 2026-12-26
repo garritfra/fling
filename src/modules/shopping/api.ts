@@ -1,13 +1,4 @@
-import {
-  Timestamp,
-  deleteField,
-  doc,
-  getDocs,
-  query,
-  updateDoc,
-  where,
-  writeBatch,
-} from '@react-native-firebase/firestore';
+import { Timestamp, deleteField, doc, updateDoc, writeBatch } from '@react-native-firebase/firestore';
 import { ShoppingItem, type ShoppingSource, type Unit, type WithId } from '../../../schema';
 import { db, fireAndForget, writeAll } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
@@ -53,17 +44,6 @@ export function addShoppingItems(
   });
   fireAndForget(batch.commit());
   return () => writeAll(refs.map((ref) => (undoing) => void undoing.delete(ref)));
-}
-
-/** Removes all entries of a meal plan entry. Manual entries are not touched. */
-export async function removeShoppingItemsBySource(householdId: string, mealPlanEntryId: string): Promise<void> {
-  // Offline, getDocs falls back to the local cache.
-  const snapshot = await getDocs(
-    query(itemsCollection(householdId), where('source.mealPlanEntryId', '==', mealPlanEntryId)),
-  );
-  const batch = writeBatch(db);
-  snapshot.docs.forEach((d) => batch.delete(d.ref));
-  fireAndForget(batch.commit());
 }
 
 /** Checks (or unchecks) all given entries, e.g. a whole group. */

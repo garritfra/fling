@@ -121,7 +121,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.activeModules is list;
       allow update: if isMemberUpdate() || isJoining(hid);
-      // Only the last member, when deleting their account. After leaving, a Cloud Function deletes it.
+      // Only the last member. Up to version 1.4, the app did this when deleting an account.
       allow delete: if signedIn() && resource.data.memberUids == [request.auth.uid];
 
       // Legacy: memberUids must not be added here, otherwise the household would become a new one.

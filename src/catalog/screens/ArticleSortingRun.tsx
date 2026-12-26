@@ -1,13 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useInstant } from '../core/useInstant';
-import { useI18n } from '../i18n';
-import { labelsInDefaultOrder } from '../lib/lists';
-import { Button } from '../ui/components';
-import { SheetFrame, SheetPage } from '../ui/sheets';
-import { createStyles, spacing, useColors } from '../ui/theme';
-import { setIngredientLabel, useIngredients, useLabels, useLists } from './api';
+import { useInstant } from '../../core/useInstant';
+import { useI18n } from '../../i18n';
+import { labelsInDefaultOrder } from '../../lib/lists';
+import { Button } from '../../ui/components';
+import { SheetFrame, SheetPage } from '../../ui/sheets';
+import { createStyles, spacing, useColors } from '../../ui/theme';
+import { setIngredientLabel, useIngredients, useLabels, useLists } from '../api';
 import { NewLabelInput } from './NewLabelInput';
 
 /** Nobody has read the name of the next item this soon. A tap is then the second half of a double tap. */

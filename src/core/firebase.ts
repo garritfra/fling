@@ -49,19 +49,22 @@ export function writeAll(writes: ((batch: Batch) => void)[]): void {
   }
 }
 
-/** Offline, a commit never resolves, so give up after a while. The next attempt writes the same again. */
-function commit(batch: Batch): Promise<void> {
+/** For what never resolves offline: gives up after a while. */
+export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
-    batch.commit(),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new NoResponseError('Timed out')), COMMIT_TIMEOUT_MS)),
+    promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new NoResponseError('Timed out')), ms)),
   ]);
 }
 
-/** Commits any number of writes in order, split into batches. Resolves once the server has confirmed all of them. */
+/**
+ * Commits any number of writes in order, split into batches. Resolves once the server has confirmed all of them.
+ * After a timeout, the next attempt writes the same again.
+ */
 export async function commitInBatches(writes: ((batch: Batch) => void)[]): Promise<void> {
   for (let i = 0; i < writes.length; i += BATCH_SIZE) {
     const batch = writeBatch(db);
     writes.slice(i, i + BATCH_SIZE).forEach((write) => write(batch));
-    await commit(batch);
+    await withTimeout(batch.commit(), COMMIT_TIMEOUT_MS);
   }
 }

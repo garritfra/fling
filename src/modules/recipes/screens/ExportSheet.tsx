@@ -5,7 +5,6 @@ import { useReadySession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
 import { serverErrorText } from '../../../lib/serverErrors';
 import { offerUndo } from '../../../lib/undo';
-import { formatNumber } from '../../../lib/units';
 import { notify } from '../../../ui/confirm';
 import { saveFile } from '../../../ui/files';
 import { showToast } from '../../../ui/messages';
@@ -14,6 +13,7 @@ import { ActionRows, Sheet, type MenuAction } from '../../../ui/sheets';
 import { sourceHost } from '../importRecipe';
 import { safeFileName, toJson, toMarkdownZip, toZip } from '../recipeFiles';
 import { toRecipeMd, type RecipeMdLabels } from '../recipeMd';
+import { servingsText } from '../scaling';
 import { RecipeTooLongError, pageLink, recipeLink, shareRecipe, stopSharing } from '../shareApi';
 import { isFromWebsite } from '../sharing';
 
@@ -39,7 +39,7 @@ export function ExportSheet({
   const [sending, setSending] = useState(false);
 
   const labels = ({ ext: { servings } }: Recipe): RecipeMdLabels => ({
-    servings: servings === 1 ? t('recipe.oneServing') : t('recipe.servingsCount', { amount: formatNumber(servings, language) }),
+    servings: servingsText(servings, language),
     time: t('form.time'),
     source: t('form.source'),
   });

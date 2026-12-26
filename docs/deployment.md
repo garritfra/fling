@@ -17,6 +17,8 @@ have passed. Nobody deploys from their own computer, so what runs in a project i
 - **prod** follows `main` too, without approval. The web app comes last, see below.
 - **Rules and functions must keep working with older versions:** with the Android app that is still in the store, and
   with the web app that is open in someone's browser.
+- **Older versions keep new fields:** documents they write back as a whole are `stored(…)` in `schema/index.ts`, which
+  keeps fields they do not know.
 - The Android app is released separately with a version tag, see [`releasing.md`](releasing.md).
 - Without `--force`, a deploy fails if it would delete a function or if a function with a retry policy
   (`retry: true`) is new. For prod, start the deploy by hand with it:

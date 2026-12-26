@@ -25,10 +25,10 @@ import {
   type Selection,
 } from '../../ui/selection';
 import { createStyles, spacing, useColors } from '../../ui/theme';
-import { useAddToList, useArticleActions } from '../actions';
-import { ArticleSheet } from '../ArticleSheet';
-import { ArticleSortingRun } from '../ArticleSortingRun';
-import { BulkEditSheet, KeepSheet } from '../CatalogSheets';
+import { useAddToList, useArticleActions } from './actions';
+import { ArticleSheet } from './ArticleSheet';
+import { ArticleSortingRun } from './ArticleSortingRun';
+import { BulkEditSheet, KeepSheet } from './CatalogSheets';
 import { createIngredient, useIngredients, useLabels, useLists } from '../api';
 import { searchItems } from '../search';
 import { FilterBar } from './ArticleFilter';

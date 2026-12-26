@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { Ingredient, Label, Recipe, ShoppingItem, type WithId } from '../../schema';
 import { createIngredient } from '../catalog/api';
 import { compareText } from '../i18n/core';
-import { findIngredient, normalizeName } from '../lib/catalog';
+import { findIngredient, oncePerName } from '../lib/catalog';
 import { parseIngredientLine } from '../lib/parseIngredientLine';
 import { formatAmount } from '../lib/units';
 import { addCandidatesToShoppingList } from '../modules/recipes/api';
@@ -98,12 +98,10 @@ export const actions = {
     const { ingredients, labels } = await readCatalog(active);
 
     // As in the app: unknown items are created without a label, here once per name.
-    const created = new Map<string, string>();
+    const itemFor = oncePerName((name) => createIngredient(active.household.id, name));
     const added = lines.map(({ name, amount, unit }) => {
       const match = findIngredient(name, ingredients);
-      const key = normalizeName(name);
-      const ingredientId = match?.id ?? created.get(key) ?? createIngredient(active.household.id, name);
-      if (!match) created.set(key, ingredientId);
+      const ingredientId = match?.id ?? itemFor(name);
       return {
         item: { ingredientId, amount, unit },
         entry: {

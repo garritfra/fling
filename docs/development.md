@@ -39,7 +39,8 @@ test/rules/              Security rules tests against the Firestore emulator
 ```
 
 Imports only go one way, and `npm run lint` checks it: `src/ui`, `src/lib` and `src/i18n` do not know the
-features. `src/core` only uses those, except for its screens. `src/catalog/api.ts` does not know the modules.
+features. `src/core` only uses those, except for its screens. The same goes for `src/catalog`, which also uses the core:
+only its screens, which include the item sheet, know the modules. Recipes use the shopping list, not the other way around.
 
 Modules are turned on and off per household in the “Household” tab (`household.activeModules`).
 Existing households have to activate “Recipes” there once; new ones have it from the start.

@@ -1,10 +1,10 @@
 import { Timestamp, doc, query, setDoc, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import { Recipe, RecipeDraft, type Ingredient, type RecipeDraftSource, type SchemaOrgRecipe, type SharedRecipe, type WithId } from '../../../schema';
-import { createIngredient } from '../../catalog/api';
-import { db, fireAndForget, writeAll } from '../../core/firebase';
+import { createIngredient, deleteIngredients, ingredientWrites, newIngredientId } from '../../catalog/api';
+import { db, fireAndForget, writeAll, type Batch } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
 import { useQuery } from '../../core/useQuery';
-import { normalizeName } from '../../lib/catalog';
+import { oncePerName } from '../../lib/catalog';
 import type { Undo } from '../../lib/undo';
 import { addShoppingItems } from '../shopping/api';
 import { planImport, type ImportPlan } from './recipeFiles';
@@ -84,8 +84,7 @@ export function createRecipe(householdId: string, recipe: Omit<Recipe, 'createdA
 
 /** What importing these recipes would save. Nothing is written yet. */
 export function planRecipes(householdId: string, recipes: SchemaOrgRecipe[], catalog: WithId<Ingredient>[]): ImportPlan {
-  const itemsCollection = householdCollection(householdId, 'ingredients');
-  return planImport(recipes, catalog, () => doc(itemsCollection).id);
+  return planImport(recipes, catalog, () => newIngredientId(householdId));
 }
 
 /**
@@ -93,17 +92,20 @@ export function planRecipes(householdId: string, recipes: SchemaOrgRecipe[], cat
  * because nobody asked for the items on their own.
  */
 export function importRecipes(householdId: string, plan: ImportPlan): { ids: string[]; undo: Undo } {
-  const itemsCollection = householdCollection(householdId, 'ingredients');
-  const items = plan.items.map(({ id, ...item }) => ({ ref: doc(itemsCollection, id), data: item }));
   const saved = plan.recipes.map((recipe) => ({
     ref: doc(recipesCollection(householdId)),
     data: { ...recipe, createdAt: Timestamp.now() },
   }));
-  const all = [...items, ...saved];
-  writeAll(all.map(({ ref, data }) => (batch) => void batch.set(ref, data)));
+  writeAll([
+    ...ingredientWrites(householdId, plan.items),
+    ...saved.map(({ ref, data }) => (batch: Batch) => void batch.set(ref, data)),
+  ]);
   return {
     ids: saved.map(({ ref }) => ref.id),
-    undo: () => writeAll(all.map(({ ref }) => (batch) => void batch.delete(ref))),
+    undo: () => {
+      writeAll(saved.map(({ ref }) => (batch) => void batch.delete(ref)));
+      deleteIngredients(householdId, plan.items);
+    },
   };
 }
 
@@ -113,11 +115,15 @@ export function planSharedRecipe(householdId: string, shared: SharedRecipe, cata
   return { ...plan, recipes: plan.recipes.map((recipe) => ({ ...recipe, fromLink: true })) };
 }
 
-/** Replaces the whole recipe, except its link. setDoc instead of updateDoc, which would read keys like `@type` as field paths. */
+/**
+ * Replaces what the form edits and keeps the rest: the link, and fields only a newer version of the app knows.
+ * setDoc instead of updateDoc, which would read keys like `@type` as field paths.
+ */
 export function updateRecipe(householdId: string, existing: WithId<Recipe>, recipe: Omit<Recipe, 'createdAt'>): void {
-  const { createdAt, share, fromLink } = existing;
-  const entry: Recipe = { ...recipe, ...(share && { share }), ...(fromLink && { fromLink }), createdAt };
-  fireAndForget(setDoc(doc(recipesCollection(householdId), existing.id), entry));
+  // The optional fields of the form: `recipe` does not have them if they were cleared.
+  const { id, description, totalTime, isBasedOn, ...kept } = existing;
+  const entry: Recipe = { ...kept, ...recipe, ext: { ...existing.ext, ...recipe.ext } };
+  fireAndForget(setDoc(doc(recipesCollection(householdId), id), entry));
 }
 
 export function deleteRecipes(householdId: string, recipes: WithId<Recipe>[]): Undo {
@@ -144,17 +150,10 @@ export function addCandidatesToShoppingList(
   personId: string,
 ): string[] {
   // Items that no longer exist (deleted) are created again here, once per name.
-  const created = new Map<string, string>();
-  const idFor = (candidate: ShoppingCandidate) => {
-    if (candidate.ingredientId) return candidate.ingredientId;
-    const key = normalizeName(candidate.name);
-    const id = created.get(key) ?? createIngredient(householdId, candidate.name);
-    created.set(key, id);
-    return id;
-  };
+  const itemFor = oncePerName((name) => createIngredient(householdId, name));
   return selection.flatMap(({ recipeId, candidates }) => {
     const items = candidates.map((candidate) => ({
-      ingredientId: idFor(candidate),
+      ingredientId: candidate.ingredientId ?? itemFor(candidate.name),
       amount: candidate.amount,
       unit: candidate.unit,
     }));
