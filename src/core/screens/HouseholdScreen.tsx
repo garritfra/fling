@@ -6,15 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Household, Invite, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
-import { joinPath } from '../../lib/links';
 import { serverErrorText, serverProblem } from '../../lib/serverErrors';
-import { offerUndo } from '../../lib/undo';
 import { modules } from '../../modules';
-import { Button, Card, Row, Section, SwitchRow } from '../../ui/components';
+import { Card, Row, Section, SwitchRow } from '../../ui/components';
 import { confirm, notify } from '../../ui/confirm';
-import { QrCode } from '../../ui/QrCode';
-import { shareLink } from '../../ui/share';
-import { ActionRows, afterClosing, NamePage, NameSheet, SheetFrame, SheetPage } from '../../ui/sheets';
+import { afterClosing, NamePage, NameSheet, SheetFrame, SheetPage } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import {
   addPerson,
@@ -24,14 +20,13 @@ import {
   inviteCode,
   leaveHousehold,
   renameHousehold,
-  revokeInvite,
   setModuleActive,
   useOwnInvites,
 } from '../household';
 import { useReadySession } from '../session';
 import { useNow } from '../useNow';
-import { webOrigin } from '../webOrigin';
 import { FeedbackLink } from './FeedbackLink';
+import { InvitePage } from './InvitePage';
 import { PersonSheet } from './PersonSheet';
 
 /** What is open above the screen. Only one at a time. */
@@ -86,7 +81,6 @@ export function HouseholdScreen() {
     }
   }
 
-  const shortCode = open?.sheet === 'invite' ? inviteCode(open.invite, ownInvites, now) : undefined;
   const residents = residentsOf(household, people, user.uid);
   const selected = open?.sheet === 'person' ? residents.find((r) => r.key === open.key) : undefined;
   const guests = residents.filter((r) => r.role === 'guest').length;
@@ -145,8 +139,6 @@ export function HouseholdScreen() {
   const locale = language === 'de' ? 'de-DE' : 'en-GB';
   const date = (invite: Invite) =>
     new Date(invite.expiresAt.toMillis()).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
-  const time = (invite: Invite) =>
-    new Date(invite.expiresAt.toMillis()).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
   const initial = (name: string) => [...name.trim()][0]?.toUpperCase();
 
@@ -350,46 +342,13 @@ export function HouseholdScreen() {
             />
           )}
           {open.sheet === 'invite' && (
-            <SheetPage
-              title={t('invite.sheetTitle')}
-              subtitle={t('invite.to', { name: household.name })}
+            <InvitePage
+              household={household}
+              invite={open.invite}
+              code={inviteCode(open.invite, ownInvites, now)}
+              validUntil={date(open.invite)}
               onClose={close}
-              footer={
-                <Button
-                  title={t('invite.send')}
-                  onPress={() =>
-                    void shareLink(t('invite.message', { name: household.name }), webOrigin + joinPath(open.invite.id))
-                  }
-                />
-              }
-            >
-              <View style={styles.invite}>
-                <QrCode value={webOrigin + joinPath(open.invite.id)} label={t('invite.qrCode')} />
-                <Text style={styles.scan}>{t('invite.scan')}</Text>
-                {shortCode && (
-                  <>
-                    <Text style={styles.muted}>{t('invite.orCode', { time: time(shortCode) })}</Text>
-                    <Text style={styles.code} selectable>
-                      {shortCode.id}
-                    </Text>
-                  </>
-                )}
-                <Text style={styles.valid}>{t('invite.validUntil', { date: date(open.invite) })}</Text>
-              </View>
-              <ActionRows
-                actions={[
-                  {
-                    title: t('invite.revoke'),
-                    icon: 'close-circle-outline',
-                    danger: true,
-                    onPress: () => {
-                      offerUndo(t('invite.revoked'), revokeInvite(open.invite, shortCode));
-                      close();
-                    },
-                  },
-                ]}
-              />
-            </SheetPage>
+            />
           )}
         </SheetFrame>
       )}
@@ -427,9 +386,4 @@ const useStyles = createStyles((colors) => ({
   },
   avatarText: { fontSize: 16, fontWeight: '600', color: colors.primary },
   sheetRows: { gap: spacing.m },
-  invite: { alignItems: 'center', gap: spacing.s, paddingBottom: spacing.xl },
-  scan: { fontSize: 16, color: colors.text, marginBottom: spacing.s },
-  valid: { color: colors.muted, textAlign: 'center' },
-  code: { fontSize: 32, fontWeight: '700', letterSpacing: 6, color: colors.text, fontVariant: ['tabular-nums'] },
-  muted: { color: colors.muted },
 }));
