@@ -7,6 +7,7 @@ import type { Household, Invite, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/households';
 import { joinPath } from '../../lib/links';
+import { serverErrorText, serverProblem } from '../../lib/serverErrors';
 import { modules } from '../../modules';
 import { Button, Card, Row, Section, SwitchRow } from '../../ui/components';
 import { Alert } from '../../ui/messages';
@@ -66,10 +67,11 @@ export function HouseholdScreen() {
   async function switchTo(target: WithId<Household>): Promise<boolean> {
     setSwitching(true);
     try {
-      if (!(await canOpenHousehold(target.id, user.uid))) {
+      const { canOpen, error } = await canOpenHousehold(target.id, user.uid);
+      if (!canOpen) {
         Alert.alert(
           t('household.switchFailed'),
-          t('household.switchFailedText', { name: target.name }),
+          serverProblem(error) === 'offline' ? t('household.switchFailedText', { name: target.name }) : serverErrorText(error),
         );
         return false;
       }
@@ -132,8 +134,9 @@ export function HouseholdScreen() {
     try {
       const invite = await createInvite(household, user.uid, me.displayName);
       follow({ sheet: 'invite', invite });
-    } catch {
-      Alert.alert(t('invite.failed'), t('invite.failedText'));
+    } catch (error) {
+      console.warn('Could not create the invitation', error);
+      Alert.alert(t('invite.failed'), serverErrorText(error));
     } finally {
       setInviting(false);
     }

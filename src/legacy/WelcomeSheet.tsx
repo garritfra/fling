@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Household, WithId } from '../../schema';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/core';
+import { serverErrorText } from '../lib/serverErrors';
 import { Button, Section } from '../ui/components';
 import { showToast } from '../ui/messages';
 import { SheetFrame } from '../ui/sheets';
@@ -62,7 +63,7 @@ export function WelcomeSheet({
   // What is already in another household should not be imported a second time without asking.
   const [selected, setSelected] = useState(() => legacy.filter((h) => h.importedInto.length === 0).map((h) => h.id));
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const hasLegacy = legacy.length > 0;
 
   function toggle(id: string) {
@@ -71,14 +72,14 @@ export function WelcomeSheet({
 
   async function submit() {
     setLoading(true);
-    setFailed(false);
+    setFailed(null);
     try {
       await importLegacyHouseholds(target.id, personId, legacy.filter((h) => selected.includes(h.id)));
       showToast(t('legacy.imported'));
       onImported(selected);
     } catch (error) {
       console.warn('Import failed', error);
-      setFailed(true);
+      setFailed(serverErrorText(error));
       setLoading(false);
     }
   }
@@ -156,7 +157,7 @@ export function WelcomeSheet({
       <View style={[styles.footer, { paddingBottom: spacing.l + insets.bottom }]}>
         {failed && (
           <Text style={styles.error}>
-            {t('legacy.failed')}
+            {t('legacy.failed')} {failed}
           </Text>
         )}
         {hasLegacy && (
