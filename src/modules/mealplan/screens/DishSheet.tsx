@@ -45,19 +45,22 @@ export function DishSheet({
     onClose();
     act(changes, message);
   }
+  // Last and set apart, as everywhere.
   const remove = (
-    <Row
-      title={t('common.remove')}
-      icon="trash-outline"
-      tone="danger"
-      onPress={() => done(removeEntry(state, entry), t('plan.undo.removed', { name }))}
-    />
+    <Card>
+      <Row
+        title={t('common.remove')}
+        icon="trash-outline"
+        tone="danger"
+        onPress={() => done(removeEntry(state, entry), t('plan.undo.removed', { name }))}
+      />
+    </Card>
   );
 
   if (entry.leftoverOf) {
     return (
       <Sheet title={t('plan.leftovers', { name })} subtitle={longDay(entry.date, language)} onClose={onClose}>
-        <Card>{remove}</Card>
+        {remove}
       </Sheet>
     );
   }
@@ -102,26 +105,26 @@ export function DishSheet({
         </Card>
       </Section>
 
-      <Section title={t('dishSheet.this')}>
-        <Card>
-          {recipeId && !past && (
-            <SwitchRow
-              title={t('dishSheet.nextDay')}
-              detail={t('dishSheet.nextDayText', { day: weekdayLong(next, language) })}
-              value={lasts}
-              onChange={nextDay}
-            />
-          )}
-          {!past && (
+      {/* A day that has passed can only be set right: what was cooked instead, or nothing. */}
+      {!past && (
+        <Section title={t('dishSheet.this')}>
+          <Card>
+            {recipeId && (
+              <SwitchRow
+                title={t('dishSheet.nextDay')}
+                detail={t('dishSheet.nextDayText', { day: weekdayLong(next, language) })}
+                value={lasts}
+                onChange={nextDay}
+              />
+            )}
             <Row
               title={t('dishSheet.move', { day: weekdayLong(next, language) })}
               icon="arrow-forward"
               onPress={() => done(moveEntry(state, entry, next), t('plan.undo.moved', { name, day: weekdayLong(next, language) }))}
             />
-          )}
-          {remove}
-        </Card>
-      </Section>
+          </Card>
+        </Section>
+      )}
 
       {recipeId && dish && (
         <Section title={t('dishSheet.future')}>
@@ -154,6 +157,7 @@ export function DishSheet({
           </Card>
         </Section>
       )}
+      {remove}
     </Sheet>
   );
 }

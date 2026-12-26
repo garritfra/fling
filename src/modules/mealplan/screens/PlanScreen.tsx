@@ -27,8 +27,8 @@ type Entry = WithId<MealPlanEntry>;
 type Open =
   | { sheet: 'day'; first: string; last: string }
   | { sheet: 'dish'; entryId: string }
-  /** `replace`: the entry that gets the chosen dish instead of a new one. */
-  | { sheet: 'add'; date: string; replace?: string };
+  /** `replace`: the entry that gets the chosen dish instead of a new one. `from`: the sheet it is a further step of. */
+  | { sheet: 'add'; date: string; replace?: string; from?: Open };
 
 /**
  * The Plan tab: the days from today on with their dishes. One button fills the open days with
@@ -117,7 +117,7 @@ export function PlanScreen() {
           last={open.last}
           newId={() => newEntryId(hid)}
           act={act}
-          onAdd={(date) => setOpen({ sheet: 'add', date })}
+          onAdd={(date) => setOpen({ sheet: 'add', date, from: open })}
           onClose={() => setOpen(null)}
         />
       )}
@@ -128,7 +128,7 @@ export function PlanScreen() {
           language={language}
           newId={() => newEntryId(hid)}
           act={act}
-          onSearch={() => setOpen({ sheet: 'add', date: opened.date, replace: opened.id })}
+          onSearch={() => setOpen({ sheet: 'add', date: opened.date, replace: opened.id, from: open ?? undefined })}
           onClose={() => setOpen(null)}
         />
       )}
@@ -139,6 +139,7 @@ export function PlanScreen() {
           replace={replaced}
           newId={() => newEntryId(hid)}
           act={act}
+          onBack={open.from ? () => setOpen(open.from ?? null) : undefined}
           onClose={() => setOpen(null)}
         />
       )}

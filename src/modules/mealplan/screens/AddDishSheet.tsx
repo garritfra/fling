@@ -21,6 +21,7 @@ export function AddDishSheet({
   replace,
   newId,
   act,
+  onBack,
   onClose,
 }: {
   state: PlanState;
@@ -29,6 +30,8 @@ export function AddDishSheet({
   replace?: WithId<MealPlanEntry>;
   newId: () => string;
   act: (changes: PlanChange[], message?: string) => void;
+  /** Opened as a further step of another sheet: leads back to it. */
+  onBack?: () => void;
   onClose: () => void;
 }) {
   const { t, language } = useI18n();
@@ -67,7 +70,12 @@ export function AddDishSheet({
       .join(' · ');
 
   return (
-    <Sheet title={replace ? t('dishSheet.search') : t('day.add')} subtitle={longDay(date, language)} onClose={onClose}>
+    <Sheet
+      title={replace ? t('dishSheet.search') : t('day.add')}
+      subtitle={longDay(date, language)}
+      onBack={onBack}
+      onClose={onClose}
+    >
       <Input
         value={search}
         onChangeText={setSearch}
