@@ -5,6 +5,7 @@ import type { Ingredient, Label, WithId } from '../../schema';
 import { useInstant } from '../core/useInstant';
 import { useI18n } from '../i18n';
 import { normalizeName, suggestIngredients } from '../lib/catalog';
+import { isOther } from '../lib/lists';
 import { toggled } from '../lib/selection';
 import { offerUndo } from '../lib/undo';
 import { useRecipes } from '../modules/recipes/api';
@@ -13,7 +14,7 @@ import { Button, Card, Input, Row, Section } from '../ui/components';
 import { SelectionMark } from '../ui/selection';
 import { SheetPage } from '../ui/sheets';
 import { createStyles, spacing, useColors } from '../ui/theme';
-import { addAlias, createIngredient, removeAlias, setIngredientLabel, useIngredients } from './api';
+import { addAlias, createIngredient, removeAlias, setFitsNoLabel, setIngredientLabel, useIngredients } from './api';
 import { NewLabelInput } from './NewLabelInput';
 import { resemblingItems, searchItems } from './search';
 
@@ -55,6 +56,11 @@ export function LabelsPage({
               onChange={(checked) => change(label.id, checked)}
             />
           ))}
+          <CheckRow
+            title={t('labels.other')}
+            checked={isOther(ingredient, labels)}
+            onChange={(checked) => setFitsNoLabel(householdId, ingredient, checked)}
+          />
           {!creating && <Row title={t('labels.new')} icon="add" tone="accent" onPress={() => setCreating(true)} />}
         </Card>
         {creating && (
@@ -221,7 +227,7 @@ export function MergePage({
   function describe(other: WithId<Ingredient>): string {
     const names = labels.filter((label) => other.labelIds.includes(label.id)).map((label) => label.name);
     const count = recipesUsing(recipes.data, other.id).length;
-    return [names.join(', ') || t('labels.none'), count > 0 ? t('item.recipeCount', { count }) : ''].filter(Boolean).join(' · ');
+    return [names.join(', ') || t(other.fitsNoLabel ? 'labels.other' : 'labels.none'), count > 0 ? t('item.recipeCount', { count }) : ''].filter(Boolean).join(' · ');
   }
 
   return (

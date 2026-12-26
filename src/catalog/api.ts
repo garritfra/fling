@@ -11,7 +11,7 @@ import { Ingredient, Label, List, type WithId } from '../../schema';
 import { fireAndForget, writeAll, type Batch } from '../core/firebase';
 import { householdCollection } from '../core/paths';
 import { useQuery } from '../core/useQuery';
-import { mergedAliases, mergedLabelIds, newIngredient, normalizeName } from '../lib/catalog';
+import { mergedAliases, mergedFitsNoLabel, mergedLabelIds, newIngredient, normalizeName } from '../lib/catalog';
 import { ALL_LIST_ID, reinsertedIds, replacedLabelIds } from '../lib/lists';
 import { combineUndo, type Undo } from '../lib/undo';
 
@@ -56,11 +56,27 @@ export function updateIngredient(
   fireAndForget(updateDoc(doc(ingredientsCollection(householdId), ingredientId), update));
 }
 
-/** Selects or deselects a label. arrayUnion/arrayRemove keep two devices from overwriting each other. */
+/**
+ * Selects or deselects a label. arrayUnion/arrayRemove keep two devices from overwriting each other.
+ * Either way, "fits no label" does not apply anymore: without its last label, the item has to be sorted again.
+ */
 export function setIngredientLabel(householdId: string, ingredientId: string, labelId: string, selected: boolean): void {
   fireAndForget(
     updateDoc(doc(ingredientsCollection(householdId), ingredientId), {
       labelIds: selected ? arrayUnion(labelId) : arrayRemove(labelId),
+      fitsNoLabel: false,
+    }),
+  );
+}
+
+/** Sorts the item under "Other", which takes the place of its labels, or takes that back. */
+export function setFitsNoLabel(householdId: string, ingredient: WithId<Ingredient>, value: boolean): void {
+  const { id, labelIds } = ingredient;
+  fireAndForget(
+    updateDoc(doc(ingredientsCollection(householdId), id), {
+      fitsNoLabel: value,
+      // Only the known ones: a label that somebody else gives at the same time wins.
+      ...(value && labelIds.length > 0 ? { labelIds: arrayRemove(...labelIds) } : {}),
     }),
   );
 }
@@ -93,16 +109,16 @@ export function changeIngredients(householdId: string, ingredients: WithId<Ingre
     const { pantryStaple } = changes;
     const pantry = pantryStaple !== undefined && pantryStaple !== ingredient.pantryStaple;
     // A field can only be written once per update, hence one update each for adding and removing.
-    const steps = (added: string[], removed: string[], staple: boolean | undefined) => [
-      ...(added.length > 0 ? [{ labelIds: arrayUnion(...added) }] : []),
-      ...(removed.length > 0 ? [{ labelIds: arrayRemove(...removed) }] : []),
+    const steps = (added: string[], removed: string[], staple: boolean | undefined, fitsNoLabel = false) => [
+      ...(added.length > 0 ? [{ labelIds: arrayUnion(...added), fitsNoLabel }] : []),
+      ...(removed.length > 0 ? [{ labelIds: arrayRemove(...removed), fitsNoLabel }] : []),
       ...(staple !== undefined ? [{ pantryStaple: staple }] : []),
     ];
     const forward = steps(add, remove, pantry ? pantryStaple : undefined);
     if (forward.length > 0) {
       // Not in one batch: if someone deletes one of the items, the others are still undone.
       undos.push(() => {
-        steps(remove, add, pantry ? ingredient.pantryStaple : undefined).forEach((step) => fireAndForget(updateDoc(ref, step)));
+        steps(remove, add, pantry ? ingredient.pantryStaple : undefined, ingredient.fitsNoLabel).forEach((step) => fireAndForget(updateDoc(ref, step)));
       });
     }
     return forward.map((step) => (batch: Batch) => void batch.update(ref, step));
@@ -118,11 +134,19 @@ export function changeIngredients(householdId: string, ingredients: WithId<Ingre
 export function mergeIngredientsInto(householdId: string, target: WithId<Ingredient>, sources: WithId<Ingredient>[]): void {
   const col = ingredientsCollection(householdId);
   const merged = sources.reduce<Ingredient>(
-    (result, source) => ({ ...result, aliases: mergedAliases(result, source), labelIds: mergedLabelIds(result, source) }),
+    (result, source) => ({
+      ...result,
+      aliases: mergedAliases(result, source),
+      labelIds: mergedLabelIds(result, source),
+      fitsNoLabel: mergedFitsNoLabel(result, source),
+    }),
     target,
   );
   writeAll([
-    (batch) => void batch.update(doc(col, target.id), { aliases: merged.aliases, labelIds: merged.labelIds }),
+    (batch) => {
+      const { aliases, labelIds, fitsNoLabel = false } = merged;
+      batch.update(doc(col, target.id), { aliases, labelIds, fitsNoLabel });
+    },
     ...sources.map((source) => (batch: Batch) => void batch.delete(doc(col, source.id))),
   ]);
 }
@@ -196,7 +220,7 @@ export function deleteLabels(
   const affectedLists = lists.filter(has);
   writeAll([
     ...affected.map((ingredient) => (batch: Batch) => {
-      batch.update(doc(ingredientsCollection(householdId), ingredient.id), { labelIds: arrayRemove(...ids) });
+      batch.update(doc(ingredientsCollection(householdId), ingredient.id), { labelIds: arrayRemove(...ids), fitsNoLabel: false });
     }),
     ...affectedLists.map((list) => (batch: Batch) => {
       batch.update(doc(listsCollection(householdId), list.id), { labelIds: arrayRemove(...ids) });

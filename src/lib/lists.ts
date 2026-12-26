@@ -1,4 +1,4 @@
-import type { Label, List, WithId } from '../../schema';
+import type { Ingredient, Label, List, WithId } from '../../schema';
 import { currentLanguage } from '../i18n/core';
 
 /** The built-in list: always contains all labels and cannot be deleted. Its name is translated (`list.all`). */
@@ -69,16 +69,26 @@ export function replacedLabelIds(labelIds: string[], sources: string[], target: 
   return [...new Set(labelIds.map((id) => (sources.includes(id) ? target : id)))];
 }
 
-export type Placement = { type: 'label'; labelId: string } | { type: 'unlabeled' } | { type: 'hidden' };
+/** Whether the item is sorted under "Other". A label always wins over that. */
+export function isOther(ingredient: Pick<Ingredient, 'labelIds' | 'fitsNoLabel'>, labels: WithId<Label>[]): boolean {
+  return !!ingredient.fitsNoLabel && !labels.some((label) => ingredient.labelIds.includes(label.id));
+}
+
+export type Placement = { type: 'label'; labelId: string } | { type: 'other' } | { type: 'unlabeled' } | { type: 'hidden' };
 
 /**
  * Where an item appears in a list: under the first label of the list that it carries.
- * Without a label it appears at the end of every list. If it only has labels that are not in the
+ * Without a label it appears at the end of every list: under "Other" if somebody decided that none fits,
+ * otherwise it still has to be sorted. If it only has labels that are not in the
  * list, the list hides it. Labels that no longer exist do not count.
  */
-export function placement(ingredientLabelIds: string[], orderedLabelIds: string[], existingLabelIds: Set<string>): Placement {
-  const own = ingredientLabelIds.filter((id) => existingLabelIds.has(id));
-  if (own.length === 0) return { type: 'unlabeled' };
+export function placement(
+  ingredient: Pick<Ingredient, 'labelIds' | 'fitsNoLabel'> | undefined,
+  orderedLabelIds: string[],
+  existingLabelIds: Set<string>,
+): Placement {
+  const own = (ingredient?.labelIds ?? []).filter((id) => existingLabelIds.has(id));
+  if (own.length === 0) return { type: ingredient?.fitsNoLabel ? 'other' : 'unlabeled' };
   const labelId = orderedLabelIds.find((id) => own.includes(id));
   return labelId ? { type: 'label', labelId } : { type: 'hidden' };
 }

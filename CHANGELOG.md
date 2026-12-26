@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Items that fit no label can be sorted under “Other”. They no longer count as items without a label, and appear at the end of every list
+- After sorting items into labels, Fling says how many you have sorted and how many are left
+
+### Changed
+
+- “Skip” is now called “Later” when sorting items into labels, and the progress bar only counts items you have sorted
+
 ## v1.4.0 (2026-12-26)
 
 ### Added

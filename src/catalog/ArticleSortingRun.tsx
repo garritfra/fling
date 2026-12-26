@@ -1,20 +1,26 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useInstant } from '../core/useInstant';
 import { useI18n } from '../i18n';
-import { labelsInDefaultOrder } from '../lib/lists';
+import { isOther, labelsInDefaultOrder, placement } from '../lib/lists';
 import { Button } from '../ui/components';
 import { SheetFrame, SheetPage } from '../ui/sheets';
-import { createStyles, spacing } from '../ui/theme';
-import { setIngredientLabel, useIngredients, useLabels, useLists } from './api';
+import { createStyles, spacing, useColors } from '../ui/theme';
+import { setFitsNoLabel, setIngredientLabel, useIngredients, useLabels, useLists } from './api';
 import { NewLabelInput } from './NewLabelInput';
 
 /** Nobody has read the name of the next item this soon. A tap is then the second half of a double tap. */
 const DOUBLE_TAP_MS = 300;
 
+/** The answer that no label fits. */
+const OTHER = Symbol('other');
+type Answer = string | typeof OTHER;
+
 /**
- * Sorting run: asks for the label of the given items, one after another. One tap on a label is enough
- * and leads to the next item. The back button takes back the last answer.
+ * Sorting run: asks for the label of the given items, one after another. One tap on a label, or on "Other",
+ * is enough and leads to the next item. The back button takes back the last answer. After the last item,
+ * it says what has been done.
  */
 export function ArticleSortingRun({
   householdId,
@@ -30,13 +36,15 @@ export function ArticleSortingRun({
   const ingredients = useIngredients(householdId);
   const labels = useLabels(householdId);
   const lists = useLists(householdId);
+  const existing = useMemo(() => new Set(labels.data.map((label) => label.id)), [labels.data]);
   const ordered = useMemo(() => labelsInDefaultOrder(labels.data, lists.data), [labels.data, lists.data]);
 
   // The order is fixed at the start, otherwise sorted items would drop out in the middle of the run.
   const [queue] = useState(ingredientIds);
+  /** Position in the queue, after the last item its length. */
   const [index, setIndex] = useState(0);
-  /** Labels given in this run, per position in the queue. */
-  const [given, setGiven] = useState<Record<number, string[]>>({});
+  /** Answers given in this run, per position in the queue. */
+  const [given, setGiven] = useState<Record<number, Answer[]>>({});
   /** The current item gets several labels, so a tap does not lead to the next one. */
   const [several, setSeveral] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -52,33 +60,62 @@ export function ArticleSortingRun({
   const id = queue[index];
   const ingredient = ingredients.data.find((i) => i.id === id);
   const remaining = queue.length - index - 1;
+  const finished = index >= queue.length;
+  const sorted = queue.filter((_, position) => given[position]?.length).length;
 
   function goTo(next: number) {
-    if (next >= queue.length) {
-      onClose();
-      return;
-    }
     setSettling(true);
     setIndex(next);
     setSeveral(false);
     setCreating(false);
   }
 
-  function choose(labelId: string, selected: boolean) {
-    setIngredientLabel(householdId, id, labelId, selected);
-    const others = (given[index] ?? []).filter((other) => other !== labelId);
-    setGiven({ ...given, [index]: selected ? [...others, labelId] : others });
+  function store(position: number, answer: Answer, selected: boolean) {
+    const item = ingredients.data.find((i) => i.id === queue[position]);
+    if (!item) return;
+    if (answer === OTHER) setFitsNoLabel(householdId, item, selected);
+    else setIngredientLabel(householdId, item.id, answer, selected);
+  }
+
+  function choose(answer: Answer, selected: boolean) {
+    store(index, answer, selected);
+    const others = (given[index] ?? []).filter((other) => other !== answer);
+    setGiven({ ...given, [index]: selected ? [...others, answer] : others });
     if (!several) goTo(index + 1);
   }
 
   function back() {
     const previous = index - 1;
-    (given[previous] ?? []).forEach((labelId) => setIngredientLabel(householdId, queue[previous], labelId, false));
+    (given[previous] ?? []).forEach((answer) => store(previous, answer, false));
     setGiven({ ...given, [previous]: [] });
     goTo(previous);
   }
 
   const onBack = index > 0 ? back : undefined;
+
+  if (finished) {
+    // Somebody else may have sorted or deleted some of the skipped items in the meantime.
+    const left = queue.filter((itemId, position) => {
+      const item = ingredients.data.find((i) => i.id === itemId);
+      return item && !given[position]?.length && placement(item, [], existing).type === 'unlabeled';
+    }).length;
+    // The second half of a double tap on the last label must not close this right away.
+    const close = settling ? () => {} : onClose;
+    return (
+      // Android's back button leaves here. Only the arrow takes back the last answer.
+      <SheetFrame onClose={onClose} onPressOutside={close}>
+        <SheetPage
+          title={t('items.sort')}
+          onBack={onBack}
+          onClose={onClose}
+          footer={<Button title={t('common.done')} onPress={close} />}
+        >
+          <SortingResult sorted={sorted} left={left} />
+        </SheetPage>
+      </SheetFrame>
+    );
+  }
+
   const next = <Button title={remaining > 0 ? t('item.next', { count: remaining }) : t('common.done')} onPress={() => goTo(index + 1)} />;
   return (
     <SheetFrame onClose={onBack ?? onClose} onPressOutside={onClose}>
@@ -93,13 +130,14 @@ export function ArticleSortingRun({
           ) : (
             <View style={styles.footer}>
               <Button style={styles.half} variant="secondary" title={t('items.sortSeveral')} onPress={() => setSeveral(true)} />
-              <Button style={styles.half} variant="secondary" title={t('items.sortSkip')} onPress={() => goTo(index + 1)} />
+              <Button style={styles.half} variant="secondary" title={t('items.sortLater')} onPress={() => goTo(index + 1)} />
             </View>
           )
         }
       >
+        {/* Only answers count, not what is left for later. */}
         <View style={styles.track}>
-          <View style={[styles.progress, { width: `${((index + 1) / queue.length) * 100}%` }]} />
+          <View style={[styles.progress, { width: `${(sorted / queue.length) * 100}%` }]} />
         </View>
         <Text style={styles.name} accessibilityLiveRegion="polite">
           {ingredient?.name ?? t('item.gone')}
@@ -116,6 +154,16 @@ export function ArticleSortingRun({
                 onPress={(selected) => choose(label.id, selected)}
               />
             ))}
+            {/* Does not go together with other labels. */}
+            {!several && (
+              <LabelButton
+                key={`${id}:other`}
+                name={t('labels.other')}
+                selected={isOther(ingredient, labels.data)}
+                disabled={settling}
+                onPress={(selected) => choose(OTHER, selected)}
+              />
+            )}
             {!creating && (
               <Pressable style={styles.label} accessibilityRole="button" onPress={() => setCreating(true)}>
                 <Text style={styles.newLabel}>{`+ ${t('labels.new')}`}</Text>
@@ -133,6 +181,29 @@ export function ArticleSortingRun({
         )}
       </SheetPage>
     </SheetFrame>
+  );
+}
+
+/** The end of the run: what is done, and what is still open. */
+function SortingResult({ sorted, left }: { sorted: number; left: number }) {
+  const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
+  const some = sorted > 0 ? t('items.sortedSome', { sorted, count: left }) : t('items.sortedNone', { count: left });
+  return (
+    <View style={styles.result} accessibilityLiveRegion="polite">
+      <Ionicons
+        name={left === 0 ? 'checkmark-circle' : 'time-outline'}
+        size={72}
+        color={left === 0 ? colors.primary : colors.muted}
+      />
+      <Text style={[styles.name, styles.centered]}>{left === 0 ? t('items.sortedAll') : some}</Text>
+      {(left > 0 || sorted > 0) && (
+        <Text style={[styles.hint, styles.centered]}>
+          {left > 0 ? t('items.sortedLeft', { count: left }) : t('items.sortedCount', { count: sorted })}
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -190,6 +261,8 @@ const useStyles = createStyles((colors) => ({
   labelText: { fontSize: 15, color: colors.text },
   selectedText: { color: colors.primaryText, fontWeight: '600' },
   newLabel: { fontSize: 15, color: colors.primary, fontWeight: '600' },
+  result: { alignItems: 'center', paddingTop: spacing.xl },
+  centered: { textAlign: 'center' },
   footer: { flexDirection: 'row', gap: spacing.s },
   half: { flex: 1 },
 }));

@@ -67,6 +67,13 @@ describe('buildListView', () => {
     expect(view.hiddenCount).toBe(1); // Screws
   });
 
+  it('separates what fits no label from what still has to be sorted, in every list', () => {
+    const stamps = { id: 'stamps', ...newIngredient('Stamps'), fitsNoLabel: true };
+    const view = buildListView([...everything, item('i7', 'stamps')], [...catalog, stamps], labels, drugstore);
+    expect(names(view.other)).toEqual(['Stamps']);
+    expect(names(view.unlabeled)).toEqual(['Contraption']);
+  });
+
   it('shows the same item in every list that has one of its labels, once, under the first one', () => {
     const view = buildListView(everything, catalog, labels, drugstore);
     expect(view.sections.map((s) => [s.title, names(s.groups)])).toEqual([['Toiletries', ['Detergent']]]);

@@ -32,7 +32,7 @@ import { BulkEditSheet, KeepSheet } from '../CatalogSheets';
 import { createIngredient, useIngredients, useLabels, useLists } from '../api';
 import { searchItems } from '../search';
 import { FilterBar } from './ArticleFilter';
-import { ArticleList, sectionsByLabel, type Article, type ArticleSection } from './ArticleList';
+import { ArticleList, isUnsorted, sectionsByLabel, type Article, type ArticleSection } from './ArticleList';
 
 /** All items by name, with their labels in the order of the list "All". */
 function useArticles(householdId: string) {
@@ -104,7 +104,7 @@ function useSections(ingredients: WithId<Ingredient>[], articles: Article[], lab
       if (search.resembling.length > 0) return [{ key: 'resembling', title: t('items.didYouMean'), data: toArticles(search.resembling) }];
       return [];
     }
-    if (filter === ALL_LIST_ID) return sectionsByLabel(articles, labels, t('labels.none'));
+    if (filter === ALL_LIST_ID) return sectionsByLabel(articles, labels, { other: t('labels.other'), unlabeled: t('labels.none') });
     const data = articles.filter((article) => article.labels.some((label) => label.id === filter));
     return data.length > 0 ? [{ key: filter, data }] : [];
   }, [searching, search, articles, filter, labels, t]);
@@ -114,7 +114,8 @@ function useSections(ingredients: WithId<Ingredient>[], articles: Article[], lab
     if (!searching) return undefined;
     return ({ ingredient, labels: own }: Article) => {
       const alias = matchedAlias(ingredient, text);
-      return alias ? t('items.alsoKnownAs', { name: alias }) : own.map((label) => label.name).join(' · ');
+      if (alias) return t('items.alsoKnownAs', { name: alias });
+      return own.map((label) => label.name).join(' · ') || (ingredient.fitsNoLabel ? t('labels.other') : '');
     };
   }, [searching, text, t]);
 
@@ -156,7 +157,7 @@ export function ArticlesScreen() {
   const searchText = useDeferredValue(text);
   const filter = useDeferredValue(selectedFilter);
 
-  const unlabeled = useMemo(() => articles.filter((article) => article.labels.length === 0), [articles]);
+  const unlabeled = useMemo(() => articles.filter(isUnsorted), [articles]);
   const { searching, search, sections, detailOf } = useSections(ingredients.data, articles, orderedLabels, searchText, filter);
   const newName = ingredients.loaded && searching && !search.match && !selection.active ? searchText.trim() : undefined;
 
@@ -257,7 +258,7 @@ export function ArticlesScreen() {
   );
 }
 
-/** How many items have no label yet, and the way to change that. */
+/** How many items still have to be sorted, and the way to change that. */
 function UnlabeledRow({ count, inert, onSort }: { count: number; inert: boolean; onSort: () => void }) {
   const { t } = useI18n();
   const styles = useStyles();

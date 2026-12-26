@@ -73,7 +73,7 @@ export function ShoppingListScreen() {
   );
 
   const shownIds = useMemo(
-    () => new Set([...view.sections.flatMap((s) => s.groups), ...view.unlabeled, ...view.done].flatMap((g) => g.items.map((item) => item.id))),
+    () => new Set([...view.sections.flatMap((s) => s.groups), ...view.other, ...view.unlabeled, ...view.done].flatMap((g) => g.items.map((item) => item.id))),
     [view],
   );
   const unread = useUnread(
@@ -87,6 +87,7 @@ export function ShoppingListScreen() {
 
   const sections = useMemo(() => {
     const result: Section[] = view.sections.map((s) => ({ key: s.labelId, kind: 'label', title: s.title, data: s.groups }));
+    if (view.other.length > 0) result.push({ key: 'other', kind: 'other', title: t('labels.other'), data: view.other });
     if (view.unlabeled.length > 0) result.push({ key: 'unlabeled', kind: 'unlabeled', title: t('labels.none'), data: view.unlabeled });
     if (view.hiddenCount > 0) result.push({ key: 'hidden', kind: 'hidden', title: '', data: [] });
     if (view.done.length > 0) result.push({ key: 'done', kind: 'done', title: t('shopping.done'), data: view.done });
@@ -140,7 +141,7 @@ export function ShoppingListScreen() {
 
     // If the item only has labels of other lists, it does not appear here. Nobody should have to search for it.
     const existing = new Set(labels.data.map((label) => label.id));
-    if (match && placement(match.labelIds, orderedLabelIds, existing).type === 'hidden') {
+    if (match && placement(match, orderedLabelIds, existing).type === 'hidden') {
       showToast(t('shopping.addedElsewhere', { name: match.name }));
     }
     return true;

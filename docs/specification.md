@@ -1,6 +1,6 @@
 # Household app: specification
 
-As of December 25, 2026
+As of December 26, 2026
 
 ## 1. Goal and scope
 
@@ -134,6 +134,7 @@ interface Ingredient {         // in the UI: "item"
   nameNormalized: string;      // lowercase, trimmed, for matching
   aliases: string[];           // normalized
   labelIds: string[];          // any number, empty = "No label"
+  fitsNoLabel?: boolean;       // no label fits: sorted under "Other", only counts without a label
   defaultUnit?: Unit;
   pantryStaple: boolean;       // pantry: deselected in the review step before the shopping list
 }
@@ -287,7 +288,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - A list shows the open entries whose item has at least one of its labels, in sections per label in the order of the list.
 - An item appears exactly once in a list: under the first label of the list that it has.
 - An item with several labels appears in every list that includes one of them: “Laundry detergent” with the labels “Toiletries” and “Household” is in every list with “Toiletries” or “Household”.
-- Items without a label appear at the end of every list in the “No label” section. “Sort into labels” starts there (see 6.5).
+- Items without a label appear at the end of every list: first those that fit no label, in the “Other” section, then those nobody has sorted yet, in the “No label” section. “Sort into labels” starts there (see 6.5).
 - A list does not show entries whose item has labels, but none of the selected list's. A line at the end states how many there are (“3 more entries in other lists”); tapping it switches to “All”.
 - “All” is a built-in list that cannot be deleted (`lists/all`) and always contains every label. Its order can be set like that of any list; labels missing from its stored order are appended at the end.
 - You switch lists with a chip bar above the shopping list. Long-pressing a chip opens the list for editing. On the lists page, lists are also created, sorted, renamed and deleted. A list has a name, selection of labels and their order by drag and drop. A new label can be created right there; it is added to the list immediately. If a list is deleted, the entries remain in the shared need.
@@ -387,9 +388,12 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - Rename, merge, assign to a different item, remove from the list and delete are in the menu “⋮”.
   - Merge: the opened item stays, the chosen ones become aliases of it. Items with similar names are suggested, including typing mistakes.
   - Delete: its entries on the shopping list are removed as well. Recipes keep their ingredient lines; for a line whose item is missing, the name from the line counts. If there is an item with this name (again), that one applies; otherwise it is created anew as soon as the recipe is added to the shopping list.
-- **Sort into labels:** a run-through of all items without a label, one after another. One tap on a label assigns it and leads to the next item. An item can also get several labels or be skipped; going back takes the last answer back.
+- **“Other”:** some items fit no label, e.g. stamps or a present. That is a decision of its own (`fitsNoLabel`), so that sorting comes to an end. It can be made in the run-through and in the item sheet.
+  - “Other” is not a label: it cannot be renamed, sorted or left out of a list. It is always there, so that these items appear in every list.
+  - A label always wins: giving one ends “Other”, and choosing “Other” removes the labels. An item that loses its last label has to be sorted again.
+- **Sort into labels:** a run-through of all items that have neither a label nor “Other”, one after another. One tap on a label or “Other” assigns it and leads to the next item. An item can also get several labels or be left for “Later”, which decides nothing; going back takes the last answer back. The progress bar only counts answers. At the end, it says how many items were sorted and how many are left.
 - **Items tab:** the catalog, with filter by label and label management. There, a label's item count leads to the catalog filtered by it.
-  - “All” shows the items in sections per label, in the order of the list “All”. As in a list, an item appears once, under its first label; items without a label come last. A line at the top says how many there are and starts sorting them.
+  - “All” shows the items in sections per label, in the order of the list “All”. As in a list, an item appears once, under its first label; then come “Other” and the items that still have to be sorted. A line at the top says how many of those there are and starts sorting them.
   - “+” puts an item on the shopping list, without an amount and with “Undo”. Items that are already on it have a check mark and their amount instead.
   - The search covers all items, whatever the filter. If an alias matches, the item says which one. If nothing matches, items with a similar name come first (“Avocdo” → “Avocado”), then the option to create a new one. Enter opens the item if it is clear which one is meant, and creates one if there is nothing similar.
   - Large browser windows show the opened item next to the list.
