@@ -4,7 +4,7 @@ import { ScrollView, Text } from 'react-native';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components';
-import { Alert } from '../../ui/messages';
+import { notify } from '../../ui/confirm';
 import { createStyles, spacing } from '../../ui/theme';
 import { registerWithEmail, VerificationEmailError } from '../auth';
 import { PrivacyLink } from './PrivacyLink';
@@ -32,10 +32,10 @@ export function RegisterScreen() {
       await registerWithEmail(name, email, password);
     } catch (error) {
       if (error instanceof VerificationEmailError) {
-        Alert.alert(t('verifyEmail.notSentTitle'), t('verifyEmail.notSent'));
+        notify(t('verifyEmail.notSentTitle'), t('verifyEmail.notSent'));
       } else {
         const key = authErrorKey(error);
-        Alert.alert(t('register.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
+        notify(t('register.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
       }
     } finally {
       setBusy(false);

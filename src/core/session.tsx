@@ -21,7 +21,7 @@ import { createHousehold } from './household';
 import { householdCollection } from './paths';
 import { t } from '../i18n/core';
 import { useQuery } from './useQuery';
-import { Alert } from '../ui/messages';
+import { notify } from '../ui/confirm';
 
 interface SessionValue {
   status: SessionStatus;
@@ -109,7 +109,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (storedId === undefined || !memberships.loaded || memberships.fromCache) return;
     const last = lastActive.current;
     if (last?.uid === uid && wasRemoved(last.household.id, storedId, memberships.data)) {
-      Alert.alert(t('household.removedTitle'), t('household.removedText', { name: last.household.name }));
+      notify(t('household.removedTitle'), t('household.removedText', { name: last.household.name }));
       if (household) setActiveHousehold(household.id);
     }
     lastActive.current = household ? { uid, household } : null;

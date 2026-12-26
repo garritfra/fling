@@ -37,7 +37,10 @@ export function useSelection(existing: ReadonlySet<string> | undefined): Selecti
     useCallback(() => {
       if (!active) return;
       if (Platform.OS === 'web') {
-        const onKeyDown = ({ key }: KeyboardEvent) => key === 'Escape' && stop();
+        const onKeyDown = ({ key }: KeyboardEvent) => {
+          // With a sheet or a question open, Escape is meant for that one.
+          if (key === 'Escape' && !document.querySelector('[aria-modal="true"]')) stop();
+        };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
       }

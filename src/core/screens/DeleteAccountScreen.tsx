@@ -5,7 +5,8 @@ import { useI18n } from '../../i18n';
 import { deleteLegacyData } from '../../legacy/api';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid } from '../../ui/components';
-import { Alert, showToast } from '../../ui/messages';
+import { confirm, notify } from '../../ui/confirm';
+import { showToast } from '../../ui/messages';
 import { createStyles, spacing } from '../../ui/theme';
 import { deleteAccount, IncompleteDeletionError } from '../account';
 import { needsPassword } from '../auth';
@@ -30,17 +31,14 @@ export function DeleteAccountScreen() {
       if (done) showToast(t('account.deleted'), true);
     } catch (error) {
       const key = error instanceof IncompleteDeletionError ? 'account.deleteIncomplete' : authErrorKey(error);
-      Alert.alert(t('account.deleteFailed'), key ? t(key) : error instanceof Error ? error.message : String(error));
+      notify(t('account.deleteFailed'), key ? t(key) : error instanceof Error ? error.message : String(error));
     } finally {
       setDeleting(false);
     }
   }
 
-  function confirm() {
-    Alert.alert(t('account.deleteTitle'), t('account.deleteText'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('account.delete'), style: 'destructive', onPress: submit },
-    ]);
+  function confirmDelete() {
+    confirm({ title: t('account.deleteTitle'), text: t('account.deleteText'), action: t('account.delete'), onConfirm: submit });
   }
 
   const group = (title: string, names: string[]) =>
@@ -79,7 +77,7 @@ export function DeleteAccountScreen() {
           variant="danger"
           loading={deleting}
           disabled={withPassword && !password}
-          onPress={confirm}
+          onPress={confirmDelete}
         />
       </ScrollView>
     </KeyboardAvoid>

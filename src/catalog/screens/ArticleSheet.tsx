@@ -214,7 +214,7 @@ export function ArticleSheet({
   );
   if (docked) return shown;
   return (
-    <SheetFrame onClose={ingredient && step !== 'item' ? back : onClose} onPressOutside={onClose}>
+    <SheetFrame onBack={ingredient && step !== 'item' ? back : undefined} onClose={onClose}>
       {shown}
     </SheetFrame>
   );

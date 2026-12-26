@@ -3,12 +3,12 @@ import { View } from 'react-native';
 import type { Household, WithId } from '../../../schema';
 import { useI18n } from '../../i18n';
 import { Card, Row } from '../../ui/components';
-import { Sheet } from '../../ui/sheets';
+import { SheetPage } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import { Avatar } from './Avatar';
 
 /** All households of the user, to switch between them, and the ways to get another one. */
-export function HouseholdsSheet({
+export function HouseholdsPage({
   households,
   activeId,
   switching,
@@ -30,7 +30,7 @@ export function HouseholdsSheet({
   const colors = useColors();
   const styles = useStyles();
   return (
-    <Sheet title={t('household.mine')} onClose={onClose}>
+    <SheetPage title={t('household.mine')} onClose={onClose}>
       <View style={styles.rows}>
         <Card>
           {households.map((h) => {
@@ -52,11 +52,11 @@ export function HouseholdsSheet({
           })}
         </Card>
         <Card>
-          <Row title={t('household.new')} icon="add" tone="accent" onPress={onNew} />
-          <Row title={t('household.joinWithCode')} icon="enter-outline" tone="accent" onPress={onJoin} />
+          <Row title={t('household.new')} icon="add" tone="accent" chevron onPress={onNew} />
+          <Row title={t('household.joinWithCode')} icon="enter-outline" tone="accent" chevron onPress={onJoin} />
         </Card>
       </View>
-    </Sheet>
+    </SheetPage>
   );
 }
 

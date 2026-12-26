@@ -9,13 +9,14 @@ import { nextAdmin, openInvites, residentsOf, type Resident } from '../../lib/ho
 import { serverErrorText, serverProblem } from '../../lib/serverErrors';
 import { modules } from '../../modules';
 import { Card, Row, Section, SwitchRow } from '../../ui/components';
-import { Alert } from '../../ui/messages';
-import { afterClosing, NameSheet } from '../../ui/sheets';
+import { confirm, notify } from '../../ui/confirm';
+import { afterClosing, NamePage, NameSheet, SheetFrame } from '../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import {
   addPerson,
   canOpenHousehold,
   createHousehold,
+  createInvite,
   inviteCode,
   leaveHousehold,
   renameHousehold,
@@ -24,11 +25,11 @@ import {
 } from '../household';
 import { useReadySession } from '../session';
 import { useNow } from '../useNow';
-import { AddPersonSheet } from './AddPersonSheet';
+import { AddPersonPage } from './AddPersonPage';
 import { Avatar } from './Avatar';
 import { FeedbackLink } from './FeedbackLink';
-import { HouseholdsSheet } from './HouseholdsSheet';
-import { InviteSheet, expiryDate } from './InviteSheet';
+import { HouseholdsPage } from './HouseholdsPage';
+import { InvitePage } from './InvitePage';
 import { PersonSheet } from './PersonSheet';
 
 /** What is open above the screen. Only one at a time. */
@@ -36,6 +37,12 @@ type Open =
   | { sheet: 'households' | 'newHousehold' | 'add' | 'guest' | 'rename' }
   | { sheet: 'person'; key: string }
   | { sheet: 'invite'; invite: WithId<Invite> };
+
+/** Further steps of a sheet, and where the back button leads. */
+const PREVIOUS: Partial<Record<Open['sheet'], Open>> = {
+  newHousehold: { sheet: 'households' },
+  guest: { sheet: 'add' },
+};
 
 /**
  * Everything about the open household: who belongs to it and what it uses. Its name at the top
@@ -50,15 +57,13 @@ export function HouseholdScreen() {
   const now = useNow();
   const invites = openInvites(ownInvites, household.id, now);
   const [open, setOpen] = useState<Open | null>(null);
+  const [inviting, setInviting] = useState(false);
   /** A switch is being prepared. */
   const [switching, setSwitching] = useState(false);
 
   const close = () => setOpen(null);
-  /** Replaces the open sheet with another one. */
-  const follow = (next: Open) => {
-    close();
-    afterClosing(() => setOpen(next));
-  };
+  const previous = open ? PREVIOUS[open.sheet] : undefined;
+  const back = previous && (() => setOpen(previous));
 
   /** Switches the active household; `false` if it cannot be opened right now. */
   async function switchTo(target: WithId<Household>): Promise<boolean> {
@@ -66,7 +71,7 @@ export function HouseholdScreen() {
     try {
       const { canOpen, error } = await canOpenHousehold(target.id, user.uid);
       if (!canOpen) {
-        Alert.alert(
+        notify(
           t('household.switchFailed'),
           serverProblem(error) === 'offline' ? t('household.switchFailedText', { name: target.name }) : serverErrorText(error),
         );
@@ -94,24 +99,19 @@ export function HouseholdScreen() {
   function confirmLeave(next: WithId<Household>) {
     const successor = nextAdmin(household, user.uid);
     const successorName = people.find((p) => p.uid === successor)?.displayName ?? t('household.unnamed');
-    Alert.alert(
-      t('household.leaveTitle', { name: household.name }),
-      household.memberUids.length === 1
-        ? t('household.leaveLast')
-        : [t('household.leaveText'), successor ? t('household.leaveSuccessor', { name: successorName }) : '']
-            .filter(Boolean)
-            .join('\n\n'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('household.leave'),
-          style: 'destructive',
-          onPress: async () => {
-            if (await switchTo(next)) leaveHousehold(household, user.uid);
-          },
-        },
-      ],
-    );
+    confirm({
+      title: t('household.leaveTitle', { name: household.name }),
+      text:
+        household.memberUids.length === 1
+          ? t('household.leaveLast')
+          : [t('household.leaveText'), successor ? t('household.leaveSuccessor', { name: successorName }) : '']
+              .filter(Boolean)
+              .join('\n\n'),
+      action: t('household.leave'),
+      onConfirm: async () => {
+        if (await switchTo(next)) leaveHousehold(household, user.uid);
+      },
+    });
   }
 
   function residentName({ uid, person }: Resident): string {
@@ -124,6 +124,24 @@ export function HouseholdScreen() {
     member: t('household.roleMember'),
     guest: t('household.roleGuest'),
   };
+
+  async function invitePerson() {
+    setInviting(true);
+    try {
+      const invite = await createInvite(household, user.uid, me.displayName);
+      // Whoever has closed the sheet meanwhile finds the invitation in the list.
+      setOpen((current) => (current?.sheet === 'add' ? { sheet: 'invite', invite } : current));
+    } catch (error) {
+      console.warn('Could not create the invitation', error);
+      notify(t('invite.failed'), serverErrorText(error));
+    } finally {
+      setInviting(false);
+    }
+  }
+
+  const locale = language === 'de' ? 'de-DE' : 'en-GB';
+  const date = (invite: Invite) =>
+    new Date(invite.expiresAt.toMillis()).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -171,7 +189,7 @@ export function HouseholdScreen() {
               <Row
                 key={invite.id}
                 title={t('invite.open')}
-                detail={t('invite.openUntil', { date: expiryDate(invite, language) })}
+                detail={t('invite.openUntil', { date: date(invite) })}
                 leading={
                   <Avatar>
                     <Ionicons name="mail-outline" size={18} color={colors.muted} />
@@ -229,51 +247,59 @@ export function HouseholdScreen() {
         <FeedbackLink />
       </ScrollView>
 
-      {open?.sheet === 'households' && (
-        <HouseholdsSheet
-          households={households}
-          activeId={household.id}
-          switching={switching}
-          onSwitch={switchTo}
-          onNew={() => follow({ sheet: 'newHousehold' })}
-          onJoin={() => {
-            close();
-            afterClosing(() => router.push('/join'));
-          }}
-          onClose={close}
-        />
-      )}
-      {open?.sheet === 'newHousehold' && (
-        <NameSheet
-          title={t('household.new')}
-          value=""
-          onSave={(name) => setActiveHousehold(createHousehold(user.uid, me.displayName, name))}
-          onClose={close}
-        />
-      )}
-      {open?.sheet === 'add' && (
-        <AddPersonSheet
-          household={household}
-          onInvited={(invite) => follow({ sheet: 'invite', invite })}
-          onGuest={() => follow({ sheet: 'guest' })}
-          onClose={close}
-        />
-      )}
-      {open?.sheet === 'guest' && (
-        <NameSheet
-          title={t('household.addGuest')}
-          value=""
-          onSave={(displayName) => addPerson(household.id, { displayName })}
-          onClose={close}
-        />
-      )}
-      {open?.sheet === 'invite' && (
-        <InviteSheet
-          household={household}
-          invite={open.invite}
-          shortCode={inviteCode(open.invite, ownInvites, now)}
-          onClose={close}
-        />
+      {/* One frame for all of them, so that a further step does not slide in again. */}
+      {open && open.sheet !== 'rename' && open.sheet !== 'person' && (
+        <SheetFrame onBack={back} onClose={close}>
+          {open.sheet === 'households' && (
+            <HouseholdsPage
+              households={households}
+              activeId={household.id}
+              switching={switching}
+              onSwitch={switchTo}
+              onNew={() => setOpen({ sheet: 'newHousehold' })}
+              onJoin={() => {
+                close();
+                afterClosing(() => router.push('/join'));
+              }}
+              onClose={close}
+            />
+          )}
+          {open.sheet === 'newHousehold' && (
+            <NamePage
+              title={t('household.new')}
+              value=""
+              onSave={(name) => setActiveHousehold(createHousehold(user.uid, me.displayName, name))}
+              onBack={back}
+              onClose={close}
+            />
+          )}
+          {open.sheet === 'add' && (
+            <AddPersonPage
+              inviting={inviting}
+              onInvite={invitePerson}
+              onGuest={() => setOpen({ sheet: 'guest' })}
+              onClose={close}
+            />
+          )}
+          {open.sheet === 'guest' && (
+            <NamePage
+              title={t('household.addGuest')}
+              value=""
+              onSave={(displayName) => addPerson(household.id, { displayName })}
+              onBack={back}
+              onClose={close}
+            />
+          )}
+          {open.sheet === 'invite' && (
+            <InvitePage
+              household={household}
+              invite={open.invite}
+              code={inviteCode(open.invite, ownInvites, now)}
+              validUntil={date(open.invite)}
+              onClose={close}
+            />
+          )}
+        </SheetFrame>
       )}
       {open?.sheet === 'rename' && (
         <NameSheet

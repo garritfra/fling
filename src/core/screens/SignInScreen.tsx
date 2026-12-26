@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components';
-import { Alert } from '../../ui/messages';
+import { notify } from '../../ui/confirm';
 import { createStyles, spacing } from '../../ui/theme';
 import { resetPassword, signInWithEmail, signInWithGoogle } from '../auth';
 import { webOrigin } from '../webOrigin';
@@ -27,7 +27,7 @@ export function SignInScreen() {
       await signIn();
     } catch (error) {
       const key = authErrorKey(error);
-      Alert.alert(t('signIn.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
+      notify(t('signIn.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(null);
     }
@@ -40,15 +40,15 @@ export function SignInScreen() {
   async function reset() {
     const address = email.trim();
     if (!address) {
-      Alert.alert(t('signIn.resetTitle'), t('signIn.enterEmail'));
+      notify(t('signIn.resetTitle'), t('signIn.enterEmail'));
       return;
     }
     setBusy('reset');
     try {
       await resetPassword(address);
-      Alert.alert(t('signIn.resetTitle'), t('signIn.resetSent', { email: address }));
+      notify(t('signIn.resetTitle'), t('signIn.resetSent', { email: address }));
     } catch (error) {
-      Alert.alert(t('signIn.resetTitle'), t(authErrorKey(error) ?? 'signIn.resetFailed'));
+      notify(t('signIn.resetTitle'), t(authErrorKey(error) ?? 'signIn.resetFailed'));
     } finally {
       setBusy(null);
     }
