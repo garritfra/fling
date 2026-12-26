@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v1.4.0 (2026-12-26)
 
 ### Added
 
@@ -29,6 +29,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - The recipe page is tidier: ingredients in one list with the servings next to them, and the name stays visible while scrolling. Large windows show ingredients and steps side by side
+- The form for adding and editing a recipe looks like the recipe itself: ingredients and numbered steps are plain lines that you can reorder, and time, source, note and image come at the end. “Save” is always in reach at the top
 - Scaled amounts are rounded to what you can measure, e.g. “440 g” instead of “438 g” and “5¼ tbsp” instead of “5.25 tbsp”. The page shows how many servings the recipe was written for
 - The labels and pantry setting of an ingredient's item are now under “⋮” → “Item settings”, or a long press away, instead of a tap
 - “Items” is sorted by label instead of alphabetically, and more items fit on the screen. Large windows show the opened item next to the list
@@ -44,6 +45,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - After an unexpected error, the app offers to try again instead of showing an empty screen
 - Opening the items of a label from “Labels” shows which filter is active
 - Cooking mode no longer lists ingredients that only sound similar, e.g. tomato paste in the step with the canned tomatoes
+- Pasting a list of ingredients into a recipe adds each line as its own ingredient instead of one long one. Pasted steps work the same way
+- A recipe time typed as “1:15” is saved as 1 h 15 min instead of 1 h 55 min
 
 ## v1.3.0 (2026-12-23)
 
