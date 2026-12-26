@@ -400,6 +400,18 @@ describe('Changes to the plan', () => {
       { type: 'remove', entry: liver },
     ]);
   });
+  it('fills a span of its own, e.g. Wednesday to Wednesday, and leaves the days around it alone', () => {
+    const dishes = Array.from({ length: 10 }, (_, index) => dish(`d${index}`, 20, index));
+    const eatingOut = entry(day(4), undefined, { title: 'Eating out' });
+    const state = plan({ dishes, entries: [eatingOut], days: { [day(5)]: { noMeal: true } } });
+    const span = daysFrom(day(2), 8);
+    const changes = fill(state, span, ids());
+    expect(daysFilled(changes)).toBe(6);
+    const after = withChanges(state, changes);
+    const planned = after.entries.map((planned) => planned.date).sort();
+    expect(planned).toEqual([day(2), day(3), day(4), day(6), day(7), day(8), day(9)]);
+    expect(after.entries.filter((planned) => planned.date === day(4))).toEqual([eatingOut]);
+  });
 });
 
 describe('The Plan tab', () => {
@@ -422,6 +434,12 @@ describe('The Plan tab', () => {
     const withEarlier = dayGroups(state, true);
     expect(withEarlier[0]).toMatchObject({ first: day(-3), past: true });
     expect(withEarlier).toHaveLength(9);
+  });
+
+  it('shows more days when asked, without repeating later days that have a dish', () => {
+    const state = plan({ entries: [entry(day(9), 'pasta')] });
+    expect(planWindow(TODAY, 14)).toEqual(daysFrom(TODAY, 14));
+    expect(dayGroups(state, false, 14).map(({ first }) => first)).toEqual(daysFrom(TODAY, 14));
   });
 
   it('shops for the dishes from today on that are not on the list yet', () => {

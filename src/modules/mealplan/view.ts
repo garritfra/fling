@@ -9,8 +9,12 @@ export const PLAN_DAYS = 7;
 /** How far back "earlier days" go. */
 const EARLIER_DAYS = 28;
 
-export function planWindow(today: string): string[] {
-  return daysFrom(today, PLAN_DAYS);
+/** How far "Show more days" goes at most. */
+export const MAX_PLAN_DAYS = 28;
+
+/** The days of the plan, beginning with today. `days`: more than the usual week, after "Show more days". */
+export function planWindow(today: string, days = PLAN_DAYS): string[] {
+  return daysFrom(today, days);
 }
 
 export interface DayGroup {
@@ -31,8 +35,8 @@ function byCreation(a: WithId<MealPlanEntry>, b: WithId<MealPlanEntry>): number 
  * The days to show, in order: with `earlier` the past days that have entries, then the days of the
  * plan, then later days that already have entries (e.g. a dish that was moved past the end).
  */
-export function dayGroups(state: PlanState, earlier = false): DayGroup[] {
-  const window = planWindow(state.today);
+export function dayGroups(state: PlanState, earlier = false, days = PLAN_DAYS): DayGroup[] {
+  const window = planWindow(state.today, days);
   const end = window[window.length - 1];
   const since = addDays(state.today, -EARLIER_DAYS);
   const byDay = new Map<string, WithId<MealPlanEntry>[]>();

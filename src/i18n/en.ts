@@ -620,6 +620,7 @@ export const en = {
   'plan.noneFits': 'No recipe fits the open days.',
   'plan.noRecipes': 'The plan suggests dishes from your recipes. Add a few recipes, or write down what you cook.',
   'plan.showEarlier': 'Show earlier days',
+  'plan.showMore': 'Show more days',
   'plan.hideEarlier': 'Hide earlier days',
   'plan.servingsFor': 'for {count}',
   'plan.leftovers': 'Leftovers: {name}',

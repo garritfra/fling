@@ -1,20 +1,26 @@
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useI18n } from '../../../i18n';
-import { Card, Chip, Row, Stepper, SwitchRow } from '../../../ui/components';
+import { Button, Card, Chip, Row, Stepper, SwitchRow } from '../../../ui/components';
+import { showToast } from '../../../ui/messages';
 import { Sheet } from '../../../ui/sheets';
 import { createStyles, spacing } from '../../../ui/theme';
-import { changeDays, type DayPatch, type PlanChange } from '../changes';
+import { changeDays, daysFilled, fill, type DayPatch, type PlanChange } from '../changes';
 import { addDays, daysBetween, daysFrom, longDay, shortDay } from '../dates';
-import type { PlanState } from '../suggest';
+import { openDays, type PlanState } from '../suggest';
 import { daysText } from '../texts';
-import { PLAN_DAYS } from '../view';
+
+/** How far "Until" reaches: far enough for a plan from one shopping trip to the next but one. */
+const UNTIL_DAYS = 14;
 
 const NOTHING: DayPatch = { people: null, littleTime: null, noMeal: null };
 
 /**
  * What is different about a day: who eats, little time, nothing to cook. "Until" says the same for
  * the days after it, e.g. for a trip. Suggestions that no longer fit are replaced right away.
+ *
+ * It is also where a plan gets a span of its own: the button suggests dishes for exactly these days,
+ * e.g. from Wednesday to the next Wednesday.
  */
 export function DaySheet({
   state,
@@ -47,20 +53,35 @@ export function DaySheet({
     act(changes, adjusted ? t('day.adjusted') : undefined);
   }
 
-  /** The days that join get what is set for the first one, those that leave are as usual again. */
+  /**
+   * If something is set for the first day, the days that join get the same and those that leave are
+   * as usual again. Without anything set, "Until" only chooses days and leaves them as they are.
+   */
   function changeUntil(next: string) {
-    if (next > until) {
-      const joined = daysFrom(addDays(until, 1), daysBetween(until, next));
-      if (Object.keys(day).length > 0) change(joined, { ...NOTHING, ...day });
-    } else if (next < until) {
-      change(daysFrom(addDays(next, 1), daysBetween(next, until)), NOTHING);
-    }
+    const carries = Object.keys(day).length > 0;
+    if (carries && next > until) change(daysFrom(addDays(until, 1), daysBetween(until, next)), { ...NOTHING, ...day });
+    if (carries && next < until) change(daysFrom(addDays(next, 1), daysBetween(next, until)), NOTHING);
     setUntil(next);
   }
 
-  const choices = daysFrom(first, Math.max(PLAN_DAYS, daysBetween(first, last) + 1));
+  // For one day, "Add a dish" shows the suggestions with their reasons. The button is for a span.
+  const toFill = dates.length > 1 && state.dishes.length > 0 ? openDays(state, dates).length : 0;
+  function suggestDishes() {
+    const changes = fill(state, dates, newId);
+    const count = daysFilled(changes);
+    // The plan shows what happened.
+    onClose();
+    if (count === 0) showToast(t('plan.noneFits'), true);
+    else act(changes, t('plan.filled', { count }));
+  }
+
+  const choices = daysFrom(first, Math.max(UNTIL_DAYS, daysBetween(first, last) + 1));
   return (
-    <Sheet title={first === until ? longDay(first, language) : daysText(first, until, language)} onClose={onClose}>
+    <Sheet
+      title={first === until ? longDay(first, language) : daysText(first, until, language)}
+      footer={toFill > 0 ? <Button title={t('plan.suggest', { count: toFill })} onPress={suggestDishes} /> : undefined}
+      onClose={onClose}
+    >
       <Text style={styles.label}>{t('day.until')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.chips}>
         {choices.map((date) => (

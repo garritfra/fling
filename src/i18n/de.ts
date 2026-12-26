@@ -621,6 +621,7 @@ export const de: Translations = {
   'plan.noneFits': 'Für die offenen Tage passt kein Rezept.',
   'plan.noRecipes': 'Der Plan schlägt Gerichte aus euren Rezepten vor. Legt ein paar Rezepte an oder schreibt auf, was ihr kocht.',
   'plan.showEarlier': 'Frühere Tage zeigen',
+  'plan.showMore': 'Weitere Tage zeigen',
   'plan.hideEarlier': 'Frühere Tage ausblenden',
   'plan.servingsFor': 'für {count}',
   'plan.leftovers': 'Reste: {name}',

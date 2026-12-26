@@ -370,11 +370,11 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 ### 6.4 Meal plan
 
-The plan is a list of days from today on, a week at a time. It is built so that a week takes one tap, and only what is different about it has to be said.
+The plan is a list of days from today on. It shows a week, "Show more days" adds another one, up to four. It is built so that a week takes one tap, and only what is different about it has to be said.
 
 - **A day** holds dishes: a recipe, or free text without a recipe ("eating out"), which creates no shopping list entries. A dish counts as cooked once its day has passed. There is nothing to tick off.
-- **What is different about a day** is set on the day, also for several days at once ("until"): how many people eat (default: the people of the household), little time, nothing to cook.
-- **Suggest:** one button fills the open days from the household's own recipes. Suggestions go straight into the plan and can be taken back with "Undo". They are computed in the app from the cooking history, the same plan always gives the same suggestions, and nothing is sent anywhere.
+- **What is different about a day** is set on the day, also for several days at once ("until"): how many people eat (default: the people of the household), little time, nothing to cook. If nothing is set, "until" only chooses days and leaves them as they are.
+- **Suggest:** one button fills the open days the list shows from the household's own recipes. A plan does not have to begin today or last a week: with more than one day chosen on a day ("until", up to two weeks), the button there fills exactly these days, e.g. from Wednesday to the next Wednesday. Suggestions go straight into the plan and can be taken back with "Undo". They are computed in the app from the cooking history, the same plan always gives the same suggestions, and nothing is sent anywhere.
   - **Rhythm:** a dish comes back when its usual gap has passed: the median gap between its cookings in the last twelve months, once it was cooked three times. Until then four weeks are assumed. Dishes that are longest overdue come first, recipes never cooked in between. A dish cooked in the last three days is not suggested, the day stays open instead.
   - **Season:** once the first cooking is a year back and there are at least four, a dish that was only ever cooked within six months in a row is only suggested in those months and the one before and after. "Not at this time of year" rests a dish in the month of its day and the ones around it.
   - **Little time:** only recipes with a total time of 30 minutes or less, or the leftovers of the day before if that dish keeps.

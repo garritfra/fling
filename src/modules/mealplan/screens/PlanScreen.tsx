@@ -16,7 +16,7 @@ import { applyChanges, newEntryId, usePlanState } from '../api';
 import { daysFilled, fill, type PlanChange } from '../changes';
 import { openDays, servingsOf, type PlanState } from '../suggest';
 import { dayMarks, daysText, dishDetail } from '../texts';
-import { dayGroups, dishesToShop, hasEarlierDays, planWindow, type DayGroup } from '../view';
+import { MAX_PLAN_DAYS, PLAN_DAYS, dayGroups, dishesToShop, hasEarlierDays, planWindow, type DayGroup } from '../view';
 import { AddDishSheet } from './AddDishSheet';
 import { DaySheet } from './DaySheet';
 import { DishSheet } from './DishSheet';
@@ -42,6 +42,8 @@ export function PlanScreen() {
   const shopping = useShoppingItems(hid);
   const [open, setOpen] = useState<Open | null>(null);
   const [earlier, setEarlier] = useState(false);
+  /** A week, until "Show more days". Not kept: the next time, the plan is a week again. */
+  const [days, setDays] = useState(PLAN_DAYS);
   const [footerHeight, setFooterHeight] = useState(0);
   // The bar already clears a little above the tab bar. Only what the buttons need on top of that.
   useUndoBarLift(Math.max(0, footerHeight - spacing.xl));
@@ -55,7 +57,8 @@ export function PlanScreen() {
     if (message) offerUndo(message, undo);
   }
 
-  const window = planWindow(state.today);
+  // The button fills what the list shows.
+  const window = planWindow(state.today, days);
   const toFill = state.dishes.length > 0 ? openDays(state, window).length : 0;
   const toShop = dishesToShop(state).length;
 
@@ -79,7 +82,7 @@ export function PlanScreen() {
             <Text style={styles.link}>{t(earlier ? 'plan.hideEarlier' : 'plan.showEarlier')}</Text>
           </Pressable>
         )}
-        {dayGroups(state, earlier).map((group) => (
+        {dayGroups(state, earlier, days).map((group) => (
           <Day
             key={group.first}
             state={state}
@@ -89,6 +92,11 @@ export function PlanScreen() {
             onOpenDish={(entry) => setOpen({ sheet: 'dish', entryId: entry.id })}
           />
         ))}
+        {days < MAX_PLAN_DAYS && (
+          <Pressable accessibilityRole="button" hitSlop={8} style={styles.more} onPress={() => setDays(days + PLAN_DAYS)}>
+            <Text style={styles.link}>{t('plan.showMore')}</Text>
+          </Pressable>
+        )}
       </ScrollView>
 
       <PlanFooter toFill={toFill} toShop={toShop} onSuggest={suggestDishes} onHeight={setFooterHeight} />
@@ -306,6 +314,7 @@ const useStyles = createStyles((colors) => ({
   list: { paddingHorizontal: spacing.l, paddingBottom: 120 },
   hint: { color: colors.muted, marginTop: spacing.s },
   earlier: { alignSelf: 'flex-start', marginTop: spacing.m },
+  more: { alignSelf: 'flex-start', marginTop: spacing.xl },
   link: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   dayHeading: {
     flexDirection: 'row',
