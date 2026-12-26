@@ -29,6 +29,7 @@ src/i18n/                UI texts in English and German
 src/lib/                 Pure logic: parser, units, catalog matching, lists, starter content
 src/modules/shopping/    Shopping list module (api.ts = public interface for other modules)
 src/modules/recipes/     Recipes module: import and export, form, scaling, cooking mode, adding to the shopping list
+src/modules/mealplan/    Meal plan module: days, suggestions from the cooking history (pure, in suggest.ts and rotation.ts), changes with undo
 functions/src/pages/     Public pages of shared recipes and invitations, served by a Cloud Function
 src/assistant/           What assistants such as Gemini can do in the app (runs without the UI)
 src/legacy/              Welcome and import of lists and templates from the Flutter app

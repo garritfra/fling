@@ -30,7 +30,7 @@ type IngredientEntry = Recipe['ext']['ingredients'][number];
 export function RecipeScreen() {
   const { t } = useI18n();
   const styles = useStyles();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, servings } = useLocalSearchParams<{ id: string; servings?: string }>();
   const { household } = useReadySession();
   const recipes = useRecipes(household.id);
   const recipe = useLast(recipes.data.find((r) => r.id === id));
@@ -44,15 +44,26 @@ export function RecipeScreen() {
       </Centered>
     );
   }
-  return <RecipeView key={recipe.id} householdId={household.id} recipe={recipe} />;
+  return (
+    <RecipeView key={recipe.id} householdId={household.id} recipe={recipe} plannedServings={Number(servings) || undefined} />
+  );
 }
 
-function RecipeView({ householdId, recipe }: { householdId: string; recipe: WithId<Recipe> }) {
+function RecipeView({
+  householdId,
+  recipe,
+  plannedServings,
+}: {
+  householdId: string;
+  recipe: WithId<Recipe>;
+  /** Opened from the meal plan: the servings it is planned for. */
+  plannedServings?: number;
+}) {
   const styles = useStyles();
   const { wide } = useLayout();
   const catalog = useIngredients(householdId);
   // Only the display is scaled, the base servings of the recipe stay unchanged.
-  const [chosenServings, setChosenServings] = useState<number | null>(null);
+  const [chosenServings, setChosenServings] = useState<number | null>(plannedServings ?? null);
   const [openedArticle, setOpenedArticle] = useState<string | null>(null);
   /** The menu, or right away what the share button opens. */
   const [menu, setMenu] = useState<'actions' | 'share' | null>(null);
@@ -450,6 +461,7 @@ function RecipeMenu({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const { household } = useReadySession();
   const deleteRecipe = useDeleteRecipe(householdId);
   /** The items of the ingredients as a step of their own. */
   const [choosingItem, setChoosingItem] = useState(false);
@@ -499,6 +511,18 @@ function RecipeMenu({
           staysOpen: true,
           onPress: () => setChoosingItem(true),
         },
+        // What the meal plan knows about the dish is a screen of that module.
+        ...(household.activeModules.includes('mealplan')
+          ? [
+              {
+                title: t('dish.title'),
+                detail: t('dish.menuDetail'),
+                icon: 'calendar-outline' as const,
+                chevron: true,
+                onPress: () => router.push({ pathname: '/plan-dish/[id]', params: { id: recipe.id } }),
+              },
+            ]
+          : []),
         {
           title: t('recipe.delete'),
           icon: 'trash-outline',

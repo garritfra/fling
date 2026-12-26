@@ -186,6 +186,60 @@ export const ShoppingItem = stored(
 );
 export type ShoppingItem = z.infer<typeof ShoppingItem>;
 
+// ---------------------------------------------------------------------------
+// Module: meal plan
+//
+// Only what someone decided is stored. How often a dish comes back, its season and whether it was
+// cooked are computed from the dates of the entries.
+// ---------------------------------------------------------------------------
+
+const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** One thing on one day: a recipe, a free line or the leftovers of another entry. */
+export const MealPlanEntry = z.object({
+  /** 'YYYY-MM-DD'. Once the day has passed, a recipe on it counts as cooked. */
+  date: dateKey,
+  recipeId: z.string().optional(),
+  /** Free text without a recipe ("Order pizza"). Never creates shopping list entries. */
+  title: z.string().optional(),
+  /** Leftovers of this entry, which is cooked for both days. */
+  leftoverOf: z.string().optional(),
+  /** Fling chose the dish. A suggestion may be replaced when the day changes, a dish someone chose stays. */
+  suggested: z.boolean().optional(),
+  /** Its ingredients went through the review step to the shopping list. */
+  shoppedAt: timestamp.optional(),
+  /** The servings it was shopped for. Without it, the people of its days count. */
+  servings: z.number().positive().optional(),
+  createdAt: timestamp,
+  /** personId */
+  createdBy: z.string(),
+});
+export type MealPlanEntry = z.infer<typeof MealPlanEntry>;
+
+/** What is different about a day. The ID is the date ('YYYY-MM-DD'); most days have no document. */
+export const MealPlanDay = z.object({
+  /** How many eat, if not the whole household. */
+  people: z.number().int().positive().optional(),
+  /** Only dishes that are ready quickly, or leftovers. */
+  littleTime: z.boolean().optional(),
+  /** Away or eating out: no dish is suggested. */
+  noMeal: z.boolean().optional(),
+});
+export type MealPlanDay = z.infer<typeof MealPlanDay>;
+
+/** What the household said about a recipe in the plan. The ID is the recipe's; most recipes have no document. */
+export const MealPlanRecipe = z.object({
+  /** Reheats well: it can be cooked for two days. Set by using "Also for the next day". */
+  keeps: z.boolean().optional(),
+  /** Months (1-12) in which it is not suggested. Without it, the months it was cooked in decide. */
+  restMonths: z.array(z.number().int().min(1).max(12)).optional(),
+  /** Days between two suggestions. Without it, the usual gap between two cookings decides. */
+  everyDays: z.number().int().positive().optional(),
+  /** Never suggested, but it can still be planned by hand. */
+  never: z.boolean().optional(),
+});
+export type MealPlanRecipe = z.infer<typeof MealPlanRecipe>;
+
 /** A document plus its Firestore ID. */
 export type WithId<T> = T & { id: string };
 

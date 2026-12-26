@@ -5,7 +5,7 @@ Change both languages together. Only headings, paragraphs, lists, **bold** and [
 
 # Privacy policy
 
-Last updated: December 25, 2026
+Last updated: December 26, 2026
 
 Fling is a shared shopping list and recipe book. It stores what you enter so that your household can see it on all of its devices. Fling has no ads and no usage analytics, and your data is not sold.
 
@@ -19,7 +19,7 @@ Garrit Franke is the developer of Fling and responsible for your data. For quest
 
 - **Account:** your email address and name. If you sign in with Google, Fling receives them from your Google account, along with the address of your profile picture. If you use a password, only a protected form of it is stored, which nobody can read.
 - **Household:** its name, its members and guests with their names, and invitations. An invitation contains the name of the household and of the person who invites.
-- **Content:** items, labels, lists, the shopping list and recipes, including who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page.
+- **Content:** items, labels, lists, the shopping list, recipes and the meal plan, including who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page.
 - **Notifications:** if you allow them, an identifier of your device and your language, so that messages can reach it.
 - **Feedback:** what you write, the version of the app, and your device and its system or your browser. If you send the link of a recipe page that could not be imported, the link and the error are stored. Your email address and account are only added if you allow a reply.
 - **Reports:** if you report the page of a shared recipe, what you write and, if you enter it, your email address.
@@ -94,7 +94,7 @@ If Fling changes how it handles data, this policy is updated along with it. All 
 
 # Datenschutzerklärung
 
-Zuletzt aktualisiert: 25. Dezember 2026
+Zuletzt aktualisiert: 26. Dezember 2026
 
 Fling ist eine gemeinsame Einkaufsliste mit Rezeptbuch. Es speichert, was du eingibst, damit dein Haushalt es auf allen Geräten sehen kann. Fling enthält keine Werbung und keine Nutzungsanalyse, und deine Daten werden nicht verkauft.
 
@@ -108,7 +108,7 @@ Garrit Franke entwickelt Fling und ist für deine Daten verantwortlich. Bei Frag
 
 - **Konto:** deine E-Mail-Adresse und dein Name. Wenn du dich mit Google anmeldest, erhält Fling beides aus deinem Google-Konto, zusammen mit der Adresse deines Profilbilds. Wenn du ein Passwort verwendest, wird es nur in geschützter Form gespeichert, die niemand lesen kann.
 - **Haushalt:** sein Name, Mitglieder und Gäste mit ihren Namen sowie Einladungen. Eine Einladung enthält den Namen des Haushalts und der Person, die einlädt.
-- **Inhalte:** Artikel, Labels, Listen, die Einkaufsliste und Rezepte, auch wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert.
+- **Inhalte:** Artikel, Labels, Listen, die Einkaufsliste, Rezepte und der Wochenplan, auch wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert.
 - **Benachrichtigungen:** wenn du sie erlaubst, eine Kennung deines Geräts und deine Sprache, damit Nachrichten ankommen.
 - **Feedback:** was du schreibst, die Version der App sowie dein Gerät und dessen System oder dein Browser. Wenn du den Link einer Rezeptseite sendest, die sich nicht importieren ließ, werden der Link und der Fehler gespeichert. Deine E-Mail-Adresse und dein Konto kommen nur dazu, wenn du eine Antwort erlaubst.
 - **Meldungen:** wenn du die Seite eines geteilten Rezepts meldest, was du schreibst und, falls du sie angibst, deine E-Mail-Adresse.
