@@ -16,6 +16,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Sharing a recipe with a link works in the Android app. It always failed and asked for an internet connection
 - Editing a recipe, or undoing a deletion, no longer loses details that were added with a newer version of the app
+- Joining another household no longer discards your own one if a recipe you imported there is still waiting for its review
 
 ## v1.4.0 (2026-12-26)
 

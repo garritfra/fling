@@ -201,7 +201,20 @@ describe('Managing members', () => {
 });
 
 describe('Deleting an account', () => {
-  it('the only member deletes the household with its content', async () => {
+  it('the only member leaves together with their person and marks the household as deleted', async () => {
+    const db = as('garrit');
+    await setDoc(doc(db, 'households/h1/people/p1'), { displayName: 'Garrit', uid: 'garrit' });
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'households/h1/people/p1'));
+    batch.update(doc(db, 'households/h1'), {
+      memberUids: arrayRemove('garrit'),
+      adminUids: arrayRemove('garrit'),
+      deletedAt: Timestamp.now(),
+    });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('up to version 1.4, the only member deletes the household with its content', async () => {
     const db = as('garrit');
     await assertSucceeds(deleteDoc(doc(db, 'households/h1/shoppingItems/i1')));
     await setDoc(doc(db, 'households/h1/people/p1'), { displayName: 'Garrit', uid: 'garrit' });
