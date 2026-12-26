@@ -12,7 +12,7 @@ import { webOrigin } from '../webOrigin';
 
 const localeOf = (language: Language) => (language === 'de' ? 'de-DE' : 'en-GB');
 
-/** The last day of an invitation: "Friday, 2 January" */
+/** The last day of an invitation: "Friday 2 January" */
 export function expiryDate(invite: Invite, language: Language): string {
   return new Date(invite.expiresAt.toMillis()).toLocaleDateString(localeOf(language), {
     weekday: 'long',
