@@ -8,8 +8,14 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Added
+
+- New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your lists
+- After sorting items into labels, Fling says how many you have sorted and how many are left
+
 ### Changed
 
+- “Skip” is now called “Later” when sorting items into labels, and the progress bar only counts items you have sorted
 - Error messages say what went wrong: no connection, no access, an overloaded server or an error in Fling. Before, sharing, inviting and joining always blamed the internet connection
 
 ### Fixed

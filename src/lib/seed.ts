@@ -19,6 +19,8 @@ export const seedLabels = [
   { id: 'getraenke', nameKey: 'seed.getraenke' },
   { id: 'drogerie', nameKey: 'seed.drogerie' },
   { id: 'haushalt', nameKey: 'seed.haushalt' },
+  // For what fits nowhere else, so that sorting items into labels comes to an end.
+  { id: 'sonstiges', nameKey: 'seed.sonstiges' },
 ] as const;
 
 export const seedList = {
@@ -33,7 +35,7 @@ const legacyCategories: Record<string, string> = {
   Vorrat: 'trockenwaren',
 };
 
-/** Label for a former category. The category for miscellaneous things and unknown ones become "no label". */
+/** Label for a former category. Unknown ones become "no label". */
 export function legacyCategoryLabelIds(category: unknown): string[] {
   const labelId = typeof category === 'string' ? legacyCategories[category] : undefined;
   return labelId ? [labelId] : [];
