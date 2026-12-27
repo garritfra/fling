@@ -2,6 +2,7 @@ import type { Checklist, ChecklistItem, Household, Ingredient, Label, List, Shop
 import { t } from '../i18n/core';
 import { ALL_LIST_ID, listLabelIds } from '../lib/lists';
 import { screenPath } from '../lib/links';
+import { withNote } from '../lib/note';
 import { sortLists, splitEntries } from '../modules/checklists/entries';
 import { buildListView, formatTotals } from '../modules/shopping/grouping';
 
@@ -34,6 +35,7 @@ export interface WidgetList {
 export interface WidgetEntry {
   /** On the shopping list the ID of the item, because all of its entries are one row. */
   id: string;
+  /** With the note in parentheses. */
   text: string;
   amount?: string;
 }
@@ -80,7 +82,7 @@ export function widgetData(source: WidgetSource): WidgetData {
           name,
           t('lists.addEntry'),
           screenPath({ type: 'list', id }),
-          splitEntries(source.checklistItems, id).open.map((entry) => ({ id: entry.id, text: entry.text })),
+          splitEntries(source.checklistItems, id).open.map((entry) => ({ id: entry.id, text: withNote(entry.text, entry.note) })),
         ),
       ),
     ],
@@ -93,8 +95,8 @@ export function widgetData(source: WidgetSource): WidgetData {
 function shoppingEntries({ shoppingItems, ingredients, labels, shops }: WidgetSource): WidgetEntry[] {
   const all = shops.find((shop) => shop.id === ALL_LIST_ID);
   const { sections, unlabeled } = buildListView(shoppingItems, ingredients, labels, listLabelIds(ALL_LIST_ID, all, labels));
-  return [...sections.flatMap((section) => section.groups), ...unlabeled].map(({ ingredientId, name, totals }) => {
+  return [...sections.flatMap((section) => section.groups), ...unlabeled].map(({ ingredientId, name, totals, notes }) => {
     const amount = formatTotals(totals);
-    return { id: ingredientId, text: name, ...(amount ? { amount } : {}) };
+    return { id: ingredientId, text: withNote(name, notes.join(', ')), ...(amount ? { amount } : {}) };
   });
 }

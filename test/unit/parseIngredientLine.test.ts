@@ -83,6 +83,22 @@ describe('parseIngredientLine', () => {
     });
   });
 
+  it('finds the amount next to a note in parentheses, wherever it is', () => {
+    const milk = { amount: 2000, unit: 'ml', name: 'milk', note: 'lactose-free' };
+    for (const line of ['2 l milk (lactose-free)', 'milk 2 l (lactose-free)', 'milk (lactose-free) 2 l']) {
+      expect(parseIngredientLine(line)).toEqual(milk);
+    }
+  });
+
+  it('recognizes a note while it is being typed', () => {
+    expect(parseIngredientLine('Avocado (')).toEqual({ name: 'Avocado' });
+    expect(parseIngredientLine('Avocado (but not the exp')).toEqual({ name: 'Avocado', note: 'but not the exp' });
+  });
+
+  it('does not take a decimal comma for the start of a note', () => {
+    expect(parseIngredientLine('Milch 3,5 %')).toEqual({ name: 'Milch 3,5 %' });
+  });
+
   it('returns an empty name if only an amount is given', () => {
     expect(parseIngredientLine('2 l')).toEqual({ amount: 2000, unit: 'ml', name: '' });
   });

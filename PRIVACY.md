@@ -19,7 +19,7 @@ Garrit Franke is the developer of Fling and responsible for your data. For quest
 
 - **Account:** your email address and name. If you sign in with Google, Fling receives them from your Google account, along with the address of your profile picture. If you use a password, only a protected form of it is stored, which nobody can read.
 - **Household:** its name, its members and guests with their names, and invitations. An invitation contains the name of the household and of the person who invites.
-- **Content:** items, labels, shops, the shopping list, other lists such as to-dos, and recipes, including who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page.
+- **Content:** items, labels, shops, the shopping list, other lists such as to-dos, and recipes, including your notes on entries and who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page.
 - **Shared lists:** if you use a list that someone shared with you by link, the name you enter or the one from your account, what you add and check off, and when. Without an account, Fling creates a random identifier for this instead, which contains no email address.
 - **Notifications:** if you allow them, an identifier of your device and your language, so that messages can reach it.
 - **Feedback:** what you write, the version of the app, and your device and its system or your browser. If you send the link of a recipe page that could not be imported, the link and the error are stored. Your email address and account are only added if you allow a reply.
@@ -112,7 +112,7 @@ Garrit Franke entwickelt Fling und ist für deine Daten verantwortlich. Bei Frag
 
 - **Konto:** deine E-Mail-Adresse und dein Name. Wenn du dich mit Google anmeldest, erhält Fling beides aus deinem Google-Konto, zusammen mit der Adresse deines Profilbilds. Wenn du ein Passwort verwendest, wird es nur in geschützter Form gespeichert, die niemand lesen kann.
 - **Haushalt:** sein Name, Mitglieder und Gäste mit ihren Namen sowie Einladungen. Eine Einladung enthält den Namen des Haushalts und der Person, die einlädt.
-- **Inhalte:** Artikel, Labels, Läden, die Einkaufsliste, andere Listen wie Aufgaben und Rezepte, auch wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert.
+- **Inhalte:** Artikel, Labels, Läden, die Einkaufsliste, andere Listen wie Aufgaben und Rezepte, auch deine Notizen zu Einträgen und wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert.
 - **Geteilte Listen:** wenn du eine Liste nutzt, die jemand per Link mit dir geteilt hat, der Name, den du eingibst, oder der aus deinem Konto, was du hinzufügst und abhakst, und wann. Ohne Konto erzeugt Fling dafür stattdessen eine zufällige Kennung, die keine E-Mail-Adresse enthält.
 - **Benachrichtigungen:** wenn du sie erlaubst, eine Kennung deines Geräts und deine Sprache, damit Nachrichten ankommen.
 - **Feedback:** was du schreibst, die Version der App sowie dein Gerät und dessen System oder dein Browser. Wenn du den Link einer Rezeptseite sendest, die sich nicht importieren ließ, werden der Link und der Fehler gespeichert. Deine E-Mail-Adresse und dein Konto kommen nur dazu, wenn du eine Antwort erlaubst.

@@ -97,6 +97,12 @@ describe('From the shopping list to another list', () => {
     ]);
   });
 
+  it('takes the notes along, next to the text', () => {
+    const noted = [shoppingItem('a', 'milk', { amount: 2000, unit: 'ml', note: 'fresh' }), shoppingItem('b', 'milk', { note: 'organic' })];
+    move({ source: { type: 'shopping', items: noted }, to: 'party' });
+    expect(all('checklistItems')).toMatchObject([{ text: '2 l Milk', note: 'fresh, organic' }]);
+  });
+
   it('can be undone', () => {
     put('shoppingItems', items);
     move({ source: { type: 'shopping', items }, to: 'party' })();
@@ -140,6 +146,14 @@ describe('From another list to the shopping list', () => {
     expect(all('checklistItems')).toHaveLength(2);
   });
 
+  it('takes notes along, also those in the text, and only once per row', () => {
+    const notes = (text: string, note?: string) => asShoppingItems([{ text, note }], catalog, () => 'new').items.map((item) => item.note);
+    expect(notes('2 l milk', 'fresh')).toEqual(['fresh']);
+    expect(notes('2 l milk (organic)', 'fresh')).toEqual(['organic, fresh']);
+    expect(notes('200 g + 1 bunch parsley', 'flat')).toEqual(['flat', undefined]);
+    expect(notes('milk')).toEqual([undefined]);
+  });
+
   it('keeps what is done done', () => {
     move({ source: source(entry('a', 'Milk', { checkedAt: at(7), checkedBy: 'mia' })), to: null });
     const [item] = all<ShoppingItem>('shoppingItems');
@@ -177,10 +191,11 @@ describe('From another list to the shopping list', () => {
 
 describe('Between two lists', () => {
   it('keeps text and order, and arrives above what is there', () => {
-    const entries = [entry('a', '2 l milk'), entry('b', 'Speaker')];
+    const entries = [entry('a', '2 l milk'), entry('b', 'Speaker', { note: 'with cable' })];
     put('checklistItems', [...entries, entry('c', 'Tent', { checklistId: 'trip' })]);
     move({ source: { type: 'checklist', checklist: party, entries }, to: 'trip' });
     expect(splitEntries(all('checklistItems'), 'trip').open.map(({ text }) => text)).toEqual(['2 l milk', 'Speaker', 'Tent']);
     expect(splitEntries(all('checklistItems'), 'party').open).toEqual([]);
+    expect(all('checklistItems')).toContainEqual(expect.objectContaining({ text: 'Speaker', note: 'with cable' }));
   });
 });

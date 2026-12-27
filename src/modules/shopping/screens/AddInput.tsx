@@ -14,7 +14,7 @@ const ADDED_MS = 6_000;
 
 /**
  * Keeps the text to itself, so that typing does not render the whole list. While typing, it suggests
- * items of the household, also for a typing mistake. Tapping one adds it with the amount typed so far.
+ * items of the household, also for a typing mistake. Tapping one adds it with the amount and note typed so far.
  * Enter always adds what was typed.
  */
 export function AddInput({
@@ -32,7 +32,7 @@ export function AddInput({
   const colors = useColors();
   const styles = useStyles();
   const [text, setText] = useState('');
-  const { name, amount, unit } = useMemo(() => parseIngredientLine(text), [text]);
+  const { name, amount, unit, note: typedNote } = useMemo(() => parseIngredientLine(text), [text]);
   // The input reacts first, the suggestions follow.
   const wanted = useDeferredValue(name);
   const { found, resembling } = useMemo(() => searchItems(wanted, catalog), [wanted, catalog]);
@@ -88,6 +88,11 @@ export function AddInput({
                   <Text style={styles.suggestionName} numberOfLines={1}>
                     {ingredient.name}
                   </Text>
+                  {typedNote && (
+                    <Text style={styles.note} numberOfLines={1}>
+                      {typedNote}
+                    </Text>
+                  )}
                   {note && <Text style={styles.note}>{note}</Text>}
                 </View>
                 {amount !== undefined && (

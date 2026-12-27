@@ -10,7 +10,7 @@ import { addChecklistItems, deleteChecklistItems, type NewChecklistItem } from '
 
 /**
  * Moving and copying entries between the lists of a household. An entry arrives as if it had been typed there: as
- * text on a list, as an item with an amount on the shopping list. Only what is done stays done.
+ * text on a list, as an item with an amount on the shopping list. Notes come along, and what is done stays done.
  */
 
 /** Entries of one list, which is where they are moved from. */
@@ -21,28 +21,30 @@ export type Movable =
 /** One per row of the list. */
 export function movedLines(source: Movable, ingredients: WithId<Ingredient>[]): NewChecklistItem[] {
   if (source.type === 'checklist') {
-    return source.entries.map(({ text, checkedAt, checkedBy }) => ({ text, checkedAt, checkedBy }));
+    return source.entries.map(({ text, note, checkedAt, checkedBy }) => ({ text, note, checkedAt, checkedBy }));
   }
   const catalog = new Map(ingredients.map((ingredient) => [ingredient.id, ingredient]));
   // Open and done entries for the same item are two rows.
   return [false, true].flatMap((done) =>
     groupByIngredient(source.items.filter((item) => !!item.checkedAt === done), catalog).map((group) => {
       const { checkedAt, checkedBy } = group.items[0];
-      return { text: groupsAsText([group]), checkedAt, checkedBy };
+      // The note has its own place there.
+      const text = groupsAsText([{ ...group, notes: [] }]);
+      return { text, note: group.notes.join(', ') || undefined, checkedAt, checkedBy };
     }),
   );
 }
 
 /** What a line means on the shopping list. Reads "200 g + 1 bunch Parsley", as `groupsAsText` writes it, as two amounts. */
-function parseLine(text: string): { name: string; amounts: Pick<NewShoppingItem, 'amount' | 'unit'>[] } {
+function parseLine(text: string): { name: string; note?: string; amounts: Pick<NewShoppingItem, 'amount' | 'unit'>[] } {
   const parts = text.split(' + ').map(parseIngredientLine);
   const last = parts[parts.length - 1];
   const totals = last.name && parts.every((part, index) => part.amount && !part.name === index < parts.length - 1);
-  const { name } = totals ? last : parseIngredientLine(text);
+  const { name, note } = totals ? last : parseIngredientLine(text);
   const amounts = totals ? parts : [parseIngredientLine(text)];
   // Only an amount, e.g. "500 g": still an entry that must not get lost.
   if (!name) return { name: text, amounts: [{}] };
-  return { name, amounts: amounts.map(({ amount, unit }) => ({ amount, unit })) };
+  return { name, note, amounts: amounts.map(({ amount, unit }) => ({ amount, unit })) };
 }
 
 /** `created`: the items the catalog does not have yet, with the ids that `items` refer to. */
@@ -57,10 +59,18 @@ export function asShoppingItems(
     created.push(ingredient);
     return ingredient.id;
   });
-  const items = lines.flatMap(({ text, checkedAt, checkedBy }) => {
-    const { name, amounts } = parseLine(text);
+  const items = lines.flatMap(({ text, note, checkedAt, checkedBy }) => {
+    const { name, note: noteInText, amounts } = parseLine(text);
+    const notes = [noteInText, note].filter(Boolean).join(', ');
     const ingredientId = findIngredient(name, ingredients)?.id ?? itemFor(name);
-    return amounts.map((amount) => ({ ingredientId, ...amount, checkedAt, checkedBy }));
+    return amounts.map((amount, index) => ({
+      ingredientId,
+      ...amount,
+      // Several amounts are one row, which needs the note only once.
+      note: (index === 0 && notes) || undefined,
+      checkedAt,
+      checkedBy,
+    }));
   });
   return { items, created };
 }

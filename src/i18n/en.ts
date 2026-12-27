@@ -280,6 +280,8 @@ export const en = {
   'shopping.clearDone': 'Clear done',
   'shopping.amount': 'Amount',
   'shopping.amountOf': 'Amount of the entry',
+  'shopping.note': 'Note',
+  'shopping.addNote': 'Add a note',
   'shopping.deleteEntry': 'Delete entry',
   'stepper.less': 'Less',
   'stepper.more': 'More',

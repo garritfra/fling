@@ -179,16 +179,18 @@ service cloud.firestore {
         allow read: if isGuest(resource.data.checklistId);
         // Also brings back an own entry with "Undo".
         allow create: if isGuest(request.resource.data.checklistId)
-          && request.resource.data.keys().hasOnly(['checklistId', 'text', 'checkedAt', 'checkedBy', 'createdAt', 'createdBy', 'restored'])
+          && request.resource.data.keys().hasOnly(['checklistId', 'text', 'note', 'checkedAt', 'checkedBy', 'createdAt', 'createdBy', 'restored'])
           && isEntryText(request.resource.data.text)
+          && isText(request.resource.data, 'note', 2000)
           && request.resource.data.createdAt is timestamp
           && request.resource.data.createdBy == ownId(request.resource.data.checklistId);
         allow update: if isGuest(resource.data.checklistId)
           && ((onlyChanges(['checkedAt', 'checkedBy'])
                 && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['checkedBy'])
                     || request.resource.data.checkedBy == ownId(resource.data.checklistId)))
-              || (onlyChanges(['text'])
+              || (onlyChanges(['text', 'note'])
                 && isEntryText(request.resource.data.text)
+                && isText(request.resource.data, 'note', 2000)
                 && resource.data.createdBy == ownId(resource.data.checklistId)));
         allow delete: if isGuest(resource.data.checklistId) && resource.data.createdBy == ownId(resource.data.checklistId);
       }

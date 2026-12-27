@@ -174,6 +174,8 @@ export const ShoppingItem = stored(
     /** In the base unit (g, ml); optional ("bread" without an amount is valid). */
     amount: z.number().positive().optional(),
     unit: Unit.optional(),
+    /** Only for this entry and not for the item, e.g. "not the expensive one". */
+    note: z.string().optional(),
     source: ShoppingSource,
     checkedAt: timestamp.nullable().optional(),
     /** personId */
@@ -246,6 +248,7 @@ export const ChecklistItem = stored(
     checklistId: z.string(),
     /** As typed: neither amounts nor items are recognized. */
     text: z.string(),
+    note: z.string().optional(),
     checkedAt: timestamp.nullable().optional(),
     /** personId, or the id of a `ListGuest` */
     checkedBy: z.string().optional(),

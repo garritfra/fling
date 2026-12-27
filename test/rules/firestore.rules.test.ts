@@ -714,7 +714,9 @@ describe('Lists shared by link', () => {
     await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom')));
     await assertFails(setDoc(doc(db, item('t2')), entry('p1')));
     await assertFails(setDoc(doc(db, item('t2')), entry('tom', { text: 'x'.repeat(2001) })));
-    await assertFails(setDoc(doc(db, item('t2')), entry('tom', { note: 'x' })));
+    await assertFails(setDoc(doc(db, item('t2')), entry('tom', { color: 'x' })));
+    await assertFails(setDoc(doc(db, item('t2')), entry('tom', { note: 'x'.repeat(2001) })));
+    await assertSucceeds(setDoc(doc(db, item('t2')), entry('tom', { note: 'With egg' })));
 
     const check = (checkedBy: string) => updateDoc(doc(db, item('own')), { checkedAt: Timestamp.now(), checkedBy });
     await assertFails(check('p1'));
@@ -724,7 +726,11 @@ describe('Lists shared by link', () => {
 
     await assertSucceeds(updateDoc(doc(db, item('t1')), { text: 'Potato salad' }));
     await assertFails(updateDoc(doc(db, item('t1')), { checklistId: 'private' }));
+    await assertSucceeds(updateDoc(doc(db, item('t1')), { note: 'Without egg' }));
+    await assertFails(updateDoc(doc(db, item('t1')), { note: 5 }));
+    await assertSucceeds(updateDoc(doc(db, item('t1')), { note: deleteField() }));
     await assertFails(updateDoc(doc(db, item('own')), { text: 'Nothing' }));
+    await assertFails(updateDoc(doc(db, item('own')), { note: 'Nothing' }));
     await assertFails(deleteDoc(doc(db, item('own'))));
     await assertSucceeds(deleteDoc(doc(db, item('t1'))));
     await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom', { restored: true, checkedAt: Timestamp.now(), checkedBy: 'p1' })));

@@ -35,7 +35,7 @@ async function checkOff({ household, me, read }: AssistantHousehold, checked: Ch
   }
 }
 
-/** As in the app: amounts are recognized on the shopping list, and unknown items are created without a label. */
+/** As in the app: amounts and notes are recognized on the shopping list, and unknown items are created without a label. */
 async function add({ household, me, read }: AssistantHousehold, added: Changes['added']): Promise<void> {
   const lines = added
     .filter(({ listId }) => listId === SHOPPING_LIST_ID)
@@ -46,11 +46,12 @@ async function add({ household, me, read }: AssistantHousehold, added: Changes['
     const itemFor = oncePerName((name) => createIngredient(household.id, name));
     addShoppingItems(
       household.id,
-      lines.map(({ id, name, amount, unit }) => ({
+      lines.map(({ id, name, amount, unit, note }) => ({
         id,
         ingredientId: findIngredient(name, ingredients)?.id ?? itemFor(name),
         amount,
         unit,
+        note,
       })),
       { type: 'manual' },
       me.id,

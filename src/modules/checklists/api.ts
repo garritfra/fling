@@ -1,4 +1,4 @@
-import { Timestamp, doc, getDoc, query, setDoc, updateDoc, where } from '@react-native-firebase/firestore';
+import { Timestamp, deleteField, doc, getDoc, query, setDoc, updateDoc, where } from '@react-native-firebase/firestore';
 import { Checklist, ChecklistItem, type WithId } from '../../../schema';
 import { fireAndForget, writeAll } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
@@ -74,7 +74,7 @@ export function addChecklistItem(householdId: string, checklistId: string, text:
   fireAndForget(setDoc(id ? doc(col, id) : doc(col), item));
 }
 
-export type NewChecklistItem = Pick<ChecklistItem, 'text' | 'checkedAt' | 'checkedBy'>;
+export type NewChecklistItem = Pick<ChecklistItem, 'text' | 'note' | 'checkedAt' | 'checkedBy'>;
 
 /** Several at once, e.g. from another list. They keep their order, and what is done stays done. */
 export function addChecklistItems(householdId: string, checklistId: string, items: NewChecklistItem[], createdBy: string): Undo {
@@ -93,6 +93,11 @@ export function addChecklistItems(householdId: string, checklistId: string, item
 
 export function setChecklistItemText(householdId: string, itemId: string, text: string): void {
   fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { text }));
+}
+
+/** Empty text removes the note. */
+export function setChecklistItemNote(householdId: string, itemId: string, note: string): void {
+  fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { note: note || deleteField() }));
 }
 
 export function setItemsChecked(householdId: string, items: WithId<ChecklistItem>[], checked: boolean, personId: string): void {
