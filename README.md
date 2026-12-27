@@ -53,6 +53,7 @@ several recipes need, and keeps working when the supermarket has no reception.
 **Savings**
 
 - See how far each goal is, how much money in your accounts is still free, and which planned payments are covered.
+- Save for a goal together in any ratio, and see what everybody still has to add this month.
 - Type in new balances once a month and share out what is new. Change any amount later, like in a spreadsheet.
 - Turned off until your household wants it.
 

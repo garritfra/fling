@@ -24,7 +24,7 @@ export function useSavingsEntries(householdId: string) {
 }
 
 export type AccountFields = Pick<SavingsAccount, 'name' | 'personId' | 'note'>;
-export type GoalFields = Pick<SavingsGoal, 'name' | 'personId' | 'target' | 'due' | 'monthly' | 'reserve' | 'note'>;
+export type GoalFields = Pick<SavingsGoal, 'name' | 'personId' | 'shares' | 'icon' | 'target' | 'due' | 'monthly' | 'reserve' | 'note'>;
 
 /** Firestore does not accept `undefined`. */
 function filled<T extends object>(fields: T): T {
@@ -38,7 +38,7 @@ function changes(fields: object) {
 
 type NewEntry = Pick<SavingsEntry, 'lines' | 'balances'>;
 
-const newEntry = (entry: NewEntry, createdBy: string): SavingsEntry => ({ ...filled(entry), at: Timestamp.now(), createdBy });
+const newEntry = (entry: NewEntry, createdBy: string, at = Timestamp.now()): SavingsEntry => ({ ...filled(entry), at, createdBy });
 
 /** Creates an account with what is in it and returns its id immediately. */
 export function createAccount(householdId: string, fields: AccountFields, balance: number, createdBy: string): string {
@@ -67,11 +67,13 @@ export function createGoal(
 ): string {
   const ref = doc(goalsCollection(householdId));
   const lines = amounts.map((part) => ({ ...part, goalId: ref.id }));
+  // The same time for both: that is how the rules know that this was there from the beginning.
+  const createdAt = Timestamp.now();
   const entryRef = doc(entriesCollection(householdId));
   writeAll([
     (batch) => {
-      batch.set(ref, { ...filled(fields), createdAt: Timestamp.now() } satisfies SavingsGoal);
-      if (lines.length > 0) batch.set(entryRef, newEntry({ lines }, createdBy));
+      batch.set(ref, { ...filled(fields), createdAt } satisfies SavingsGoal);
+      if (lines.length > 0) batch.set(entryRef, newEntry({ lines }, createdBy, createdAt));
     },
   ]);
   return ref.id;

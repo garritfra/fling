@@ -49,7 +49,9 @@ export function History({
         title={entryTitle(entry, savings.goals, t)}
         detail={[
           `${view.nameOf(entry.createdBy)}, ${dayText(entry.at.toMillis(), now, language)}`,
-          names.length > 0 && nameList(names),
+          names.length > 3
+            ? t('savings.andMore', { names: names.slice(0, 2).join(', '), count: names.length - 2 })
+            : names.length > 0 && nameList(names),
           entry.note,
         ]
           .filter(Boolean)

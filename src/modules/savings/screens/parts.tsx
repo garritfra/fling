@@ -1,22 +1,49 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import type { SavingsAccount, SavingsGoal, WithId } from '../../../../schema';
 import { useI18n, type Translate } from '../../../i18n';
+import type { Language } from '../../../i18n/core';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { RowsHeader } from '../../shopping/screens/CheckRow';
-import { coverage, monthlyNeed, paidFor, progressOf, restOf, targetOf } from '../ledger';
+import { monthName, monthText } from '../dates';
+import { coverage, monthPlan, paidFor, progressOf, restOf, targetOf } from '../ledger';
+import { currentMonth, forecast } from '../outlook';
 import type { SavingsView } from '../useSavings';
+import { GoalIcon } from './GoalIcon';
 
-/** What the bar says is also there as text, so screen readers skip it. `spent` comes first, in a lighter color. */
-export function Bar({ value, spent = 0, of, bad }: { value: number; spent?: number; of: number; bad?: boolean }) {
+/**
+ * What the bar says is also there as text, so screen readers skip it. `spent` comes first and `more` last, what is about to
+ * be added, both in a lighter color. Changes are animated, so that it is visible what an amount did.
+ */
+export function Bar({
+  value,
+  spent = 0,
+  more = 0,
+  of,
+  bad,
+}: {
+  value: number;
+  spent?: number;
+  more?: number;
+  of: number;
+  bad?: boolean;
+}) {
   const styles = useStyles();
+  const still = useReducedMotion();
   const percent = (amount: number, max: number) => Math.max(0, Math.min(max, of > 0 ? (amount / of) * 100 : 0));
   const first = percent(spent, 100);
+  const second = percent(value, 100 - first);
+  const width = (share: number) => ({
+    width: `${share}%` as const,
+    ...(!still && { transitionProperty: 'width' as const, transitionDuration: 500, transitionTimingFunction: 'ease-out' as const }),
+  });
   return (
     <View style={styles.bar} accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden>
-      <View style={[styles.fill, styles.spent, { width: `${first}%` }]} />
-      <View style={[styles.fill, bad && styles.fillBad, { width: `${percent(value, 100 - first)}%` }]} />
+      <Animated.View style={[styles.fill, styles.light, width(first)]} />
+      <Animated.View style={[styles.fill, bad && styles.fillBad, width(second)]} />
+      <Animated.View style={[styles.fill, styles.light, width(percent(more, 100 - first - second))]} />
     </View>
   );
 }
@@ -25,6 +52,7 @@ export function Bar({ value, spent = 0, of, bad }: { value: number; spent?: numb
 export function Hero({
   label,
   amount,
+  detail,
   bad,
   bar,
   facts,
@@ -32,6 +60,8 @@ export function Hero({
 }: {
   label: string;
   amount: string;
+  /** What the amount consists of. */
+  detail?: ReactNode;
   bad?: boolean;
   bar: ReactNode;
   facts: { label: string; value: string; bad?: boolean }[];
@@ -42,6 +72,7 @@ export function Hero({
     <View style={styles.hero}>
       <Text style={styles.label}>{label}</Text>
       <Text style={[styles.big, bad && styles.bad]}>{amount}</Text>
+      {detail}
       {bar}
       <View style={styles.facts}>
         {facts.map((fact) => (
@@ -55,7 +86,8 @@ export function Hero({
   );
 }
 
-function BarRow({
+export function BarRow({
+  icon,
   title,
   value,
   bar,
@@ -64,50 +96,61 @@ function BarRow({
   bad,
   onPress,
 }: {
+  icon?: ReactNode;
   title: string;
   value: ReactNode;
-  bar: ReactNode;
-  left: string;
-  right: string;
+  /** Without it, the row only has one line. */
+  bar?: ReactNode;
+  left?: string;
+  right?: string;
   bad?: boolean;
-  onPress: () => void;
+  onPress?: () => void;
 }) {
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <View style={styles.line}>
-        <Text style={styles.title}>{title}</Text>
-        {value}
-      </View>
-      {bar}
-      <View style={styles.line}>
-        <Text style={styles.detail}>{left}</Text>
-        <Text style={[styles.detail, styles.right, bad && styles.bad]}>{right}</Text>
+    <Pressable
+      accessibilityRole={onPress && 'button'}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, !bar && styles.rowShort, pressed && styles.pressed]}
+    >
+      {icon}
+      <View style={styles.rowContent}>
+        <View style={styles.line}>
+          <Text style={styles.title}>{title}</Text>
+          {typeof value === 'string' ? <Text style={styles.value}>{value}</Text> : value}
+        </View>
+        {bar}
+        {bar && (
+          <View style={styles.line}>
+            <Text style={styles.detail}>{left}</Text>
+            <Text style={[styles.detail, styles.right, bad && styles.bad]}>{right}</Text>
+          </View>
+        )}
       </View>
     </Pressable>
   );
 }
 
-/** What comes next for a goal, in a few words. */
-export function paceText(goal: WithId<SavingsGoal>, { ledger, now, whole }: SavingsView, t: Translate): string {
+/** What comes next for a goal, in a few words: what is to do this month, otherwise when it will be reached. */
+function nextText(goal: WithId<SavingsGoal>, view: SavingsView, t: Translate, language: Language): string {
+  const { savings, ledger, now, whole } = view;
   const rest = restOf(ledger, goal);
+  if (rest === 0) return paidFor(ledger, goal) >= (targetOf(ledger, goal) ?? 0) ? t('savings.allPaid') : '';
+  const { planned, left } = monthPlan(ledger, goal, now);
+  const month = monthName(currentMonth(now), language);
+  if (left > 0) return t('savings.stillInMonth', { amount: whole(left), month });
+  if (planned > 0) return t('savings.monthDone', { month });
   if (rest === undefined) return '';
-  if (!goal.due) {
-    const payments = coverage(ledger, goal);
-    const next = payments.find(({ state }) => state === 'open' || state === 'partly');
-    const last = payments.filter(({ state }) => state === 'covered').pop();
-    if (next) return last ? t('savings.coveredUpTo', { name: last.name }) : t('savings.next', { name: next.name });
-  }
-  if (rest === 0) {
-    if (goal.reserve) return t('savings.full');
-    return paidFor(ledger, goal) >= (targetOf(ledger, goal) ?? 0) ? t('savings.allPaid') : t('savings.reached');
-  }
-  const need = monthlyNeed(ledger, goal, now);
-  return need ? t('savings.perMonth', { amount: whole(need) }) : t('savings.toGo', { amount: whole(rest) });
+  const covered = coverage(ledger, goal).filter(({ state }) => state === 'covered').pop();
+  if (covered) return t('savings.coveredUpTo', { name: covered.name });
+  const ahead = forecast(savings, ledger, goal, now);
+  return ahead ? t('savings.probably', { date: monthText(ahead.month, language) }) : t('savings.toGo', { amount: whole(rest) });
 }
 
+/** Goals that are full only take one line, so that what is still open stands out. */
 export function GoalRow({ goal, view, onPress }: { goal: WithId<SavingsGoal>; view: SavingsView; onPress: () => void }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { ledger, whole, percent } = view;
@@ -115,23 +158,35 @@ export function GoalRow({ goal, view, onPress }: { goal: WithId<SavingsGoal>; vi
   const spent = paidFor(ledger, goal);
   const target = targetOf(ledger, goal);
   const progress = progressOf(ledger, goal);
+  const icon = <GoalIcon goal={goal} />;
+  const next = nextText(goal, view, t, language);
+  if (progress === 100) {
+    return (
+      <BarRow
+        icon={icon}
+        title={goal.name}
+        value={
+          <View style={styles.reached}>
+            <Text style={styles.value}>{saved > 0 ? whole(saved) : next}</Text>
+            <Ionicons name="checkmark-circle" size={22} color={colors.primary} accessibilityLabel={t('savings.reached')} />
+          </View>
+        }
+        onPress={onPress}
+      />
+    );
+  }
   return (
     <BarRow
+      icon={icon}
       title={goal.name}
-      value={
-        progress === 100 ? (
-          <Ionicons name="checkmark" size={20} color={colors.primary} accessibilityLabel={percent(100)} />
-        ) : (
-          <Text style={styles.value}>{progress === undefined ? whole(saved) : percent(progress)}</Text>
-        )
-      }
+      value={progress === undefined ? whole(saved) : percent(progress)}
       bar={<Bar value={saved} spent={spent} of={target ?? saved + spent} />}
       left={
         target === undefined
           ? t('savings.openEnded')
           : t('savings.savedOf', { saved: whole(saved + spent), target: whole(target) })
       }
-      right={paceText(goal, view, t)}
+      right={next}
       onPress={onPress}
     />
   );
@@ -147,7 +202,6 @@ export function AccountRow({
   onPress: () => void;
 }) {
   const { t } = useI18n();
-  const styles = useStyles();
   const { ledger, whole } = view;
   const balance = ledger.balance[account.id] ?? 0;
   const inGoals = ledger.inGoals[account.id] ?? 0;
@@ -155,7 +209,7 @@ export function AccountRow({
   return (
     <BarRow
       title={account.name}
-      value={<Text style={styles.value}>{whole(balance)}</Text>}
+      value={whole(balance)}
       bar={<Bar value={inGoals} of={Math.max(balance, inGoals)} bad={free < 0} />}
       left={t('savings.amountInGoals', { amount: whole(inGoals) })}
       right={free < 0 ? t('savings.amountMissing', { amount: whole(-free) }) : t('savings.amountFree', { amount: whole(free) })}
@@ -223,8 +277,17 @@ const useStyles = createStyles((colors) => ({
   bar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.border },
   fill: { height: 8, backgroundColor: colors.primary },
   fillBad: { backgroundColor: colors.danger },
-  spent: { opacity: 0.45 },
-  row: { gap: spacing.s, paddingHorizontal: spacing.l, paddingVertical: spacing.m },
+  light: { opacity: 0.45 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.m,
+    paddingHorizontal: spacing.l,
+    paddingVertical: spacing.m,
+  },
+  rowShort: { paddingVertical: spacing.s },
+  rowContent: { flex: 1, gap: spacing.s },
+  reached: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   pressed: { opacity: 0.5 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.m },
   title: { flexShrink: 1, fontSize: 17, color: colors.text },

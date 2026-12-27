@@ -15,6 +15,7 @@ import { potOf } from '../ledger';
 import { useSavings, type SavingsView } from '../useSavings';
 import { AccountSheet } from './AccountSheet';
 import { AmountsSheet } from './AmountsSheet';
+import { GoalIcon } from './GoalIcon';
 import { EditMark } from './GoalScreen';
 import { History } from './History';
 import { Bar, Hero, Hint, Shortfall } from './parts';
@@ -97,6 +98,7 @@ function AccountView({ account, view }: { account: WithId<SavingsAccount>; view:
                 <Row
                   key={goal.id}
                   title={view.goalName(goal.id)}
+                  leading={<GoalIcon goal={goal} />}
                   value={money(potOf(ledger, id, goal.id))}
                   trailing={<EditMark />}
                   onPress={() => setOpen({ sheet: 'amounts', focus: goal.id })}

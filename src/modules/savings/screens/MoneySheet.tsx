@@ -9,22 +9,25 @@ import { Sheet } from '../../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { RowsHeader } from '../../shopping/screens/CheckRow';
 import { addEntry } from '../api';
-import { monthlyNeed, potOf, restOf, sourcesFor, splitAmount } from '../ledger';
+import { monthPlan, paidFor, partsOf, potOf, progressOf, restOf, shareOut, sourcesFor, splitAmount, targetOf } from '../ledger';
 import { amountText, parseAmount } from '../money';
-import { useSavings } from '../useSavings';
-import { Hint } from './parts';
+import { useSavings, type SavingsView } from '../useSavings';
+import { Bar, Hint } from './parts';
 
 /** Puts money into a goal (`add`) or uses it (`pay`). The app chooses the accounts, a tap on another one puts it first. */
 export function MoneySheet({
   goal,
   mode,
   payment,
+  personId,
   onClose,
 }: {
   goal: WithId<SavingsGoal>;
   mode: 'add' | 'pay';
   /** The planned payment that is paid. */
   payment?: PlannedPayment;
+  /** Of a split goal: whose part it is at first. Otherwise one's own. */
+  personId?: string;
   onClose: () => void;
 }) {
   const { t, language } = useI18n();
@@ -43,21 +46,33 @@ export function MoneySheet({
   const available = Object.fromEntries(
     openAccounts.map(({ id }) => [id, pays ? potOf(ledger, id, goal.id) : (ledger.free[id] ?? 0)]),
   );
-  const usual = sourcesFor(goal, openAccounts, ledger);
+  // A split goal: money for one person's part comes from their accounts and counts for them.
+  const parts = pays ? [] : partsOf(ledger, goal, now);
+  const [person, setPerson] = useState(personId ?? (parts.some((part) => part.personId === me.id) ? me.id : undefined));
+  const mine = parts.find((part) => part.personId === person);
+  const usual = sourcesFor(goal, openAccounts, ledger, mine?.personId);
   const order = [...new Set([...(first ? [first] : []), ...usual])];
   const target = first ?? usual[0] ?? openAccounts[0]?.id;
-  const { parts, missing } = arrives
-    ? { parts: amount > 0 && target ? [{ accountId: target, amount }] : [], missing: 0 }
-    : splitAmount(amount, order, available);
+
+  function sources() {
+    if (arrives) return { parts: amount > 0 && target ? [{ accountId: target, amount }] : [], missing: 0 };
+    // Everybody's part from their own accounts, unless one was chosen.
+    if (parts.length > 0 && !mine && !first) return shareOut([[goal, amount]], openAccounts, ledger, now)[0];
+    return splitAmount(amount, order, available);
+  }
+  const { parts: used, missing } = sources();
   const shown = openAccounts.filter(({ id }) => arrives || available[id] > 0);
 
   const rest = restOf(ledger, goal);
-  const need = monthlyNeed(ledger, goal, now);
+  const partRest = mine?.target === undefined ? rest : Math.min(rest ?? 0, Math.max(0, mine.target - mine.given));
+  const left = mine ? mine.left : monthPlan(ledger, goal, now).left;
   const quick = pays
     ? []
     : [
-        ...(need > 0 && (rest === undefined || rest > need) ? [{ value: need, label: t('savings.thisMonth', { amount: money(need) }) }] : []),
-        ...(rest ? [{ value: rest, label: t('savings.theRest', { amount: money(rest) }) }] : []),
+        ...(left > 0 && (partRest === undefined || partRest > left)
+          ? [{ value: left, label: t('savings.thisMonth', { amount: money(left) }) }]
+          : []),
+        ...(partRest ? [{ value: partRest, label: t('savings.theRest', { amount: money(partRest) }) }] : []),
       ];
 
   const title = payment?.name ?? t(pays ? (goal.reserve ? 'savings.takeOut' : 'savings.pay') : 'savings.add');
@@ -65,7 +80,8 @@ export function MoneySheet({
 
   function save() {
     const external = pays ? !special : special;
-    const lines = parts.map(
+    const ownerOf = (id: string) => openAccounts.find((account) => account.id === id)?.personId;
+    const lines = used.map(
       (part): SavingsLine => ({
         accountId: part.accountId,
         goalId: goal.id,
@@ -73,6 +89,7 @@ export function MoneySheet({
         ...(external && { external }),
         ...(pays && !goal.reserve && { paid: true }),
         ...(payment && { paymentId: payment.id }),
+        ...(mine && mine.personId !== ownerOf(part.accountId) && { personId: mine.personId }),
       }),
     );
     const done = pays ? (goal.reserve ? 'savings.takenOut' : 'savings.paidFrom') : 'savings.addedTo';
@@ -93,7 +110,7 @@ export function MoneySheet({
       footer={
         <Button
           title={amount > 0 ? t(verb, { amount: money(amount) }) : title}
-          disabled={!(amount > 0) || missing > 0 || parts.length === 0}
+          disabled={!(amount > 0) || missing > 0 || used.length === 0}
           onPress={save}
         />
       }
@@ -108,6 +125,22 @@ export function MoneySheet({
         placeholder="0"
         accessibilityLabel={t('savings.amount')}
       />
+      {parts.length > 0 && (
+        <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={t('savings.whosePart')}>
+          {[...parts.map((part) => part.personId), undefined].map((id) => (
+            <Chip
+              key={id ?? ''}
+              radio
+              label={id ? t('savings.partOf', { name: view.nameOf(id) }) : t(parts.length === 2 ? 'savings.both' : 'savings.everyone')}
+              selected={person === id}
+              onPress={() => {
+                setPerson(id);
+                setFirst(undefined);
+              }}
+            />
+          ))}
+        </View>
+      )}
       {quick.length > 0 && (
         <View style={styles.chips}>
           {quick.map(({ value, label }) => (
@@ -120,11 +153,12 @@ export function MoneySheet({
           {t(pays ? 'savings.moreThanSaved' : 'savings.moreThanFreeThere', { amount: money(missing) })}
         </Hint>
       )}
+      {!pays && !(missing > 0) && <Preview goal={goal} view={view} more={amount > 0 ? amount : 0} />}
       <RowsHeader title={t(arrives ? 'savings.into' : 'savings.from')} />
       <Card>
         {shown.length === 0 && <Row title={t(pays ? 'savings.nothingSaved' : 'savings.nothingFree')} />}
         {shown.map(({ id }) => {
-          const part = parts.find(({ accountId }) => accountId === id);
+          const part = used.find(({ accountId }) => accountId === id);
           return (
             <Row
               key={id}
@@ -159,7 +193,37 @@ export function MoneySheet({
   );
 }
 
+/** What the amount does to the goal, before it is saved. */
+function Preview({ goal, view, more }: { goal: WithId<SavingsGoal>; view: SavingsView; more: number }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  const { ledger, money, percent } = view;
+  const target = targetOf(ledger, goal);
+  if (!target) return null;
+  const saved = ledger.saved[goal.id] ?? 0;
+  const spent = paidFor(ledger, goal);
+  const before = progressOf(ledger, goal) ?? 0;
+  const after = Math.min(100, Math.floor(((saved + spent + more) / target) * 100));
+  const rest = target - saved - spent - more;
+  return (
+    <View style={styles.preview}>
+      <Bar value={saved} spent={spent} more={more} of={target} />
+      <Hint>
+        {[
+          after > before ? t('savings.fromTo', { from: percent(before), to: percent(after) }) : percent(before),
+          rest > 0
+            ? t('savings.toGo', { amount: money(rest) })
+            : rest === 0
+              ? t('savings.completesIt')
+              : t('savings.moreThanTarget', { amount: money(-rest) }),
+        ].join(' · ')}
+      </Hint>
+    </View>
+  );
+}
+
 const useStyles = createStyles(() => ({
+  preview: { marginTop: spacing.l },
   amount: { fontSize: 28, fontWeight: '700', textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s, marginTop: spacing.m },
   special: { marginTop: spacing.l },

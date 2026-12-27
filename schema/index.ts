@@ -317,6 +317,10 @@ export const SavingsGoal = stored(
     name: z.string(),
     /** Missing: for everyone. */
     personId: z.string().optional(),
+    /** personId -> how many parts of it that person saves, e.g. 1 and 2 for a third and two thirds. Only without `personId`. */
+    shares: z.record(z.string(), z.number()).optional(),
+    /** One of `GOAL_ICONS` in the app. Missing: chosen by name. */
+    icon: z.string().optional(),
     /** Missing: the sum of the payments, or open-ended. */
     target: z.number().optional(),
     /** 'YYYY-MM' */
@@ -346,6 +350,8 @@ export const SavingsLine = stored(
     paid: z.boolean().optional(),
     /** The `PlannedPayment` this settles. */
     paymentId: z.string().optional(),
+    /** Whose part of a split goal this counts for, if that is not the person the account belongs to. */
+    personId: z.string().optional(),
   }),
 );
 export type SavingsLine = z.infer<typeof SavingsLine>;

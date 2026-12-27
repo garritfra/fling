@@ -3,13 +3,14 @@ import { View } from 'react-native';
 import type { SavingsEntry, WithId } from '../../../../schema';
 import { useI18n } from '../../../i18n';
 import { offerUndo } from '../../../lib/undo';
-import { Button, Card, Input } from '../../../ui/components';
+import { Button, Card, Chip, Input } from '../../../ui/components';
 import { ActionRows, Sheet } from '../../../ui/sheets';
 import { createStyles, spacing } from '../../../ui/theme';
 import { deleteEntry, replaceEntry } from '../api';
 import { dayText } from '../dates';
 import { canReplace, withAmounts } from '../entries';
 import { amountText, parseAmount, parseCell } from '../money';
+import { sharesOf } from '../shares';
 import { useSavings } from '../useSavings';
 import { CalculatorKeys, CellRow, useCells } from './AmountCells';
 import { entryTitle } from './entryTitle';
@@ -28,15 +29,30 @@ export function EntrySheet({ entry, onClose }: { entry: WithId<SavingsEntry>; on
     ...Object.fromEntries(accountIds.map((id) => [id, amountText(entry.balances![id], language)])),
   });
   const [note, setNote] = useState(entry.note ?? '');
+  /** Money for a split goal: whose part it is, if not that of the person the account belongs to. */
+  const shared = lines.filter(({ goalId, amount }) => amount > 0 && savings.goals.some((goal) => goal.id === goalId && sharesOf(goal)));
+  const people = [...new Set(shared.flatMap(({ goalId }) => Object.keys(savings.goals.find(({ id }) => id === goalId)?.shares ?? {})))];
+  const personBefore = shared[0]?.personId;
+  const [personId, setPersonId] = useState(personBefore);
 
   const amounts = lines.map((_, index) => parseCell(cells.texts[`line${index}`]));
   const balances = Object.fromEntries(accountIds.map((id) => [id, parseAmount(cells.texts[id])]));
   const readable = amounts.every((amount) => amount >= 0) && Object.values(balances).every((amount) => !isNaN(amount));
-  const changed = { ...withAmounts(entry, amounts, entry.balances && balances), note: note.trim() || undefined };
+  const counted =
+    personId === personBefore
+      ? entry
+      : {
+          ...entry,
+          lines: lines.map((line) => {
+            const { personId: _, ...rest } = line;
+            return shared.includes(line) ? { ...rest, ...(personId && { personId }) } : line;
+          }),
+        };
+  const changed = { ...withAmounts(counted, amounts, entry.balances && balances), note: note.trim() || undefined };
   const empty = changed.lines.length === 0 && accountIds.length === 0;
   const used = readable && !canReplace(savings, entry.id, changed);
   const deletable = canReplace(savings, entry.id, undefined);
-  const edited = cells.changed || note.trim() !== (entry.note ?? '');
+  const edited = cells.changed || personId !== personBefore || note.trim() !== (entry.note ?? '');
 
   function save() {
     offerUndo(t('savings.entryCorrected'), replaceEntry(householdId, entry, changed));
@@ -83,6 +99,23 @@ export function EntrySheet({ entry, onClose }: { entry: WithId<SavingsEntry>; on
           />
         ))}
       </Card>
+      {shared.length > 0 && (
+        <>
+          <FieldLabel>{t('savings.countsFor')}</FieldLabel>
+          <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={t('savings.countsFor')}>
+            {[undefined, ...people].map((id) => (
+              <Chip
+                key={id ?? ''}
+                radio
+                label={id ? view.nameOf(id) : t('savings.byAccount')}
+                selected={personId === id}
+                onPress={() => setPersonId(id)}
+              />
+            ))}
+          </View>
+          {!personId && <Hint>{t('savings.byAccountText')}</Hint>}
+        </>
+      )}
       {used && <Hint bad>{t('savings.alreadyUsed')}</Hint>}
       <FieldLabel>{t('savings.note')}</FieldLabel>
       <Input value={note} onChangeText={setNote} accessibilityLabel={t('savings.note')} />
@@ -107,4 +140,7 @@ export function EntrySheet({ entry, onClose }: { entry: WithId<SavingsEntry>; on
   );
 }
 
-const useStyles = createStyles(() => ({ actions: { marginTop: spacing.l } }));
+const useStyles = createStyles(() => ({
+  actions: { marginTop: spacing.l },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
+}));

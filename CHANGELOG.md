@@ -12,7 +12,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Notes for entries on all lists. On the shopping list, type them in parentheses or after a comma, e.g. “Avocado (but not the expensive one)”; before, this text was lost. Or tap an entry and add a note there. It appears below the name, in the widget and when you send entries as text
 - Move entries from one list to another, e.g. from the shopping list to a list you share with friends, and back. Select them and tap “Move”, or open a single one. “Keep on …” copies them instead. The name, the amount and the note go along
-- Savings: keep track of your accounts and what the money in them is for. See how far each goal is, what is still free, and which planned payments are covered. All amounts can be changed at any time, like in a spreadsheet, and everything can be undone. Turn it on in the Household tab; all members see all amounts
+- Savings: keep track of your accounts and what the money in them is for. See how far each goal is, when you will probably reach it, what is still free, and what is left to do this month. Split goals in any ratio, e.g. half each or a third and two thirds, and see how far each person is. All amounts can be changed at any time, like in a spreadsheet, and everything can be undone. Turn it on in the Household tab; all members see all amounts
 
 ### Fixed
 

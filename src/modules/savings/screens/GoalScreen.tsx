@@ -13,17 +13,21 @@ import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { RowsAction, RowsHeader } from '../../shopping/screens/CheckRow';
 import { closeGoal, deleteGoal, reopenGoal } from '../api';
 import { monthText } from '../dates';
-import { correction, coverage, monthlyNeed, paidFor, potOf, progressOf, restOf, targetOf, type CoveredPayment } from '../ledger';
+import { correction, coverage, paidFor, potOf, progressOf, targetOf, type CoveredPayment } from '../ledger';
 import { useSavings, type SavingsView } from '../useSavings';
 import { AmountsSheet } from './AmountsSheet';
+import { GoalMonths, GoalPace, GoalParts } from './GoalOutlook';
 import { GoalSheet } from './GoalSheet';
 import { History } from './History';
 import { MoneySheet } from './MoneySheet';
 import { Bar, Hero, Hint } from './parts';
 import { PaymentSheet } from './PaymentSheet';
+import { ReachedSheet, useReached } from './ReachedSheet';
 
 type Open =
-  | { sheet: 'add' | 'menu' | 'edit' }
+  | { sheet: 'menu' | 'edit' }
+  /** `personId`: for this person's part. */
+  | { sheet: 'add'; personId?: string }
   | { sheet: 'pay' | 'payment'; payment?: PlannedPayment }
   /** `focus`: the account whose amount was tapped. */
   | { sheet: 'amounts'; focus?: string };
@@ -58,6 +62,7 @@ function GoalView({ goal, view }: { goal: WithId<SavingsGoal>; view: SavingsView
     () => ({ title: name, headerRight: () => <MoreButton label={t('common.more', { name })} onPress={openMenu} /> }),
     [name, t, openMenu],
   );
+  const reached = useReached(view, open !== null);
   const closed = !!goal.closedAt;
   const saved = ledger.saved[goal.id] ?? 0;
   const holding = openAccounts.filter(({ id }) => potOf(ledger, id, goal.id) !== 0);
@@ -83,6 +88,13 @@ function GoalView({ goal, view }: { goal: WithId<SavingsGoal>; view: SavingsView
               />
             </View>
 
+            <GoalParts
+              goal={goal}
+              view={view}
+              onAdd={(personId) => setOpen({ sheet: 'add', personId })}
+              onChange={() => setOpen({ sheet: 'edit' })}
+            />
+
             {(!goal.reserve || !!goal.payments?.length) && (
               <Payments goal={goal} view={view} onOpen={(sheet, payment) => setOpen({ sheet, payment })} />
             )}
@@ -106,10 +118,12 @@ function GoalView({ goal, view }: { goal: WithId<SavingsGoal>; view: SavingsView
             </Card>
           </>
         )}
+        <GoalMonths goal={goal} view={view} />
         <History title={t('savings.history')} view={view} goalId={goal.id} />
       </ScrollView>
 
-      {open?.sheet === 'add' && <MoneySheet goal={goal} mode="add" onClose={close} />}
+      {open?.sheet === 'add' && <MoneySheet goal={goal} mode="add" personId={open.personId} onClose={close} />}
+      {reached.goal && <ReachedSheet goal={reached.goal} view={view} onClose={reached.close} />}
       {open?.sheet === 'pay' && <MoneySheet goal={goal} mode="pay" payment={open.payment} onClose={close} />}
       {open?.sheet === 'payment' && <PaymentSheet goal={goal} payment={open.payment} onClose={close} />}
       {open?.sheet === 'amounts' && <AmountsSheet goalId={goal.id} focus={open.focus} onClose={close} />}
@@ -126,29 +140,12 @@ export function EditMark() {
 }
 
 function Progress({ goal, view }: { goal: WithId<SavingsGoal>; view: SavingsView }) {
-  const { t, language } = useI18n();
-  const { ledger, now, money, percent, nameOf } = view;
+  const { t } = useI18n();
+  const { ledger, money, percent, nameOf } = view;
   const saved = ledger.saved[goal.id] ?? 0;
   const spent = paidFor(ledger, goal);
   const target = targetOf(ledger, goal);
-  const rest = restOf(ledger, goal);
-  const need = monthlyNeed(ledger, goal, now);
   const progress = progressOf(ledger, goal);
-
-  function pace(): string | undefined {
-    if (rest === undefined || goal.closedAt) return undefined;
-    if (rest === 0) return t(goal.reserve ? 'savings.reserveFull' : 'savings.everythingThere');
-    const toGo = t('savings.toGo', { amount: money(rest) });
-    if (!need) return `${toGo}.`;
-    const amount = money(need);
-    const how = goal.monthly
-      ? t('savings.paceMonthly', { amount })
-      : goal.due
-        ? t('savings.paceUntil', { amount, date: monthText(goal.due, language) })
-        : t('savings.pacePayments', { amount });
-    return `${toGo}. ${how}`;
-  }
-  const text = pace();
   return (
     <Hero
       label={goal.personId ? t('savings.savedBy', { name: nameOf(goal.personId) }) : t('savings.saved')}
@@ -160,7 +157,7 @@ function Progress({ goal, view }: { goal: WithId<SavingsGoal>; view: SavingsView
         ...(target === undefined ? [] : [{ label: t('savings.target'), value: money(target) }]),
       ]}
     >
-      {text && <Hint>{text}</Hint>}
+      <GoalPace goal={goal} view={view} />
     </Hero>
   );
 }

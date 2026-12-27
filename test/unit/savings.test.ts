@@ -5,8 +5,10 @@ import {
   computeLedger,
   correction,
   coverage,
+  monthPlan,
   monthlyNeed,
   monthsUntil,
+  partsOf,
   progressOf,
   restOf,
   shareOut,
@@ -17,6 +19,8 @@ import {
   type Savings,
 } from '../../src/modules/savings/ledger';
 import { amountText, formatChange, formatMoney, formatWhole, parseAmount, parseCell } from '../../src/modules/savings/money';
+import { currentMonth, forecast, monthOf, paceOf, reachedIn, timeline } from '../../src/modules/savings/outlook';
+import { divide, fraction, sharesOf } from '../../src/modules/savings/shares';
 import { reasonLines, reasonsFor } from '../../src/modules/savings/reasons';
 
 const at = (day: string) => ({ toMillis: () => new Date(`${day}T12:00:00`).getTime() });
@@ -220,6 +224,186 @@ describe('Pace', () => {
   });
 });
 
+describe('This month', () => {
+  const trip = goal('trip', { target: 120000, due: '2027-06' });
+  const saved = (...entries: WithId<SavingsEntry>[]): Savings => ({
+    accounts: [account('a')],
+    goals: [trip],
+    entries: [entry('2026-10-01', [], { a: 200000 }), ...entries],
+  });
+  const planOf = (savings: Savings) => monthPlan(ledgerOf(savings), trip, NOW);
+
+  it('asks for the same amount until it is there', () => {
+    expect(planOf(saved())).toEqual({ planned: 20000, left: 20000 });
+    expect(planOf(saved(entry('2026-12-03', [line('a', 'trip', 5000)])))).toEqual({ planned: 20000, left: 15000 });
+    expect(planOf(saved(entry('2026-12-03', [line('a', 'trip', 20000)])))).toEqual({ planned: 20000, left: 0 });
+    expect(planOf(saved(entry('2026-12-03', [line('a', 'trip', 50000)])))).toEqual({ planned: 20000, left: 0 });
+  });
+
+  it('does not count what was already there when the goal was created', () => {
+    const created = goal('trip', { target: 120000, due: '2027-06', createdAt: at('2026-12-20') });
+    const savings = { ...saved(entry('2026-12-20', [line('a', 'trip', 60000)])), goals: [created] };
+    expect(monthPlan(ledgerOf(savings), created, NOW)).toEqual({ planned: 10000, left: 10000 });
+  });
+
+  it('adds up all goals by who saves for them', () => {
+    const goals = [
+      trip,
+      goal('own', { personId: 'kim', target: 100000, monthly: 3000 }),
+      goal('split', { target: 60000, due: '2027-06', shares: { alex: 1, kim: 1 } }),
+      goal('someday', { target: 5000 }),
+    ];
+    const savings = { ...saved(entry('2026-12-03', [line('a', 'trip', 5000)])), goals };
+    expect(monthOf(savings, ledgerOf(savings), NOW)).toEqual({
+      planned: 33000,
+      left: 28000,
+      by: [
+        { personId: undefined, planned: 20000, left: 15000 },
+        { personId: 'kim', planned: 8000, left: 8000 },
+        { personId: 'alex', planned: 5000, left: 5000 },
+      ],
+    });
+  });
+});
+
+describe('Outlook', () => {
+  const bike = goal('bike', { target: 100000, createdAt: at('2026-09-10') });
+  const savings = (...entries: WithId<SavingsEntry>[]): Savings => ({ accounts: [account('a')], goals: [bike], entries });
+  const start = entry('2026-09-10', [line('a', 'bike', 40000)], { a: 500000 });
+
+  it('goes on like in the last three months, without the one in which the goal was created', () => {
+    expect(paceOf(savings(start), bike, NOW)).toBe(0);
+    const steady = savings(start, entry('2026-10-05', [line('a', 'bike', 6000)]), entry('2026-12-05', [line('a', 'bike', 9000)]));
+    expect(paceOf(steady, bike, NOW)).toBe(5000);
+    expect(forecast(steady, ledgerOf(steady), bike, NOW)).toEqual({ month: '2027-09', monthly: 5000 });
+  });
+
+  it('counts the current month only once there is something', () => {
+    expect(paceOf(savings(start, entry('2026-11-05', [line('a', 'bike', 8000)])), bike, NOW)).toBe(4000);
+  });
+
+  it('knows no date without money coming in, or if it is too far away', () => {
+    expect(reachedIn(1000, 0, NOW)).toBeUndefined();
+    expect(reachedIn(0, 100, NOW)).toBeUndefined();
+    expect(reachedIn(100000000, 100, NOW)).toBeUndefined();
+    expect(reachedIn(30000, 10000, NOW)).toBe('2027-02');
+    expect(reachedIn(30000, 10000, NOW, true)).toBe('2027-03');
+    expect(currentMonth(NOW)).toBe('2026-12');
+  });
+
+  it('looks back month by month, and what was paid stays', () => {
+    const paid = savings(
+      start,
+      entry('2026-11-05', [line('a', 'bike', 10000)]),
+      entry('2026-12-05', [line('a', 'bike', -30000, { paid: true, external: true })]),
+    );
+    expect(timeline(paid, NOW).map(({ month, inGoals, free, reached }) => [month, inGoals, free, reached.bike])).toEqual([
+      ['2026-09', 40000, 460000, 40000],
+      ['2026-10', 40000, 460000, 40000],
+      ['2026-11', 50000, 450000, 50000],
+      ['2026-12', 20000, 450000, 50000],
+    ]);
+    expect(timeline(paid, NOW, 2)).toHaveLength(2);
+    expect(timeline(savings(), NOW)).toEqual([]);
+  });
+});
+
+describe('Split goals', () => {
+  const accounts = [account('joint'), account('alex', { personId: 'alex' }), account('kim', { personId: 'kim' })];
+  const house = goal('house', { target: 90000, due: '2027-06', shares: { alex: 1, kim: 2 } });
+  const saved = (...entries: WithId<SavingsEntry>[]): Savings => ({
+    accounts,
+    goals: [house],
+    entries: [entry('2026-10-01', [], { joint: 100000, alex: 100000, kim: 100000 }), ...entries],
+  });
+  const parts = (savings: Savings) => partsOf(ledgerOf(savings), savings.goals[0], NOW);
+  const given = (savings: Savings) => Object.fromEntries(parts(savings).map((part) => [part.personId, part.given]));
+
+  it('divide without losing a cent', () => {
+    expect(divide(10000, { a: 1, b: 2 })).toEqual({ a: 3333, b: 6667 });
+    expect(divide(10000, { a: 1, b: 2 }, 100)).toEqual({ a: 3300, b: 6700 });
+    expect(divide(10001, { a: 1, b: 1, c: 1 })).toEqual({ a: 3334, b: 3334, c: 3333 });
+    expect(divide(100, { a: 0, b: 0 }, 1, { a: 1, b: 3 })).toEqual({ a: 25, b: 75 });
+    expect(divide(100, { a: 0 })).toEqual({ a: 0 });
+  });
+
+  it('need at least two people, and belong to nobody alone', () => {
+    expect(sharesOf(goal('g', { shares: { alex: 1, kim: 0 } }))).toBeUndefined();
+    expect(sharesOf(goal('g', { shares: { alex: 1, kim: 1 }, personId: 'alex' }))).toBeUndefined();
+    expect(sharesOf(house)).toEqual({ alex: 1, kim: 2 });
+    expect([fraction(1, 3), fraction(3200, 5600), fraction(2, 4)]).toEqual([[1, 3], undefined, [1, 2]]);
+  });
+
+  it('say who saves how much, in total and this month', () => {
+    expect(parts(saved())).toEqual([
+      { personId: 'alex', given: 0, target: 30000, planned: 5000, left: 5000 },
+      { personId: 'kim', given: 0, target: 60000, planned: 10000, left: 10000 },
+    ]);
+  });
+
+  it('count money for whoever the account belongs to, and shared money by the ratio', () => {
+    expect(given(saved(entry('2026-11-01', [line('alex', 'house', 3000), line('kim', 'house', 5000), line('joint', 'house', 900)])))).toEqual({
+      alex: 3300,
+      kim: 5600,
+    });
+  });
+
+  it('can count money in an account for the other person', () => {
+    expect(given(saved(entry('2026-11-01', [line('alex', 'house', 3000, { personId: 'kim' }), line('alex', 'house', 1000)])))).toEqual({
+      alex: 1000,
+      kim: 3000,
+    });
+  });
+
+  it('keep who saved it when money moves or pays for something', () => {
+    const start = entry('2026-11-01', [line('alex', 'house', 3000), line('alex', 'house', 1000, { personId: 'kim' })]);
+    const moved = entry('2026-11-02', [line('joint', 'house', 4000), line('alex', 'house', -4000)]);
+    const paid = entry('2026-11-03', [line('joint', 'house', -2000, { paid: true, external: true })]);
+    const freed = entry('2026-11-04', [line('joint', 'house', -1000)]);
+    expect(given(saved(start, moved))).toEqual({ alex: 3000, kim: 1000 });
+    expect(given(saved(start, moved, paid))).toEqual({ alex: 3000, kim: 1000 });
+    expect(given(saved(start, moved, paid, freed))).toEqual({ alex: 2250, kim: 750 });
+  });
+
+  it('ask more of whoever is behind, so that both arrive together', () => {
+    const [alex, kim] = parts(saved(entry('2026-11-01', [line('alex', 'house', 30000)])));
+    expect([alex.planned, kim.planned]).toEqual([0, 10000]);
+  });
+
+  it('only ask for what is still missing this month', () => {
+    const [alex, kim] = parts(saved(entry('2026-12-01', [line('alex', 'house', 5000)])));
+    expect([alex, kim].map(({ planned, left }) => [planned, left])).toEqual([
+      [5000, 0],
+      [10000, 10000],
+    ]);
+    // Someone took over the other's part: nothing is left to do.
+    expect(parts(saved(entry('2026-12-01', [line('alex', 'house', 15000)]))).map(({ left }) => left)).toEqual([0, 0]);
+  });
+
+  it('take everybody’s part from their own accounts', () => {
+    const savings = saved();
+    const ledger = ledgerOf(savings);
+    expect(sourcesFor(house, accounts, ledger, 'kim')).toEqual(['kim', 'joint']);
+    expect(shareOut([[house, 15000]], accounts, ledger, NOW)[0].parts).toEqual([
+      { accountId: 'alex', amount: 5000 },
+      { accountId: 'kim', amount: 10000 },
+    ]);
+  });
+
+  it('never suggest that one steps in for the other, but allow it', () => {
+    const savings = saved(entry('2026-11-01', [], { joint: 0, kim: 2000 }));
+    const ledger = ledgerOf(savings);
+    expect(suggestions(savings, ledger, NOW).map(([, amount]) => amount)).toEqual([7000]);
+    expect(shareOut([[house, 15000]], accounts, ledger, NOW)[0]).toMatchObject({
+      parts: [
+        { accountId: 'alex', amount: 13000 },
+        { accountId: 'kim', amount: 2000 },
+      ],
+      missing: 0,
+    });
+  });
+});
+
 describe('Moving money', () => {
   it('never takes it from someone else without asking, unless it already holds some for the goal', () => {
     const savings = sample();
@@ -245,7 +429,7 @@ describe('Moving money', () => {
     const savings = sample();
     const [wedding] = savings.goals;
     const second = goal('second');
-    const shares = shareOut([[wedding, 400], [second, 200]], savings.accounts, ledgerOf(savings));
+    const shares = shareOut([[wedding, 400], [second, 200]], savings.accounts, ledgerOf(savings), NOW);
     expect(shares.map(({ parts, missing }) => [parts, missing])).toEqual([
       [[{ accountId: 'joint', amount: 400 }], 0],
       [[{ accountId: 'joint', amount: 100 }], 100],
@@ -259,8 +443,8 @@ describe('Moving money', () => {
       entries: [entry('2026-11-01', [line('a', 'full', 100)], { a: 14100 }), entry('2026-12-02', [line('a', 'soon', 2000)])],
     };
     expect(suggestions(savings, ledgerOf(savings), NOW).map(([{ id }, amount]) => [id, amount])).toEqual([
-      ['soon', 7700],
-      ['later', 4300],
+      ['soon', 8000],
+      ['later', 4000],
     ]);
   });
 });

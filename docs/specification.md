@@ -621,7 +621,7 @@ things work without opening the app.
 
 ### 6.11 Savings
 
-Which money in the household's accounts is meant for what: progress of goals, what is still free, and planned payments. All
+Which money in the household's accounts is meant for what: progress of goals, who saves how much of them, what is still free, and planned payments. All
 of it, including the data model, is described in [savings.md](savings.md). It is off by default, because all members see all
 amounts.
 
