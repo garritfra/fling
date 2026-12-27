@@ -621,7 +621,8 @@ export const de: Translations = {
   'plan.noneFits': 'Für die offenen Tage passt kein Rezept.',
   'plan.noRecipes': 'Der Plan schlägt Gerichte aus euren Rezepten vor. Legt ein paar Rezepte an oder schreibt auf, was ihr kocht.',
   'plan.showEarlier': 'Frühere Tage zeigen',
-  'plan.keep': { one: '{count} Vorschlag übernehmen', other: '{count} Vorschläge übernehmen' },
+  // Short: it shares the row with "Verwerfen".
+  'plan.keep': { one: '{count} Vorschlag übernehmen', other: 'Alle {count} übernehmen' },
   'plan.discard': 'Verwerfen',
   'plan.kept': { one: '{count} Vorschlag übernommen', other: '{count} Vorschläge übernommen' },
   'plan.discarded': { one: '{count} Vorschlag verworfen', other: '{count} Vorschläge verworfen' },
