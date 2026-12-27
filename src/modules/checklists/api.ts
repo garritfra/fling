@@ -74,6 +74,23 @@ export function addChecklistItem(householdId: string, checklistId: string, text:
   fireAndForget(setDoc(id ? doc(col, id) : doc(col), item));
 }
 
+export type NewChecklistItem = Pick<ChecklistItem, 'text' | 'checkedAt' | 'checkedBy'>;
+
+/** Several at once, e.g. from another list. They keep their order, and what is done stays done. */
+export function addChecklistItems(householdId: string, checklistId: string, items: NewChecklistItem[], createdBy: string): Undo {
+  const col = itemsCollection(householdId);
+  const now = Timestamp.now().toMillis();
+  const refs = items.map(() => doc(col));
+  writeAll(
+    items.map(({ checkedAt = null, ...item }, index) => (batch) => {
+      // The latest entry is at the top of a list.
+      const createdAt = Timestamp.fromMillis(now - index);
+      batch.set(refs[index], { ...item, checklistId, createdAt, createdBy, checkedAt } satisfies ChecklistItem);
+    }),
+  );
+  return () => writeAll(refs.map((ref) => (batch) => void batch.delete(ref)));
+}
+
 export function setChecklistItemText(householdId: string, itemId: string, text: string): void {
   fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { text }));
 }

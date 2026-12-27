@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Move entries from one list to another, e.g. from the shopping list to a list you share with friends, and back. Select them and tap “Move”, or open a single one. “Keep on …” copies them instead. Only the name and the amount go along
+
+### Fixed
+
+- Long names of actions for selected entries are no longer cut off on small phones
+
 ## v1.5.0 (2026-12-27)
 
 ### Added

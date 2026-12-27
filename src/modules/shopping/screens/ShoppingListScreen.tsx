@@ -27,6 +27,7 @@ import {
 } from '../../../ui/selection';
 import { shareText } from '../../../ui/share';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
+import { MoveSheet } from '../../checklists/screens/MoveSheet';
 import { addShoppingItems, deleteShoppingItems, setChecked, useShoppingItems } from '../api';
 import { describeAddition } from '../addition';
 import { useOnList } from '../useOnList';
@@ -269,6 +270,7 @@ function EntrySelection({
   const { household, me } = useReadySession();
   const hid = household.id;
   const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
   const selectedIngredients = ingredients.filter((i) => items.some((item) => item.ingredientId === i.id));
   const allDone = items.length > 0 && items.every((item) => item.checkedAt);
 
@@ -291,6 +293,12 @@ function EntrySelection({
               icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
               disabled: items.length === 0,
               onPress: checkSelected,
+            },
+            {
+              title: t('move.action'),
+              icon: 'arrow-forward-circle-outline',
+              disabled: items.length === 0,
+              onPress: () => setMoving(true),
             },
             {
               title: t('shopping.send'),
@@ -319,6 +327,16 @@ function EntrySelection({
               },
             },
           ]}
+        />
+      )}
+      {moving && (
+        <MoveSheet
+          source={{ type: 'shopping', items }}
+          onMoved={() => {
+            setMoving(false);
+            selection.stop();
+          }}
+          onClose={() => setMoving(false)}
         />
       )}
       {editing && (

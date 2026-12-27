@@ -28,6 +28,7 @@ import { entryText, splitEntries } from '../entries';
 import { enumerate, guestsOf, isShared, shortName, type SharedList } from '../sharing';
 import { AccountFooter } from './AccountFooter';
 import { EntrySheet } from './EntrySheet';
+import { MoveSheet } from './MoveSheet';
 import { openList } from './openList';
 import { SharePage } from './SharePage';
 import { UsersSheet } from './UsersSheet';
@@ -66,6 +67,7 @@ export function ChecklistScreen({
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [menu, setMenu] = useState<'actions' | 'share' | null>(null);
   const [users, setUsers] = useState(false);
+  const [moving, setMoving] = useState(false);
   useDocumentTitle(checklist.name);
 
   const { open, done } = useMemo(() => splitEntries(items.data, checklist.id), [items.data, checklist.id]);
@@ -199,7 +201,18 @@ export function ChecklistScreen({
           mayRemove={selected.every(mayChange)}
           onStop={selection.stop}
           onCheck={checkAll}
+          onMove={member ? () => setMoving(true) : undefined}
           onRemove={remove}
+        />
+      )}
+      {moving && (
+        <MoveSheet
+          source={{ type: 'checklist', checklist, entries: selected }}
+          onMoved={() => {
+            setMoving(false);
+            selection.stop();
+          }}
+          onClose={() => setMoving(false)}
         />
       )}
 
@@ -207,6 +220,7 @@ export function ChecklistScreen({
         <EntrySheet
           householdId={hid}
           entry={opened}
+          movableFrom={member ? checklist : undefined}
           author={names.get(opened.createdBy)}
           mayChange={mayChange(opened)}
           onCheck={() => check(opened.id, !opened.checkedAt)}
@@ -238,12 +252,15 @@ function EntryActions({
   mayRemove,
   onStop,
   onCheck,
+  onMove,
   onRemove,
 }: {
   selected: Entry[];
   mayRemove: boolean;
   onStop: () => void;
   onCheck: (entries: Entry[], checked: boolean) => void;
+  /** Missing for guests, who have no other lists here. */
+  onMove?: () => void;
   onRemove: (entries: Entry[]) => void;
 }) {
   const { t } = useI18n();
@@ -261,6 +278,9 @@ function EntryActions({
             onCheck(selected.filter((entry) => !entry.checkedAt === !allDone), !allDone);
           },
         },
+        ...(onMove
+          ? [{ title: t('move.action'), icon: 'arrow-forward-circle-outline' as const, disabled: none, onPress: onMove }]
+          : []),
         {
           title: t('shopping.send'),
           icon: 'share-social-outline',
