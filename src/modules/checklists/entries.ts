@@ -1,4 +1,9 @@
-import type { ChecklistItem, WithId } from '../../../schema';
+import type { Checklist, ChecklistItem, WithId } from '../../../schema';
+
+/** In the order in which they were created. */
+export function sortLists<T extends WithId<Checklist>>(lists: T[]): T[] {
+  return [...lists].sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis() || a.id.localeCompare(b.id));
+}
 
 /** On one line, as it is shown. Empty if there is nothing to add. */
 export function entryText(input: string): string {

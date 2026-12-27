@@ -69,9 +69,11 @@ export interface Page {
   /** Line above the links at the end. */
   footer?: Html;
   reportUrl?: string;
+  /** Where the browser goes right away. The preview in a chat stays here. */
+  next?: string;
 }
 
-export function page({ language, title, description, url, indexed, body, footer, reportUrl }: Page): string {
+export function page({ language, title, description, url, indexed, body, footer, reportUrl, next }: Page): string {
   const t = translators[language];
   const image = new URL('/icon-512.png', url).href;
   return html`<!doctype html>
@@ -81,6 +83,7 @@ export function page({ language, title, description, url, indexed, body, footer,
 <title>${title}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+${next && html`<meta http-equiv="refresh" content="0;url=${next}">`}
 ${!indexed && html`<meta name="robots" content="noindex">`}
 ${description && html`<meta name="description" content="${description}"><meta property="og:description" content="${description}">`}
 <meta property="og:title" content="${title}">

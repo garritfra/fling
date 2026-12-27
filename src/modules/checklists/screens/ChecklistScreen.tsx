@@ -3,11 +3,12 @@ import { SectionList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Checklist, ChecklistItem, WithId } from '../../../../schema';
 import { FeedbackLink } from '../../../core/screens/FeedbackLink';
-import { useReadySession } from '../../../core/session';
 import { useHandler } from '../../../core/useHandler';
 import { useI18n } from '../../../i18n';
+import type { Translate } from '../../../i18n/core';
 import { offerUndo } from '../../../lib/undo';
 import { Input } from '../../../ui/components';
+import { useDocumentTitle } from '../../../ui/documentTitle';
 import { Inert, SelectionActions, useHiddenTabBar, useSelection } from '../../../ui/selection';
 import { MenuPage, MoreButton, NamePage, SheetFrame } from '../../../ui/sheets';
 import { shareText } from '../../../ui/share';
@@ -24,30 +25,59 @@ import {
   useChecklistItems,
 } from '../api';
 import { entryText, splitEntries } from '../entries';
+import { enumerate, guestsOf, isShared, shortName, type SharedList } from '../sharing';
+import { AccountFooter } from './AccountFooter';
 import { EntrySheet } from './EntrySheet';
+import { openList } from './openList';
+import { SharePage } from './SharePage';
+import { UsersSheet } from './UsersSheet';
 
 type Entry = WithId<ChecklistItem>;
 
+/** Who is looking at a list. */
+export interface Viewer {
+  uid: string;
+  /** Of the list, which guests do not belong to. */
+  householdId: string;
+  /** Who they are in the entries. */
+  personId: string;
+  /** Belongs to the household and may change everything. Guests only change their own entries. */
+  member: boolean;
+  /** Without one, a guest only gave a name. */
+  account: boolean;
+  /** Everyone in the entries, by id. */
+  names: Map<string, string>;
+}
+
 /** A list that is not for shopping. Looks and works like the shopping list, but its entries are only text. */
-export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId<Checklist>; onSwitchList: () => void }) {
+export function ChecklistScreen({
+  checklist,
+  viewer,
+  onSwitchList,
+}: {
+  checklist: WithId<Checklist>;
+  viewer: Viewer;
+  onSwitchList?: () => void;
+}) {
   const { t } = useI18n();
   const styles = useStyles();
-  const { user, household, me } = useReadySession();
-  const hid = household.id;
-  const items = useChecklistItems(hid);
+  const { householdId: hid, personId, member, names } = viewer;
+  const items = useChecklistItems(hid, member ? undefined : checklist.id);
   const [openedId, setOpenedId] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<'actions' | 'share' | null>(null);
+  const [users, setUsers] = useState(false);
+  useDocumentTitle(checklist.name);
 
   const { open, done } = useMemo(() => splitEntries(items.data, checklist.id), [items.data, checklist.id]);
   const entries = useMemo(() => [...open, ...done], [open, done]);
   const ids = useMemo(() => entries.map((entry) => entry.id), [entries]);
   const shownIds = useMemo(() => new Set(ids), [ids]);
   const unread = useUnread(
-    `fling:seen:${user.uid}:${hid}:${checklist.id}`,
+    `fling:seen:${viewer.uid}:${hid}:${checklist.id}`,
     entries,
     items.loaded && !items.fromCache,
     shownIds,
-    me.id,
+    personId,
   );
   const unreadIds = useMemo(() => new Set(unread.map((entry) => entry.id)), [unread]);
 
@@ -66,15 +96,15 @@ export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId
 
   // Keep their identity when the entries change, otherwise every row would render again.
   const check = useHandler((id: string, checked: boolean) => {
-    setItemsChecked(hid, entries.filter((entry) => entry.id === id), checked, me.id);
+    setItemsChecked(hid, entries.filter((entry) => entry.id === id), checked, personId);
   });
   const openEntry = useCallback((id: string) => setOpenedId(id), []);
 
   /** For several entries at once, so it can be undone. */
   function checkAll(targets: Entry[], checked: boolean) {
-    setItemsChecked(hid, targets, checked, me.id);
+    setItemsChecked(hid, targets, checked, personId);
     offerUndo(t(checked ? 'lists.checked' : 'lists.unchecked', { count: targets.length }), () =>
-      setItemsChecked(hid, targets, !checked, me.id),
+      setItemsChecked(hid, targets, !checked, personId),
     );
   }
 
@@ -82,8 +112,15 @@ export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId
     offerUndo(t('lists.removed', { count: targets.length }), deleteChecklistItems(hid, targets));
   }
 
+  /** Who added an entry or checked it off, on a shared list. Nothing for one's own. */
+  const shared = isShared(checklist) ? checklist : undefined;
+  function nameIn(entry: Entry): string {
+    const id = entry.checkedAt ? entry.checkedBy : entry.createdBy;
+    return shared && id && id !== personId ? shortName(names.get(id) ?? '') : '';
+  }
+  const mayChange = (entry: Entry) => member || entry.createdBy === personId;
+
   const selected = entries.filter((entry) => selection.ids?.includes(entry.id));
-  const allDone = selected.length > 0 && selected.every((entry) => entry.checkedAt);
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -93,15 +130,23 @@ export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId
         visible={ids}
         canSelect={entries.length > 0}
         onSwitchList={onSwitchList}
+        sharing={
+          shared && {
+            text: sharingText(shared, viewer, t),
+            onPress: () => (member ? setMenu('share') : setUsers(true)),
+          }
+        }
         action={
-          <View style={styles.more}>
-            <MoreButton label={t('common.more', { name: checklist.name })} onPress={() => setMenu(true)} />
-          </View>
+          member && (
+            <View style={styles.more}>
+              <MoreButton label={t('common.more', { name: checklist.name })} onPress={() => setMenu('actions')} />
+            </View>
+          )
         }
       />
 
       <Inert when={selection.active} style={styles.inputRow}>
-        <AddEntry onAdd={(text) => addChecklistItem(hid, checklist.id, text, me.id)} />
+        <AddEntry onAdd={(text) => addChecklistItem(hid, checklist.id, text, personId)} />
       </Inert>
 
       <SectionList
@@ -112,14 +157,14 @@ export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={items.loaded ? <Text style={styles.empty}>{t('shopping.empty')}</Text> : undefined}
-        ListFooterComponent={items.loaded && !selection.active ? <FeedbackLink /> : undefined}
+        ListFooterComponent={items.loaded && !selection.active && viewer.account ? <FeedbackLink /> : undefined}
         renderSectionHeader={({ section }) =>
           section.key === 'done' ? (
             <RowsHeader title={t('shopping.done')}>
               {!selection.active && (
                 <>
                   <RowsAction title={t('lists.putBack')} onPress={() => checkAll(done, false)} />
-                  <RowsAction title={t('shopping.clearDone')} onPress={() => remove(done)} />
+                  {member && <RowsAction title={t('shopping.clearDone')} onPress={() => remove(done)} />}
                 </>
               )}
             </RowsHeader>
@@ -130,6 +175,7 @@ export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId
             id={entry.id}
             selectionKey={entry.id}
             name={entry.text}
+            amount={nameIn(entry)}
             done={!!entry.checkedAt}
             unread={unreadIds.has(entry.id)}
             onCheck={check}
@@ -142,37 +188,12 @@ export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId
       />
 
       {selection.active && (
-        <SelectionActions
-          actions={[
-            {
-              title: allDone ? t('shopping.uncheck') : t('shopping.check'),
-              icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
-              disabled: selected.length === 0,
-              onPress: () => {
-                selection.stop();
-                checkAll(selected.filter((entry) => !entry.checkedAt === !allDone), !allDone);
-              },
-            },
-            {
-              title: t('shopping.send'),
-              icon: 'share-social-outline',
-              disabled: selected.length === 0,
-              onPress: () => {
-                void shareText(selected.map((entry) => entry.text).join('\n'));
-                selection.stop();
-              },
-            },
-            {
-              title: t('common.remove'),
-              icon: 'trash-outline',
-              danger: true,
-              disabled: selected.length === 0,
-              onPress: () => {
-                selection.stop();
-                remove(selected);
-              },
-            },
-          ]}
+        <EntryActions
+          selected={selected}
+          mayRemove={selected.every(mayChange)}
+          onStop={selection.stop}
+          onCheck={checkAll}
+          onRemove={remove}
         />
       )}
 
@@ -180,6 +201,8 @@ export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId
         <EntrySheet
           householdId={hid}
           entry={opened}
+          author={names.get(opened.createdBy)}
+          mayChange={mayChange(opened)}
           onCheck={() => check(opened.id, !opened.checkedAt)}
           onRemove={() => remove([opened])}
           onClose={() => setOpenedId(null)}
@@ -187,13 +210,72 @@ export function ChecklistScreen({ checklist, onSwitchList }: { checklist: WithId
       )}
       {menu && (
         <ChecklistMenu
-          name={checklist.name}
+          checklist={checklist}
+          start={menu}
           onRename={(name) => renameChecklist(hid, checklist.id, name)}
-          onDelete={() => offerUndo(t('undo.deleted', { name: checklist.name }), deleteChecklist(hid, checklist, entries))}
-          onClose={() => setMenu(false)}
+          onDelete={() => {
+            openList(null, checklist.id);
+            offerUndo(t('undo.deleted', { name: checklist.name }), deleteChecklist(hid, checklist, entries));
+          }}
+          onClose={() => setMenu(null)}
         />
       )}
+      {users && shared && <UsersSheet list={shared} viewer={viewer} onClose={() => setUsers(false)} />}
+      {!viewer.account && !selection.active && <AccountFooter />}
     </SafeAreaView>
+  );
+}
+
+/** What can be done with the selected entries. */
+function EntryActions({
+  selected,
+  mayRemove,
+  onStop,
+  onCheck,
+  onRemove,
+}: {
+  selected: Entry[];
+  mayRemove: boolean;
+  onStop: () => void;
+  onCheck: (entries: Entry[], checked: boolean) => void;
+  onRemove: (entries: Entry[]) => void;
+}) {
+  const { t } = useI18n();
+  const none = selected.length === 0;
+  const allDone = !none && selected.every((entry) => entry.checkedAt);
+  return (
+    <SelectionActions
+      actions={[
+        {
+          title: allDone ? t('shopping.uncheck') : t('shopping.check'),
+          icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
+          disabled: none,
+          onPress: () => {
+            onStop();
+            onCheck(selected.filter((entry) => !entry.checkedAt === !allDone), !allDone);
+          },
+        },
+        {
+          title: t('shopping.send'),
+          icon: 'share-social-outline',
+          disabled: none,
+          onPress: () => {
+            void shareText(selected.map((entry) => entry.text).join('\n'));
+            onStop();
+          },
+        },
+        {
+          title: t('common.remove'),
+          icon: 'trash-outline',
+          danger: true,
+          disabled: none || !mayRemove,
+          onPress: () => {
+            onStop();
+            onRemove(selected);
+          },
+        },
+      ]}
+    />
   );
 }
 
@@ -220,32 +302,66 @@ function AddEntry({ onAdd }: { onAdd: (text: string) => void }) {
   );
 }
 
-/** Rename and delete the list. */
+/** Who else uses the list, from the point of view of the user. */
+function sharingText(list: SharedList, { member, personId }: Viewer, t: Translate): string {
+  const guests = guestsOf(list.share);
+  if (!member) {
+    const others = guests.filter((guest) => guest.id !== personId).map((guest) => guest.name);
+    return t('shareList.usedBy', { names: enumerate([...Object.values(list.share.members), ...others], t('common.and')) });
+  }
+  if (guests.length === 0) return t('shareList.byLink');
+  return t('shareList.with', { names: enumerate(guests.map((guest) => guest.name), t('common.and')) });
+}
+
+/** Share, rename and delete the list. Only for the household. `start`: the name of the header leads to sharing directly. */
 function ChecklistMenu({
-  name,
+  checklist,
+  start,
   onRename,
   onDelete,
   onClose,
 }: {
-  name: string;
+  checklist: WithId<Checklist>;
+  start: 'actions' | 'share';
   onRename: (name: string) => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const [renaming, setRenaming] = useState(false);
-  const back = renaming ? () => setRenaming(false) : undefined;
+  const { name } = checklist;
+  const [step, setStep] = useState<'actions' | 'share' | 'rename'>(start);
+  const back = step === start ? undefined : () => setStep('actions');
+  const guests = isShared(checklist) ? guestsOf(checklist.share).map((guest) => guest.name) : [];
   return (
     <SheetFrame onBack={back} onClose={onClose}>
-      {renaming ? (
+      {step === 'rename' ? (
         <NamePage title={t('lists.rename')} value={name} onSave={onRename} onBack={back} onClose={onClose} />
+      ) : step === 'share' ? (
+        <SharePage checklist={checklist} onBack={back} onClose={onClose} />
       ) : (
         <MenuPage
           title={name}
           onClose={onClose}
           actions={[
-            { title: t('common.rename'), icon: 'pencil-outline', chevron: true, staysOpen: true, onPress: () => setRenaming(true) },
-            { title: t('lists.delete'), detail: t('lists.deleteDetail'), icon: 'trash-outline', danger: true, onPress: onDelete },
+            {
+              title: t('shareList.action'),
+              detail: t('shareList.actionDetail'),
+              icon: 'person-add-outline',
+              chevron: true,
+              staysOpen: true,
+              onPress: () => setStep('share'),
+            },
+            { title: t('common.rename'), icon: 'pencil-outline', chevron: true, staysOpen: true, onPress: () => setStep('rename') },
+            {
+              title: t('lists.delete'),
+              detail:
+                guests.length > 0
+                  ? t('shareList.deleteDetail', { names: enumerate(guests, t('common.and')) })
+                  : t('lists.deleteDetail'),
+              icon: 'trash-outline',
+              danger: true,
+              onPress: onDelete,
+            },
           ]}
         />
       )}

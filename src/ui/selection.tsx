@@ -55,12 +55,19 @@ export function useSelection(existing: ReadonlySet<string> | undefined): Selecti
   return useMemo(() => ({ ids, active, start, toggle, toggleAll, stop }), [ids, active, start, toggle, toggleAll, stop]);
 }
 
-/** On a tab: the actions take the place of the tab bar, so that there are never two bars at the bottom. A sidebar stays. */
+/**
+ * On a tab, or on a screen inside of one: the actions take the place of the tab bar, so that there are never two bars at
+ * the bottom. A sidebar stays.
+ */
 export function useHiddenTabBar(hidden: boolean): void {
   const navigation = useNavigation();
   const { wide } = useLayout();
   useLayoutEffect(() => {
-    navigation.setOptions({ tabBarStyle: wide ? sidebarStyle : hidden ? { display: 'none' } : undefined });
+    const tab = navigation.getState()?.type === 'tab' ? navigation : navigation.getParent();
+    const shown = wide ? sidebarStyle : undefined;
+    tab?.setOptions({ tabBarStyle: hidden && !wide ? { display: 'none' } : shown });
+    // A list can disappear while something is selected.
+    return () => tab?.setOptions({ tabBarStyle: shown });
   }, [navigation, hidden, wide]);
 }
 

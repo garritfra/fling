@@ -11,6 +11,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  collectionGroup,
   deleteDoc,
   deleteField,
   doc,
@@ -594,5 +595,189 @@ describe('Shared recipes', () => {
   it('are not counted by clients', async () => {
     await assertFails(getDoc(doc(as('garrit'), 'stats/2026-01')));
     await assertFails(setDoc(doc(as('garrit'), 'stats/2026-01'), { linksCreated: 1 }));
+  });
+});
+
+describe('Lists shared by link', () => {
+  const token = 'list'.padEnd(25, '0');
+  const newToken = 'new'.padEnd(25, '0');
+  const list = 'households/h1/checklists/party';
+  const item = (id: string) => `households/h1/checklistItems/${id}`;
+  const link = { householdId: 'h1', checklistId: 'party', listName: 'Party', inviterName: 'Garrit', guests: [] };
+  const entry = (createdBy: string, more = {}) => ({
+    checklistId: 'party',
+    text: 'Salad',
+    createdBy,
+    createdAt: Timestamp.now(),
+    checkedAt: null,
+    ...more,
+  });
+  const guest = (uid: string, more = {}) => ({ id: uid, name: uid, account: false, link: token, ...more });
+  const anyone = () => env.unauthenticatedContext().firestore();
+  const change = (uid: string, data: object) => updateDoc(doc(as(uid), list), data);
+
+  /** Like the app does it: without having read the list. */
+  const joinList = (uid: string, more = {}, joining = uid) =>
+    change(uid, { [`share.guests.${joining}`]: guest(joining, more), 'share.guestUids': arrayUnion(joining) });
+  const leave = (uid: string, ...uids: string[]) => change(uid, { 'share.guestUids': arrayRemove(uid, ...uids) });
+  const mine = (uid: string) =>
+    getDocs(query(collectionGroup(as(uid), 'checklists'), where('share.guestUids', 'array-contains', uid)));
+  const entries = (uid: string, listId = 'party') =>
+    getDocs(query(collection(as(uid), 'households/h1/checklistItems'), where('checklistId', '==', listId)));
+
+  beforeEach(() =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const share = { householdId: 'h1', sharedBy: 'p1', link: token, members: { p1: 'Garrit' }, guests: {}, guestUids: [] };
+      await setDoc(doc(db, list), { name: 'Party', createdAt: Timestamp.now(), share });
+      await setDoc(doc(db, 'households/h1/checklists/private'), { name: 'Private', createdAt: Timestamp.now() });
+      await setDoc(doc(db, item('own')), entry('p1'));
+      await setDoc(doc(db, item('private')), { ...entry('p1'), checklistId: 'private' });
+      await setDoc(doc(db, 'households/h1/people/p1'), { displayName: 'Garrit' });
+      await setDoc(doc(db, `listLinks/${token}`), link);
+      await setDoc(doc(db, 'households/h2'), { name: 'Other', memberUids: ['mallory'] });
+      await setDoc(doc(db, 'households/h2/checklists/party'), { name: 'Trap', createdAt: Timestamp.now() });
+    }),
+  );
+
+  it('say what they lead to without an account, as long as the list names the link', async () => {
+    const read = () => getDoc(doc(anyone(), `listLinks/${token}`));
+    await assertSucceeds(read());
+    await assertFails(getDocs(collection(as('tom'), 'listLinks')));
+    await assertFails(getDoc(doc(anyone(), list)));
+    await assertSucceeds(change('garrit', { 'share.link': deleteField() }));
+    await assertFails(read());
+    await assertSucceeds(change('garrit', { 'share.link': token }));
+    await assertSucceeds(read());
+    await assertSucceeds(deleteDoc(doc(as('garrit'), list)));
+    await assertFails(read());
+  });
+
+  it('cannot be led elsewhere by someone who has the link', async () => {
+    const write = (uid: string, data: object, id = token) => setDoc(doc(as(uid), `listLinks/${id}`), data);
+    await assertFails(write('mallory', { ...link, householdId: 'h2' }));
+    await assertFails(write('mallory', link, newToken));
+    await assertFails(write('garrit', link, 'party'));
+    await assertFails(write('garrit', { ...link, memberUids: ['garrit'] }));
+    await assertSucceeds(write('garrit', link, newToken));
+    await assertSucceeds(write('garrit', { ...link, listName: 'Birthday' }));
+  });
+
+  it('let someone join with the link, and only themselves', async () => {
+    await assertFails(entries('tom'));
+    await assertFails(joinList('tom', { link: newToken }));
+    await assertFails(joinList('tom', {}, 'mia'));
+    await assertFails(joinList('tom', { name: '' }));
+    await assertFails(change('tom', { 'share.guestUids': arrayUnion('tom') }));
+    await assertFails(change('tom', { name: 'Mine', 'share.guests.tom': guest('tom'), 'share.guestUids': arrayUnion('tom') }));
+    await assertSucceeds(joinList('tom'));
+    // Again does no harm.
+    await assertSucceeds(joinList('tom'));
+    await assertSucceeds(entries('tom'));
+    await assertSucceeds(getDoc(doc(as('tom'), list)));
+  });
+
+  it('let nobody join once the link is turned off or replaced', async () => {
+    await assertSucceeds(joinList('tom'));
+    await assertSucceeds(change('garrit', { 'share.link': deleteField() }));
+    await assertFails(joinList('mia'));
+    await assertSucceeds(entries('tom'));
+    await assertSucceeds(change('garrit', { 'share.link': newToken }));
+    await assertFails(joinList('mia'));
+    await assertSucceeds(joinList('mia', { link: newToken }));
+  });
+
+  it('are found by the guests, but no others', async () => {
+    await assertSucceeds(joinList('tom'));
+    await assertSucceeds(mine('tom'));
+    await assertSucceeds(mine('mia'));
+    await assertFails(getDocs(query(collectionGroup(as('mia'), 'checklists'), where('share.guestUids', 'array-contains', 'tom'))));
+    await assertFails(getDocs(collectionGroup(as('tom'), 'checklists')));
+    await assertFails(getDocs(collection(as('tom'), 'households/h1/checklists')));
+  });
+
+  it('give access to nothing else in the household', async () => {
+    await assertSucceeds(joinList('tom'));
+    const db = as('tom');
+    for (const path of ['households/h1', 'households/h1/people/p1', 'households/h1/shoppingItems/i1', 'households/h1/checklists/private', item('private')]) {
+      await assertFails(getDoc(doc(db, path)));
+    }
+    await assertFails(entries('tom', 'private'));
+    await assertFails(getDocs(collection(db, 'households/h1/checklistItems')));
+    await assertFails(setDoc(doc(db, item('t1')), { ...entry('tom'), checklistId: 'private' }));
+    await assertFails(updateDoc(doc(db, item('private')), { checkedAt: Timestamp.now(), checkedBy: 'tom' }));
+  });
+
+  it('let guests add entries, check off all of them, and change and delete their own', async () => {
+    await assertSucceeds(joinList('tom'));
+    const db = as('tom');
+    await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom')));
+    await assertFails(setDoc(doc(db, item('t2')), entry('p1')));
+    await assertFails(setDoc(doc(db, item('t2')), entry('tom', { text: 'x'.repeat(2001) })));
+    await assertFails(setDoc(doc(db, item('t2')), entry('tom', { note: 'x' })));
+
+    const check = (checkedBy: string) => updateDoc(doc(db, item('own')), { checkedAt: Timestamp.now(), checkedBy });
+    await assertFails(check('p1'));
+    await assertSucceeds(check('tom'));
+    await assertSucceeds(updateDoc(doc(as('garrit'), item('own')), { checkedAt: Timestamp.now(), checkedBy: 'p1' }));
+    await assertSucceeds(updateDoc(doc(db, item('own')), { checkedAt: null }));
+
+    await assertSucceeds(updateDoc(doc(db, item('t1')), { text: 'Potato salad' }));
+    await assertFails(updateDoc(doc(db, item('t1')), { checklistId: 'private' }));
+    await assertFails(updateDoc(doc(db, item('own')), { text: 'Nothing' }));
+    await assertFails(deleteDoc(doc(db, item('own'))));
+    await assertSucceeds(deleteDoc(doc(db, item('t1'))));
+    await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom', { restored: true, checkedAt: Timestamp.now(), checkedBy: 'p1' })));
+  });
+
+  it('leave the list itself, its link and its guests to the household', async () => {
+    await assertSucceeds(joinList('tom'));
+    await assertSucceeds(joinList('mia'));
+    await assertFails(change('tom', { name: 'Mine' }));
+    await assertFails(change('tom', { 'share.link': deleteField() }));
+    await assertFails(change('tom', { 'share.guestUids': arrayRemove('mia') }));
+    await assertFails(change('tom', { 'share.guests.mia.name': 'Mallory' }));
+    await assertFails(deleteDoc(doc(as('tom'), list)));
+    await assertSucceeds(change('garrit', { 'share.guestUids': arrayRemove('mia'), 'share.link': deleteField() }));
+    await assertFails(entries('mia'));
+    await assertFails(joinList('mia'));
+    await assertSucceeds(entries('tom'));
+  });
+
+  it('let a guest without an account come back on another device, but nobody pose as someone else', async () => {
+    await assertSucceeds(joinList('tom'));
+    await assertSucceeds(joinList('mia', { account: true }));
+    await assertFails(joinList('tomsLaptop', { id: 'mia' }));
+    await assertFails(joinList('tomsLaptop', { id: 'p1' }));
+    await assertSucceeds(joinList('tomsLaptop', { id: 'tom', name: 'Tom' }));
+    await assertSucceeds(setDoc(doc(as('tom'), item('t1')), entry('tom')));
+    await assertSucceeds(deleteDoc(doc(as('tomsLaptop'), item('t1'))));
+    await assertSucceeds(leave('tomsLaptop', 'tom'));
+    await assertFails(entries('tom'));
+    await assertFails(entries('tomsLaptop'));
+  });
+
+  it('let the account of a guest take over their place, also once the link is turned off', async () => {
+    await assertSucceeds(joinList('tom'));
+    await assertSucceeds(change('garrit', { 'share.link': deleteField() }));
+    const takeOver = (key: string) => joinList('account', { id: 'tom', account: true, from: 'tom', key });
+    await assertFails(takeOver('secret'));
+    await assertFails(change('mallory', { 'share.guests.tom.handover': 'secret' }));
+    await assertSucceeds(change('tom', { 'share.guests.tom.handover': 'secret' }));
+    await assertFails(takeOver('guess'));
+    await assertFails(joinList('account', { id: 'account', account: true, from: 'tom', key: 'secret' }));
+    await assertSucceeds(takeOver('secret'));
+    await assertSucceeds(entries('account'));
+  });
+
+  it('can be left, on request without leaving the name behind', async () => {
+    await assertSucceeds(joinList('tom'));
+    await assertSucceeds(joinList('mia'));
+    await assertFails(change('tom', { 'share.guests.tom.id': 'mia' }));
+    await assertSucceeds(change('tom', { 'share.guests.tom.name': 'Thomas' }));
+    await assertFails(leave('tom', 'mia'));
+    await assertSucceeds(leave('tom'));
+    await assertFails(entries('tom'));
+    await assertSucceeds(change('mia', { 'share.guestUids': arrayRemove('mia'), 'share.guests.mia': deleteField() }));
   });
 });

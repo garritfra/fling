@@ -11,7 +11,7 @@ import { feedbackMessage, type FeedbackData } from './feedback.js';
 import { deleteEmptyHousehold, isEmptyHousehold } from './households.js';
 import { addedMessage, type AddedItem, type Person } from './message.js';
 import { servePage } from './pages/index.js';
-import { onInviteChange, onRecipeChange } from './sharing.js';
+import { onInviteChange, onListChange, onRecipeChange } from './sharing.js';
 
 const REGION = 'europe-west1';
 /** Same ID as in src/core/notifications.ts. */
@@ -94,12 +94,17 @@ export const notifyAboutFeedback = onDocumentCreated('feedback/{feedbackId}', as
   await send(messages.flat());
 });
 
-/** The public pages of shared recipes and invitations. Firebase Hosting passes their addresses on, see firebase.json. */
+/** The public pages of shared recipes, invitations and lists. Firebase Hosting passes their addresses on, see firebase.json. */
 export const pages = onRequest({ invoker: 'public' }, (request, response) => servePage(db, request, response));
 
 /** Removes the page of a recipe that is no longer shared. Without `retry`, because the link has already stopped working. */
 export const updateSharedRecipe = onDocumentWritten('households/{householdId}/recipes/{recipeId}', async (event) => {
   if (event.data) await onRecipeChange(db, event.data, event.params);
+});
+
+/** Keeps what the link of a list says up to date, and removes it once the list no longer names this link. */
+export const updateListLink = onDocumentWritten('households/{householdId}/checklists/{checklistId}', async (event) => {
+  if (event.data) await onListChange(db, event.data, event.params);
 });
 
 export const countUsedInvite = onDocumentUpdated('invites/{code}', async (event) => {

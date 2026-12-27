@@ -15,6 +15,7 @@ describe('The status', () => {
   const ready = {
     authReady: true,
     signedIn: true,
+    anonymous: false,
     needsVerification: false,
     hasHousehold: true,
     people: confirmed,
@@ -25,6 +26,7 @@ describe('The status', () => {
     expect(sessionStatus({ ...ready, authReady: false })).toBe('loading');
     expect(sessionStatus({ ...ready, signedIn: false })).toBe('signedOut');
     expect(sessionStatus({ ...ready, needsVerification: true })).toBe('needsVerification');
+    expect(sessionStatus({ ...ready, anonymous: true, hasHousehold: false })).toBe('guest');
     expect(sessionStatus({ ...ready, hasHousehold: false })).toBe('loading');
     expect(sessionStatus({ ...ready, people: { loaded: false, fromCache: true } })).toBe('loading');
     expect(sessionStatus(ready)).toBe('ready');

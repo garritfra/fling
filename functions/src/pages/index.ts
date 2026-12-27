@@ -1,12 +1,13 @@
 import type { Request, Response } from 'express';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
-import { Invite, SharedRecipe, type Feedback, type SharedRecipeOwner } from '../../../schema/index.js';
+import { Invite, ListLink, SharedRecipe, type Feedback, type SharedRecipeOwner } from '../../../schema/index.js';
 import { languageFromLocale, type Language } from '../../../src/i18n/core.js';
 import { isLinkToken, recipePath } from '../../../src/lib/links.js';
 import { aboutPage } from './about.js';
 import { webOrigin } from './app.js';
 import { securityHeaders } from './html.js';
 import { joinPage } from './join.js';
+import { listPage } from './list.js';
 import { goneRecipePage, recipePage, reportedPage, reportPage } from './recipe.js';
 
 /** Together for all reports about a page on one day, so that nobody can fill up the database. */
@@ -51,6 +52,20 @@ async function answerInvitation(db: Firestore, id: string, request: Request, lan
   return { status: invite ? 200 : 404, body: joinPage(token, invite, language, request.get('user-agent') ?? '', Date.now()) };
 }
 
+/** What the link of a list says, as long as it works. Same condition as in firestore.rules. */
+async function findListLink(db: Firestore, token: string): Promise<ListLink | undefined> {
+  const link = ListLink.safeParse((await db.doc(`listLinks/${token}`).get()).data()).data;
+  if (!link) return undefined;
+  const list = await db.doc(`households/${link.householdId}/checklists/${link.checklistId}`).get();
+  return list.get('share.link') === token ? link : undefined;
+}
+
+async function answerList(db: Firestore, id: string, language: Language): Promise<Answer> {
+  const token = isLinkToken(id) ? id : '';
+  const link = token ? await findListLink(db, token) : undefined;
+  return { status: link ? 200 : 404, body: listPage(token, link, language) };
+}
+
 async function answerReport(db: Firestore, id: string, name: string, request: Request, language: Language): Promise<Answer> {
   if (request.method !== 'POST') return { status: 200, body: reportPage(id, name, language) };
   const text = field(request.body?.text);
@@ -72,11 +87,12 @@ async function answer(db: Firestore, request: Request, language: Language): Prom
   const action = rest.join('/');
   if (kind === 'about' && !id) return { status: 200, body: aboutPage(language), cache: 'public, max-age=0, s-maxage=3600' };
   if (kind === 'join' && !action) return answerInvitation(db, id, request, language);
+  if (kind === 'l' && !action) return answerList(db, id, language);
   if (kind === 'r' || kind === 'view') return answerRecipe(db, id, action, request, language);
   return { status: 404, body: goneRecipePage('', language) };
 }
 
-/** The public pages under /r, /view, /join and /about, see the rewrites in firebase.json. */
+/** The public pages under /r, /view, /join, /l and /about, see the rewrites in firebase.json. */
 export async function servePage(db: Firestore, request: Request, response: Response): Promise<void> {
   const language: Language = languageFromLocale(request.acceptsLanguages()[0]);
   const { status, body, cache = 'no-store' } = await answer(db, request, language);

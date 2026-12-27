@@ -26,7 +26,10 @@ import { notify } from '../ui/confirm';
 interface SessionValue {
   status: SessionStatus;
   user: User | null;
-  /** Fetches the account again: Firebase does not report when the email address is confirmed. */
+  /**
+   * Fetches the account again: Firebase does not report when the email address is confirmed or when a guest gets an
+   * account.
+   */
   refreshUser: () => Promise<User | null>;
   /** All households of the user, oldest first. */
   households: WithId<Household>[];
@@ -42,12 +45,14 @@ const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [anonymous, setAnonymous] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
   // Kept apart from the user: in the browser, Firebase changes the user in place, which React does not notice.
   const showUser = useCallback((u: User | null) => {
     setUser(u);
+    setAnonymous(!!u?.isAnonymous);
     setNeedsVerification(!!u && needsEmailVerification(u));
   }, []);
 
@@ -67,9 +72,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [showUser]);
 
   const uid = user?.uid;
+  /** A guest without an account belongs to no household. */
+  const memberUid = anonymous ? undefined : uid;
   const memberships = useQuery(
-    `households:${uid}`,
-    () => (uid ? query(collection(db, 'households'), where('memberUids', 'array-contains', uid)) : null),
+    `households:${memberUid}`,
+    () => (memberUid ? query(collection(db, 'households'), where('memberUids', 'array-contains', memberUid)) : null),
     Household,
     true,
   );
@@ -89,7 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     const { uid } = user;
-    if (needsVerification || storedId === undefined || isDeletingAccount(uid)) return;
+    if (anonymous || needsVerification || storedId === undefined || isDeletingAccount(uid)) return;
     const before = known.current?.uid === uid ? known.current : noKnownHouseholds;
     known.current = { uid, ...withHouseholds(before, households) };
     const state = { households, loaded: memberships.loaded, fromCache: memberships.fromCache };
@@ -97,23 +104,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const createdId = createHousehold(uid, user.displayName?.split(' ')[0] || t('whoAmI.me'));
     known.current = { ...known.current, createdId };
     setActiveHousehold(createdId);
-  }, [user, needsVerification, memberships.loaded, memberships.fromCache, households, storedId, setActiveHousehold]);
+  }, [user, anonymous, needsVerification, memberships.loaded, memberships.fromCache, households, storedId, setActiveHousehold]);
 
   // Removed from the active household: say so, otherwise the app would switch without a reason.
   const lastActive = useRef<{ uid: string; household: WithId<Household> } | null>(null);
   useEffect(() => {
-    if (!uid || isDeletingAccount(uid)) {
+    if (!memberUid || isDeletingAccount(memberUid)) {
       lastActive.current = null;
       return;
     }
     if (storedId === undefined || !memberships.loaded || memberships.fromCache) return;
     const last = lastActive.current;
-    if (last?.uid === uid && wasRemoved(last.household.id, storedId, memberships.data)) {
+    if (last?.uid === memberUid && wasRemoved(last.household.id, storedId, memberships.data)) {
       notify(t('household.removedTitle'), t('household.removedText', { name: last.household.name }));
       if (household) setActiveHousehold(household.id);
     }
-    lastActive.current = household ? { uid, household } : null;
-  }, [uid, storedId, memberships, household, setActiveHousehold]);
+    lastActive.current = household ? { uid: memberUid, household } : null;
+  }, [memberUid, storedId, memberships, household, setActiveHousehold]);
 
   // Migrates households from before labels existed, once the server has confirmed their state.
   const migrating = useRef<string | null>(null);
@@ -135,6 +142,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const status = sessionStatus({
     authReady,
     signedIn: !!user,
+    anonymous,
     needsVerification,
     hasHousehold: !!household,
     people,

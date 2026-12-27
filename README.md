@@ -38,6 +38,7 @@ several recipes need, and keeps working when the supermarket has no reception.
 
 - Keep to-dos, packing lists and anything else next to the shopping list, shared with your household.
 - Check things off together, and put everything back on the list to use it again.
+- Share a single list with anyone by link, e.g. for a party. They only need a name, no account and no app.
 
 **Recipes**
 

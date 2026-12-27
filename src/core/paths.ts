@@ -30,4 +30,6 @@ export type CollectionName = keyof typeof collections;
 
 export const contentCollections = (Object.keys(collections) as CollectionName[]).filter((name) => collections[name]);
 
+export const listLinkRef = (token: string) => doc(db, 'listLinks', token);
+
 export const inviteRef = (code: string) => doc(db, 'invites', code);

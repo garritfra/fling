@@ -18,6 +18,7 @@
       { "source": "/r/**", "function": { "functionId": "pages", "region": "europe-west1" } },
       { "source": "/view/*", "function": { "functionId": "pages", "region": "europe-west1" } },
       { "source": "/join/*", "function": { "functionId": "pages", "region": "europe-west1" } },
+      { "source": "/l/*", "function": { "functionId": "pages", "region": "europe-west1" } },
       { "source": "/about", "function": { "functionId": "pages", "region": "europe-west1" } },
       { "source": "**", "destination": "/index.html" }
     ],

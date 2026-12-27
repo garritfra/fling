@@ -6,8 +6,10 @@ import { useI18n } from '../../i18n';
 import { authErrorKey } from '../../lib/authErrors';
 import { Button, Input, KeyboardAvoid, type InputRef } from '../../ui/components';
 import { notify } from '../../ui/confirm';
+import { signInWithLists } from '../../modules/checklists/shareApi';
 import { createStyles, spacing } from '../../ui/theme';
 import { resetPassword, signInWithEmail, signInWithGoogle } from '../auth';
+import { useSession } from '../session';
 import { webOrigin } from '../webOrigin';
 import { PrivacyLink } from './PrivacyLink';
 import { WaitingLink } from './WaitingLink';
@@ -15,6 +17,7 @@ import { WaitingLink } from './WaitingLink';
 export function SignInScreen() {
   const { t } = useI18n();
   const styles = useStyles();
+  const { refreshUser } = useSession();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState<'google' | 'email' | 'reset' | null>(null);
@@ -24,7 +27,7 @@ export function SignInScreen() {
   async function run(action: 'google' | 'email', signIn: () => Promise<unknown>) {
     setBusy(action);
     try {
-      await signIn();
+      await signInWithLists(signIn, refreshUser, () => notify(t('shareList.moveFailed'), t('shareList.moveFailedText')));
     } catch (error) {
       const key = authErrorKey(error);
       notify(t('signIn.failed'), key ? t(key) : error instanceof Error ? error.message : String(error));

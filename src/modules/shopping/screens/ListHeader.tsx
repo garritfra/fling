@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useReadySession } from '../../../core/session';
+import { useSession } from '../../../core/session';
 import { useI18n } from '../../../i18n';
 import { SelectButton, SelectionHeader, type Selection } from '../../../ui/selection';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
@@ -13,6 +13,7 @@ export function ListHeader({
   visible,
   canSelect,
   onSwitchList,
+  sharing,
   action,
 }: {
   title: string;
@@ -20,38 +21,46 @@ export function ListHeader({
   /** The keys of the rows that are shown. */
   visible: string[];
   canSelect: boolean;
-  onSwitchList: () => void;
+  /** Missing if there is only this one. */
+  onSwitchList?: () => void;
+  /** For a shared list, instead of the household's name: who uses it. */
+  sharing?: { text: string; onPress: () => void };
   /** At the end of the header, e.g. a `MoreButton`. */
   action?: ReactNode;
 }) {
   const { t } = useI18n();
   const colors = useColors();
   const styles = useStyles();
-  const { households, household } = useReadySession();
+  const { households, household } = useSession();
+  const householdName = households.length > 1 && !sharing ? household?.name : undefined;
   return (
-    <View style={[styles.header, households.length > 1 && styles.tall]}>
+    <View style={[styles.header, (householdName || sharing) && styles.tall]}>
       {selection.active ? (
         <SelectionHeader selection={selection} visible={visible} />
       ) : (
         <>
-          <Pressable
-            style={({ pressed }) => [styles.titles, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('lists.switch', { name: title })}
-            onPress={onSwitchList}
-          >
-            <View style={styles.switcher}>
-              <Text style={styles.title} numberOfLines={1}>
-                {title}
-              </Text>
-              <Ionicons name="chevron-down" size={22} color={colors.muted} />
-            </View>
-            {households.length > 1 && (
-              <Text style={styles.household} numberOfLines={1}>
-                {household.name}
-              </Text>
-            )}
-          </Pressable>
+          <View style={styles.titles}>
+            <Pressable
+              style={({ pressed }) => pressed && styles.pressed}
+              accessibilityRole={onSwitchList ? 'button' : 'header'}
+              accessibilityLabel={onSwitchList && t('lists.switch', { name: title })}
+              disabled={!onSwitchList}
+              onPress={onSwitchList}
+            >
+              <View style={styles.switcher}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {title}
+                </Text>
+                {onSwitchList && <Ionicons name="chevron-down" size={22} color={colors.muted} />}
+              </View>
+              {householdName && (
+                <Text style={styles.line} numberOfLines={1}>
+                  {householdName}
+                </Text>
+              )}
+            </Pressable>
+            {sharing && <SharingLine {...sharing} />}
+          </View>
           {canSelect && <SelectButton onPress={() => selection.start()} />}
           {action}
         </>
@@ -60,13 +69,33 @@ export function ListHeader({
   );
 }
 
+function SharingLine({ text, onPress }: NonNullable<ComponentProps<typeof ListHeader>['sharing']>) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.sharing, pressed && styles.pressed]}
+      accessibilityRole="button"
+      hitSlop={{ bottom: 12 }}
+      onPress={onPress}
+    >
+      <Ionicons name="people-outline" size={16} color={colors.primary} />
+      <Text style={[styles.line, styles.sharingText]} numberOfLines={1}>
+        {text}
+      </Text>
+    </Pressable>
+  );
+}
+
 const useStyles = createStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: spacing.l, paddingTop: spacing.m },
-  // Same height as with the household's name, so that the rows do not move when selecting.
+  // Same height as with a second line, so that the rows do not move when selecting.
   tall: { minHeight: 71 },
   titles: { flex: 1 },
   pressed: { opacity: 0.6 },
   switcher: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { flexShrink: 1, fontSize: 28, fontWeight: '700', color: colors.text },
-  household: { fontSize: 15, color: colors.muted },
+  line: { fontSize: 15, color: colors.muted },
+  sharing: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: spacing.xs },
+  sharingText: { flexShrink: 1, color: colors.primary },
 }));
