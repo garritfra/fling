@@ -223,7 +223,7 @@ export function HouseholdScreen() {
                   <SwitchRow
                     key={m.id}
                     title={t(m.titleKey)}
-                    detail={t('household.moduleText', { name: t(m.titleKey) })}
+                    detail={t(m.textKey ?? 'household.moduleText', { name: t(m.titleKey) })}
                     icon={m.icon}
                     value={active}
                     onChange={(value) => setModuleActive(household.id, m.id, value)}

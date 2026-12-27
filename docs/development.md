@@ -30,6 +30,7 @@ src/lib/                 Pure logic: parser, units, catalog matching, lists, sta
 src/modules/shopping/    Shopping list module (api.ts = public interface for other modules)
 src/modules/checklists/  Lists that are not for shopping, sharing them by link, and the tab they share with the shopping list
 src/modules/recipes/     Recipes module: import and export, form, scaling, cooking mode, adding to the shopping list
+src/modules/savings/     Savings module: accounts, goals and what is computed from their entries (see savings.md)
 functions/src/pages/     Public pages of shared recipes, invitations and lists, served by a Cloud Function
 src/assistant/           What assistants such as Gemini can do in the app (runs without the UI)
 src/widget/              What the widget on the home screen shows and does (runs with and without the UI)
@@ -46,7 +47,8 @@ features. `src/core` only uses those, except for its screens. The same goes for 
 only its screens, which include the item sheet, know the modules. Recipes use the shopping list, not the other way around.
 
 Modules are turned on and off per household in the “Household” tab (`household.activeModules`).
-Existing households have to activate “Recipes” there once; new ones have it from the start.
+Existing households have to activate “Recipes” there once; new ones have it from the start. “Savings” is off for everyone
+until it is turned on.
 
 ## Translations
 

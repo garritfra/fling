@@ -1,7 +1,6 @@
-# Savings: concept for a module
+# Savings
 
-As of December 27, 2026. Nothing of this is implemented yet. The pictures come from a clickable prototype, not from the
-app, and all names and amounts in them are made up.
+As of December 27, 2026. All names and amounts in the pictures are made up.
 
 ## Summary
 
@@ -28,6 +27,7 @@ stays. What changes is that nobody has to maintain the table and its formulas an
 | Something due every year becomes one goal per year | One goal with planned payments |
 | Bills to expect are hidden in a note | Planned payments, with a date and whether they are covered |
 | Only the current state, no history | Who changed what and when, with undo |
+| Any amount can be typed over | The same: every amount can be changed at any time, and the rest adjusts |
 
 ## Terms
 
@@ -47,7 +47,9 @@ stays. What changes is that nobody has to maintain the table and its formulas an
 
 ### Overview
 
-![Goals, accounts, and a single account](screenshots/savings/overview.png)
+![Goals, accounts, and the overview in dark mode](screenshots/savings/overview.png)
+
+![Goals and accounts next to each other in a large window](screenshots/savings/web.png)
 
 - The largest number is what is **free**, because that is what decides whether something is affordable. The bar shows
   the share that is in goals.
@@ -56,16 +58,35 @@ stays. What changes is that nobody has to maintain the table and its formulas an
 - Both are in sections: “Together” first, then one per person.
 - “Balances from Dec 1” says how current everything is. After five weeks, it stands out. There is no notification.
 
+### Changing amounts
+
+![Changing one goal in all accounts, one account with all goals, and an entry from the history](screenshots/savings/amounts.png)
+
+Every amount can be typed over, as in a spreadsheet. There are two views of the same table:
+
+- **On a goal, “Where it is”:** one row of the table, the goal in all accounts.
+- **On an account, “What it is for”:** one column, the account with all goals.
+
+Tapping an amount opens it with the cursor in that field. All others are fields as well, so one sheet is enough to correct an
+amount, to move money (less in one field, more in another) or to free it up (less, or empty). Next to each field is what is
+still free, updated while typing. More than that cannot be saved. Balances stay as they are.
+
+What is saved are the differences, as one entry in the history. **The entries in the history can be changed, too:** each
+amount, typed-in balances, a note, or the whole entry deleted. Only money that was used since cannot be taken away this way:
+the later entry has to be changed first.
+
 ### Monthly update
 
 ![Typing in balances, sharing out what is new, and the result](screenshots/savings/update.png)
 
 The most frequent task, so it is one run without detours:
 
-1. **Type in balances.** All accounts on one page, prefilled, only change what differs. Fields can calculate (`5200+350`).
+1. **Type in balances.** All accounts on one page, prefilled, only change what differs. Fields can calculate (`5200+350`). Number pads have no plus, so there is one above the keyboard.
 2. **Where did it go?** Only if an account has less than before, see “When money is missing”.
 3. **Share out free money.** Only if there is more than before. Suggested is what each goal needs this month, less what
-   it already got. All amounts can be changed. Closing the sheet leaves the money free.
+   it already got. All amounts can be changed. The balances are saved already, so closing the sheet leaves the money free.
+
+If nothing has changed, one tap says so, and the date moves on.
 
 Interest needs no special case: it raises the balance and is free until someone uses it.
 
@@ -74,34 +95,36 @@ Interest needs no special case: it raises the balance and is free until someone 
 ![A goal, paying one of its bills, and the goal afterwards](screenshots/savings/goal.png)
 
 - **Add money:** type an amount or tap “this month” or “the rest”. The app chooses the account; if it does not have enough
-  that is free, the rest comes from the next one. “New money” is for a transfer that just arrived: the balance goes up as well.
+  that is free, the rest comes from the next one. Tapping an account puts it first. “New money” is for a transfer that just arrived: the balance goes up as well.
 - **Pay from it:** the money leaves the account and the goal, but still counts as progress (the light part of the bar).
   If the balance was updated after paying already, a switch says so.
 - **Planned payments:** what the goal will have to pay and when. Its money covers them by date, so it is clear which ones
-  are safe. Tapping one pays it. Without a target of its own, a goal's target is their sum.
+  are safe. “Pay” settles one, tapping it changes or deletes it. Without a target of its own, a goal's target is their sum. For
+  what is paid, the real amount counts.
 - **Pace:** with a date, the goal says how much a month is needed. For planned payments, it is the amount that covers each of
   them in time. Without a date, a fixed monthly amount can be set.
 - Amount and date are both optional. A goal without an amount just collects.
-- **⋮:** edit, free up money, move money to another account or goal, close. Closing frees what is left and keeps the history.
+- **⋮:** edit, change amounts, close. Closing frees what is left and keeps the history. Closed goals are at the end of the
+  overview and can be opened again. A goal that nothing was recorded for is deleted instead.
 
 A **reserve**, e.g. an emergency fund, works the other way around: using it is not progress. The button says “Take money
 out”, and the goal opens again until it is full.
 
 ### When money is missing
 
-![A goal with yearly payments, a balance that dropped, and a shortfall](screenshots/savings/payments-shortfall.png)
+![A balance that dropped, the shortfall on the overview, and settling it](screenshots/savings/shortfall.png)
 
 If a balance drops, the app asks what the money was for: free money, or one of the goals in this account. If free money
 covers it, that is preselected. Otherwise nothing is guessed: “Not sure yet” is always possible, and the overview shows what
 is missing until it is settled. If another account went up in the same update, “Moved to …” is offered as well, and
-the goal's money moves along (not in the prototype).
+the goal's money moves along. From the overview, “Something else” leads to all amounts of the account.
 
 A shortfall never blocks anything. It also occurs when shares lose value, or when two people used the same free money offline.
 
 ### Start
 
-The empty tab leads through it: first the accounts with their balances, then the goals. A new goal asks how much of it is
-already there. There is no import of spreadsheets: they all look different, and typing in a few accounts and goals once takes
+The empty tab starts with the accounts and their balances, then come the goals. A new goal asks how much of it is
+already there, in all accounts that have free money. There is no import of spreadsheets: they all look different, and typing in a few accounts and goals once takes
 less time than checking an import.
 
 ## Rules
@@ -109,9 +132,9 @@ less time than checking an import.
 1. **Never from someone else's account by itself.** The app takes money for a goal from accounts that belong to the same person
    (or to both, for a shared goal), or that already hold money for it. All others can be chosen by hand.
 2. **Nothing is shared out without a tap.** The app only suggests.
-3. **Only what is free can be added to a goal.**
+3. **Only what is free can be added to a goal**, unless it is new money.
 4. Amounts are stored in cents. The overview shows whole euros, details show cents if there are any.
-5. Everything can be undone, also later by deleting it from the history.
+5. Everything can be undone, also later by changing or deleting it in the history.
 
 ## Data model
 
@@ -152,10 +175,11 @@ interface SavingsEntry {       // one thing that happened
   createdBy: string;           // personId
 }
 
-interface SavingsLine {
+interface SavingsLine {        // changes how much of an account is meant for a goal
   accountId: string;
-  goalId?: string;             // missing: free money
-  amount: number;              // cents, positive or negative
+  goalId: string;
+  amount: number;              // cents, into the goal or (negative) out of it
+  external?: boolean;          // the money also came into the account or left it
   paid?: boolean;              // spent on the goal, still counts as progress
   paymentId?: string;
 }
@@ -163,36 +187,37 @@ interface SavingsLine {
 
 | Action | Lines |
 |---|---|
-| Add 100 from free money | goal +100, free −100 |
-| Add 100 of new money | goal +100 |
-| Pay 100 | goal −100 (`paid`) |
-| Pay 100, balance already updated | goal −100 (`paid`), free +100 |
+| Add 100 from free money | +100 |
+| Add 100 of new money | +100 `external` |
+| Pay 100 | −100 `external`, `paid` |
+| Pay 100, balance already updated | −100 `paid` |
+| Take 100 out of a reserve | −100 `external` |
+| Free up 100 | −100 |
+| Move 100 to another account or goal | −100 and +100 |
 | Update a balance | none, only `balances` |
 
-- **In a goal** = sum of its lines. **Balance** = the last typed-in balance plus all lines since. **Free** = balance − in goals.
+- **In a goal** = sum of its lines. **Balance** = the last typed-in balance plus all `external` lines since. **Free** = balance − in goals.
   **Progress** = (in the goal + paid) / target. None of it is stored (ground rule 2 of the
   [specification](specification.md)).
 - **A balance is stored as typed in, not as a difference.** If two people update the same account offline, the same balance
   is entered twice, which does no harm. Two differences would add up.
+- What an entry is called in the history follows from its lines, so it still fits after changing it.
 - An entry is one document, so an action is saved completely or not at all, also offline. No transactions are needed. Undo
   deletes the document.
-- Accounts and goals are closed instead of deleted once there are entries for them.
+- Accounts and goals are closed instead of deleted once there are entries for them. Closed accounts no longer count, and
+  whatever is left in a closed goal (e.g. added offline by someone else) is free.
 
 ## How it fits into Fling
 
 - **Off by default.** `savings` in `activeModules`, turned on per household. The switch says that all members will see all
   amounts. Turning it off hides the tab and keeps the data.
-- **Navigation:** a fifth tab, which is the most a phone has room for. The meal plan would then need a place inside
-  “Recipes”.
+- **Navigation:** a fifth tab, which is the most a phone has room for. The meal plan then needs a place inside “Recipes”.
 - **Who sees it:** all members, as with everything in a household. The invitation says so when the module is on, because
   whoever joins later sees everything too.
-- **Security rules** need no change: the rule for collections of a household already covers new ones.
-- `src/core/paths.ts` needs the three collections, marked as content. Otherwise, a household with only savings
-  counts as empty and is discarded when joining another one.
-- **Privacy policy:** amounts, accounts and goals are a new kind of data. The policy has to name them, in both languages, and
-  still say that the developer can technically access them.
+- **Security rules:** the rule for collections of a household covers these, too. Guests of a shared list see nothing of them.
 - **Assistants, widget, notifications and links** get nothing from this module.
-- The logic (balances, coverage, pace, sharing out) is pure and belongs in `src/modules/savings/` with unit tests.
+- **Code:** `src/modules/savings/`. `ledger.ts` has the rules and computes everything, without Firestore or UI. `api.ts` is the
+  only file that writes.
 
 ## Not part of it
 
@@ -204,18 +229,6 @@ interface SavingsLine {
 - Share prices, returns, interest forecasts
 - More than one currency. It starts with euros
 
-## Steps
+## Later, if it is missed
 
-1. **Replace the spreadsheet:** accounts, goals with planned payments and reserves, adding, paying, updating balances,
-   shortfalls, history, undo. Success: the spreadsheet is no longer opened.
-2. **Plan ahead:** pace per goal and suggestions for sharing out. Success: a monthly update takes less than two minutes.
-3. **Only if it is missed:** progress over time as a chart, a monthly reminder, hiding amounts, export.
-
-## Decisions
-
-| Question | Suggestion |
-|---|---|
-| May all members see all accounts and goals? | Yes. Anything else needs other rules and a different data model, so it has to be decided before step 1 |
-| Is a fifth tab all right, and the meal plan inside “Recipes” later? | Yes |
-| Are shares an account? | Yes, with their current value. Otherwise goals saved for in shares look much further away than they are |
-| For all households, or only our own at first? | For all, turned off by default |
+Progress over time as a chart, a monthly reminder, hiding amounts, export.

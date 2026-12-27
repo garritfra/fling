@@ -15,6 +15,7 @@ import { loadLanguage, useI18n } from '../i18n';
 import { LegacyImportProvider } from '../legacy/LegacyImport';
 import type { SessionStatus } from '../lib/session';
 import { useRecipes } from '../modules/recipes/api';
+import { useSavingsAccounts, useSavingsEntries, useSavingsGoals } from '../modules/savings/api';
 import { useShoppingItems } from '../modules/shopping/api';
 import { useLayout } from '../ui/layout';
 import { MessageHost } from '../ui/messages';
@@ -48,7 +49,13 @@ function Preload() {
   const [startedWith, setStartedWith] = useState<string | null>();
   // Derived state: update while rendering instead of in an effect.
   if (startedWith === undefined && (household || status !== 'loading')) setStartedWith(household?.id ?? null);
-  return household && household.id === startedWith ? <HouseholdData householdId={household.id} /> : null;
+  if (!household || household.id !== startedWith) return null;
+  return (
+    <>
+      <HouseholdData householdId={household.id} />
+      {household.activeModules.includes('savings') && <SavingsData householdId={household.id} />}
+    </>
+  );
 }
 
 function HouseholdData({ householdId }: { householdId: string }) {
@@ -59,6 +66,13 @@ function HouseholdData({ householdId }: { householdId: string }) {
   useLists(householdId);
   useShoppingItems(householdId);
   useRecipes(householdId);
+  return null;
+}
+
+function SavingsData({ householdId }: { householdId: string }) {
+  useSavingsAccounts(householdId);
+  useSavingsGoals(householdId);
+  useSavingsEntries(householdId);
   return null;
 }
 
@@ -115,6 +129,8 @@ function RootNavigator() {
             <Stack.Screen name="recipe-shopping" options={{ title: t('nav.toShoppingList') }} />
             {/* In cook mode, swiping moves between steps instead of going back. */}
             <Stack.Screen name="cook/[id]" options={{ headerShown: false, gestureEnabled: false, contentStyle: fullWidth }} />
+            <Stack.Screen name="savings-goal/[id]" options={{ title: t('nav.savingsGoal') }} />
+            <Stack.Screen name="savings-account/[id]" options={{ title: t('nav.savingsAccount') }} />
             <Stack.Screen name="settings" options={{ title: t('nav.settings') }} />
             <Stack.Screen name="delete-account" options={{ title: t('account.delete') }} />
             <Stack.Screen name="shared-recipe/[id]" options={{ title: t('nav.sharedRecipe') }} />

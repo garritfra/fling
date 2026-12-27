@@ -80,6 +80,9 @@ households/{householdId}
   checklistItems/{itemId}
   recipes/{recipeId}
   recipeDrafts/{draftId}
+  savingsAccounts/{accountId}      // see savings.md
+  savingsGoals/{goalId}
+  savingsEntries/{entryId}
   mealPlanEntries/{entryId}
   private/integration
 invites/{code}                   // the ID is a short code or the long token of a link
@@ -109,7 +112,7 @@ interface Household {
   name: string;
   memberUids: string[];        // access, basis of the security rules
   adminUids?: string[];        // who may remove members and appoint admins (see 6.1)
-  activeModules: string[];     // e.g. ['shopping', 'recipes', 'mealplan']
+  activeModules: string[];     // e.g. ['shopping', 'recipes', 'savings']
   labelsSeeded?: boolean;      // the initial state of labels and shops is in place (see 6.2)
   deletedAt?: Timestamp;       // set when the last member leaves, until a Cloud Function deletes the household
   createdAt: Timestamp;
@@ -616,6 +619,12 @@ things work without opening the app.
 
 ![Entries that were just checked off, adding from the home screen, switching lists, and dark mode](screenshots/widget.png)
 
+### 6.11 Savings
+
+Which money in the household's accounts is meant for what: progress of goals, what is still free, and planned payments. All
+of it, including the data model, is described in [savings.md](savings.md). It is off by default, because all members see all
+amounts.
+
 ## 7. Recipe format
 
 ### Contract
@@ -718,12 +727,13 @@ The core only comprises sign-in, household, people, the item catalog with labels
 
 ### Navigation
 
-Four tabs:
+Four tabs, and a fifth one with “Savings”. A phone has no room for more, so the meal plan will need a place inside “Recipes”:
 
 | Tab | Content |
 |---|---|
 | Lists | Shopping list with the chip bar of shops, which are edited from there (see 6.2); the other lists (see 6.9) |
 | Recipes | Recipe collection with search, form, cooking mode and adding to the shopping list (see 6.3) |
+| Savings | Only if it is turned on: goals, accounts and what is free (see 6.11) |
 | Items | Catalog and label management (see 6.5) |
 | Household | Create, switch and leave households, people, invitation, turn modules on and off, language (see 6.1) |
 
@@ -761,7 +771,7 @@ Each step is only done when its success criterion is met in everyday life.
    - Scope: photo and text parsing, automatic meal plan
    - Success: A plan from “4 dishes, high in fiber” is accepted and cooked.
 5. **More modules**
-   - Scope: finances, notes, plants
+   - Scope: savings (done, see 6.11), finances, notes, plants
    - Success: to be defined for each as needed
 
 ## 12. Open questions

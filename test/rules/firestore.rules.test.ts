@@ -77,6 +77,17 @@ describe('Household', () => {
     await assertSucceeds(setDoc(doc(as('garrit'), 'households/h1/checklistItems/c1'), { checklistId: 'todo', text: 'x' }));
   });
 
+  it('only members can read and write its savings', async () => {
+    for (const name of ['savingsAccounts', 'savingsGoals', 'savingsEntries']) {
+      const path = `households/h1/${name}/s1`;
+      await assertSucceeds(setDoc(doc(as('garrit'), path), { name: 'x' }));
+      await assertSucceeds(getDoc(doc(as('garrit'), path)));
+      await assertFails(getDoc(doc(as('mallory'), path)));
+      await assertFails(getDocs(collection(as('mallory'), `households/h1/${name}`)));
+      await assertFails(setDoc(doc(as('mallory'), path), { name: 'y' }));
+    }
+  });
+
   it('non-members have no access', async () => {
     await assertFails(getDoc(doc(as('mallory'), 'households/h1')));
     await assertFails(getDoc(doc(as('mallory'), 'households/h1/shoppingItems/i1')));
@@ -699,7 +710,7 @@ describe('Lists shared by link', () => {
   it('give access to nothing else in the household', async () => {
     await assertSucceeds(joinList('tom'));
     const db = as('tom');
-    for (const path of ['households/h1', 'households/h1/people/p1', 'households/h1/shoppingItems/i1', 'households/h1/checklists/private', item('private')]) {
+    for (const path of ['households/h1', 'households/h1/people/p1', 'households/h1/shoppingItems/i1', 'households/h1/savingsEntries/s1', 'households/h1/checklists/private', item('private')]) {
       await assertFails(getDoc(doc(db, path)));
     }
     await assertFails(entries('tom', 'private'));

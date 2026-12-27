@@ -7,7 +7,7 @@ Change both languages together. Only headings, paragraphs, lists, **bold** and [
 
 Last updated: December 27, 2026
 
-Fling is a shared shopping list and recipe book. It stores what you enter so that your household can see it on all of its devices. Fling has no ads and no usage analytics, and your data is not sold.
+Fling is a shared shopping list, recipe book and overview of your savings. It stores what you enter so that your household can see it on all of its devices. Fling has no ads and no usage analytics, and your data is not sold.
 
 This policy applies to the Fling app for Android and to the web app at [fling-list.web.app](https://fling-list.web.app).
 
@@ -19,7 +19,7 @@ Garrit Franke is the developer of Fling and responsible for your data. For quest
 
 - **Account:** your email address and name. If you sign in with Google, Fling receives them from your Google account, along with the address of your profile picture. If you use a password, only a protected form of it is stored, which nobody can read.
 - **Household:** its name, its members and guests with their names, and invitations. An invitation contains the name of the household and of the person who invites.
-- **Content:** items, labels, shops, the shopping list, other lists such as to-dos, and recipes, including your notes on entries and who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page.
+- **Content:** items, labels, shops, the shopping list, other lists such as to-dos, recipes, and savings, including your notes on entries and who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page. Savings are optional: the names of accounts and goals, balances, amounts and planned payments, as you type them in. Fling has no connection to your bank and does not need account numbers.
 - **Shared lists:** if you use a list that someone shared with you by link, the name you enter or the one from your account, what you add and check off, and when. Without an account, Fling creates a random identifier for this instead, which contains no email address.
 - **Notifications:** if you allow them, an identifier of your device and your language, so that messages can reach it.
 - **Feedback:** what you write, the version of the app, and your device and its system or your browser. If you send the link of a recipe page that could not be imported, the link and the error are stored. Your email address and account are only added if you allow a reply.
@@ -35,7 +35,7 @@ If the Android app crashes or runs into an unexpected error, it sends a report t
 
 ## Who can see your data
 
-- **Your household:** all members see the content of the household and the names of the people in it. Only share invitations with people you trust.
+- **Your household:** all members see the content of the household and the names of the people in it. That includes all savings, if you use them. Only share invitations with people you trust.
 - **Everyone on a shared list:** if you share a list with a link, everyone who has the link can join and use this list, without an account. They see its entries and the names of everyone using it, including the members of your household, but nothing else of your household. Before joining, the link shows the name of the list, your name and the names of those who joined without an account.
 - **Everyone with a link:** if you share a recipe with a link, everyone who has the link can see the recipe with your note, without an account. The page does not say who shared it. The link of an invitation shows your name and the name of the household to everyone who opens it. Search engines are asked not to list these pages.
 - **The developer:** can technically access stored data, and only does so to run Fling, fix problems, read feedback or answer your requests. The content is not end-to-end encrypted.
@@ -100,7 +100,7 @@ If Fling changes how it handles data, this policy is updated along with it. All 
 
 Zuletzt aktualisiert: 27. Dezember 2026
 
-Fling ist eine gemeinsame Einkaufsliste mit Rezeptbuch. Es speichert, was du eingibst, damit dein Haushalt es auf allen Geräten sehen kann. Fling enthält keine Werbung und keine Nutzungsanalyse, und deine Daten werden nicht verkauft.
+Fling ist eine gemeinsame Einkaufsliste mit Rezeptbuch und Überblick über euer Erspartes. Es speichert, was du eingibst, damit dein Haushalt es auf allen Geräten sehen kann. Fling enthält keine Werbung und keine Nutzungsanalyse, und deine Daten werden nicht verkauft.
 
 Diese Erklärung gilt für die Android-App Fling und für die Web-App unter [fling-list.web.app](https://fling-list.web.app).
 
@@ -112,7 +112,7 @@ Garrit Franke entwickelt Fling und ist für deine Daten verantwortlich. Bei Frag
 
 - **Konto:** deine E-Mail-Adresse und dein Name. Wenn du dich mit Google anmeldest, erhält Fling beides aus deinem Google-Konto, zusammen mit der Adresse deines Profilbilds. Wenn du ein Passwort verwendest, wird es nur in geschützter Form gespeichert, die niemand lesen kann.
 - **Haushalt:** sein Name, Mitglieder und Gäste mit ihren Namen sowie Einladungen. Eine Einladung enthält den Namen des Haushalts und der Person, die einlädt.
-- **Inhalte:** Artikel, Labels, Läden, die Einkaufsliste, andere Listen wie Aufgaben und Rezepte, auch deine Notizen zu Einträgen und wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert.
+- **Inhalte:** Artikel, Labels, Läden, die Einkaufsliste, andere Listen wie Aufgaben, Rezepte und Erspartes, auch deine Notizen zu Einträgen und wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert. Erspartes ist freiwillig: die Namen von Konten und Zielen, Kontostände, Beträge und geplante Zahlungen, so wie du sie eingibst. Fling hat keine Verbindung zu deiner Bank und braucht keine Kontonummern.
 - **Geteilte Listen:** wenn du eine Liste nutzt, die jemand per Link mit dir geteilt hat, der Name, den du eingibst, oder der aus deinem Konto, was du hinzufügst und abhakst, und wann. Ohne Konto erzeugt Fling dafür stattdessen eine zufällige Kennung, die keine E-Mail-Adresse enthält.
 - **Benachrichtigungen:** wenn du sie erlaubst, eine Kennung deines Geräts und deine Sprache, damit Nachrichten ankommen.
 - **Feedback:** was du schreibst, die Version der App sowie dein Gerät und dessen System oder dein Browser. Wenn du den Link einer Rezeptseite sendest, die sich nicht importieren ließ, werden der Link und der Fehler gespeichert. Deine E-Mail-Adresse und dein Konto kommen nur dazu, wenn du eine Antwort erlaubst.
@@ -128,7 +128,7 @@ Wenn die Android-App abstürzt oder ein unerwarteter Fehler auftritt, sendet sie
 
 ## Wer deine Daten sehen kann
 
-- **Dein Haushalt:** Alle Mitglieder sehen die Inhalte des Haushalts und die Namen der Personen darin. Gib Einladungen nur an Menschen weiter, denen du vertraust.
+- **Dein Haushalt:** Alle Mitglieder sehen die Inhalte des Haushalts und die Namen der Personen darin. Dazu gehört auch alles Ersparte, wenn ihr das nutzt. Gib Einladungen nur an Menschen weiter, denen du vertraust.
 - **Alle auf einer geteilten Liste:** Wenn du eine Liste mit einem Link teilst, können alle, die den Link haben, beitreten und diese Liste nutzen, auch ohne Konto. Sie sehen ihre Einträge und die Namen aller, die sie nutzen, auch die der Mitglieder deines Haushalts, aber sonst nichts aus deinem Haushalt. Vor dem Beitreten zeigt der Link den Namen der Liste, deinen Namen und die Namen derer, die ohne Konto beigetreten sind.
 - **Alle mit einem Link:** Wenn du ein Rezept mit einem Link teilst, können alle, die den Link haben, das Rezept mit deiner Notiz sehen, auch ohne Konto. Wer es geteilt hat, steht nicht auf der Seite. Der Link einer Einladung zeigt allen, die ihn öffnen, deinen Namen und den Namen des Haushalts. Suchmaschinen werden gebeten, diese Seiten nicht aufzunehmen.
 - **Der Entwickler:** kann technisch auf gespeicherte Daten zugreifen und tut das nur, um Fling zu betreiben, Probleme zu beheben, Feedback zu lesen oder deine Anfragen zu beantworten. Die Inhalte sind nicht Ende-zu-Ende-verschlüsselt.
