@@ -1,5 +1,5 @@
 import { Timestamp, doc, query, setDoc, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
-import { Recipe, RecipeDraft, type Ingredient, type RecipeDraftSource, type SchemaOrgRecipe, type SharedRecipe, type WithId } from '../../../schema';
+import { Recipe, RecipeDraft, type Ingredient, type RecipeDraftSource, type SchemaOrgRecipe, type SharedRecipe, type ShoppingSource, type WithId } from '../../../schema';
 import { createIngredient, deleteIngredients, ingredientWrites, newIngredientId } from '../../catalog/api';
 import { db, fireAndForget, writeAll, type Batch } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
@@ -143,21 +143,22 @@ export function deleteRecipes(householdId: string, recipes: WithId<Recipe>[]): U
 /**
  * Adds the selected ingredients of recipes to the shopping list, one entry per ingredient and recipe.
  * They are only combined when the list is displayed. Returns the item id of every candidate, in order.
+ * `source`: where the entries come from if not from the recipe itself, e.g. an entry of the meal plan.
  */
 export function addCandidatesToShoppingList(
   householdId: string,
-  selection: { recipeId: string; candidates: ShoppingCandidate[] }[],
+  selection: { recipeId: string; candidates: ShoppingCandidate[]; source?: ShoppingSource }[],
   personId: string,
 ): string[] {
   // Items that no longer exist (deleted) are created again here, once per name.
   const itemFor = oncePerName((name) => createIngredient(householdId, name));
-  return selection.flatMap(({ recipeId, candidates }) => {
+  return selection.flatMap(({ recipeId, candidates, source }) => {
     const items = candidates.map((candidate) => ({
       ingredientId: candidate.ingredientId ?? itemFor(candidate.name),
       amount: candidate.amount,
       unit: candidate.unit,
     }));
-    if (items.length > 0) addShoppingItems(householdId, items, { type: 'recipe', recipeId }, personId);
+    if (items.length > 0) addShoppingItems(householdId, items, source ?? { type: 'recipe', recipeId }, personId);
     return items.map((item) => item.ingredientId);
   });
 }

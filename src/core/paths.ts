@@ -21,6 +21,9 @@ const collections = {
   checklistItems: true,
   recipes: true,
   recipeDrafts: true,
+  mealPlanEntries: true,
+  mealPlanDays: true,
+  mealPlanRecipes: true,
 } as const satisfies Record<string, boolean>;
 
 export type CollectionName = keyof typeof collections;

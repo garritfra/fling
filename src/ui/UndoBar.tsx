@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '../i18n';
@@ -10,6 +11,32 @@ const DURATION_MS = 10_000;
 /** Clears the tab bar and the buttons at the bottom of the screens. */
 const BOTTOM = 88;
 
+let lift = 0;
+const liftListeners = new Set<() => void>();
+
+function setLift(height: number): void {
+  lift = height;
+  liftListeners.forEach((listener) => listener());
+}
+
+function subscribeToLift(listener: () => void): () => void {
+  liftListeners.add(listener);
+  return () => liftListeners.delete(listener);
+}
+
+/**
+ * For a tab with buttons above the tab bar: while it is open, the bar is shown this much higher,
+ * so that it does not cover them.
+ */
+export function useUndoBarLift(height: number): void {
+  useFocusEffect(
+    useCallback(() => {
+      setLift(height);
+      return () => setLift(0);
+    }, [height]),
+  );
+}
+
 /**
  * Says what was just done and offers to undo it (`offerUndo`). Shown once above all screens. A sheet
  * covers that one, so sheets in which something can be undone show their own with `inline`.
@@ -19,6 +46,7 @@ export function UndoBar({ inline = false }: { inline?: boolean }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const offer = useSyncExternalStore(subscribeToUndo, currentUndo);
+  const lifted = useSyncExternalStore(subscribeToLift, () => lift);
   const id = offer?.id;
   const message = offer?.message;
 
@@ -46,7 +74,7 @@ export function UndoBar({ inline = false }: { inline?: boolean }) {
   if (!offer) return null;
   return (
     <View
-      style={inline ? styles.inline : [styles.floating, { bottom: insets.bottom + BOTTOM }]}
+      style={inline ? styles.inline : [styles.floating, { bottom: insets.bottom + BOTTOM + lifted }]}
       pointerEvents="box-none"
     >
       <View style={styles.bar} accessibilityLiveRegion="polite">
