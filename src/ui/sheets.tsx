@@ -244,6 +244,8 @@ export function MoreButton({ label, onPress }: { label: string; onPress: () => v
 interface NameProps {
   title: string;
   value: string;
+  /** See `SheetPage`. */
+  docked?: boolean;
   onSave: (name: string) => void;
   onBack?: () => void;
   onClose: () => void;
@@ -259,7 +261,7 @@ export function NameSheet(props: NameProps) {
 }
 
 /** What is inside a `NameSheet`, as a step of another sheet. */
-export function NamePage({ title, value, onSave, onBack, onClose }: NameProps) {
+export function NamePage({ title, value, docked, onSave, onBack, onClose }: NameProps) {
   const { t } = useI18n();
   const [text, setText] = useState(value);
   const name = text.trim();
@@ -272,6 +274,7 @@ export function NamePage({ title, value, onSave, onBack, onClose }: NameProps) {
   return (
     <SheetPage
       title={title}
+      docked={docked}
       onBack={onBack}
       onClose={onClose}
       footer={<Button title={t('common.save')} disabled={!name} onPress={save} />}

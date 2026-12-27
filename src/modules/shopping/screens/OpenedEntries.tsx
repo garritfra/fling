@@ -8,10 +8,11 @@ import { parseAmount } from '../../../lib/parseIngredientLine';
 import { formatAmount } from '../../../lib/units';
 import { Card, CommitInput, Section as FormSection } from '../../../ui/components';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
-import { setShoppingItemAmount } from '../api';
+import { setShoppingItemAmount, setShoppingItemNote } from '../api';
 import type { ShoppingGroup } from '../grouping';
+import { NoteInput } from './NoteInput';
 
-/** The entries of an item in its sheet: amounts, where they come from, removing single ones. */
+/** The entries of an item in its sheet: amounts, notes, where they come from, removing single ones. */
 export function OpenedEntries({
   group,
   done,
@@ -51,6 +52,7 @@ export function OpenedEntries({
               item={item}
               {...origin(item.source, item.createdBy)}
               onChangeAmount={(amount, unit) => setShoppingItemAmount(household.id, item.id, amount, unit)}
+              onChangeNote={(note) => setShoppingItemNote(household.id, item.id, note)}
               onOpenRecipe={
                 recipeId && recipeExists
                   ? () => {
@@ -69,12 +71,13 @@ export function OpenedEntries({
   );
 }
 
-/** An entry of the item: editable amount, where it comes from (a link for recipes), delete. */
+/** An entry of the item: editable amount and note, where it comes from (a link for recipes), delete. */
 function EntryRow({
   item,
   title,
   detail,
   onChangeAmount,
+  onChangeNote,
   onOpenRecipe,
   onDelete,
 }: {
@@ -82,6 +85,7 @@ function EntryRow({
   title: string;
   detail?: string;
   onChangeAmount: (amount?: number, unit?: Unit) => void;
+  onChangeNote: (note: string) => void;
   onOpenRecipe?: () => void;
   onDelete?: () => void;
 }) {
@@ -98,47 +102,51 @@ function EntryRow({
   }
 
   return (
-    <View style={styles.source}>
-      <CommitInput
-        style={styles.entryAmount}
-        value={stored}
-        onCommit={commit}
-        allowEmpty
-        placeholder={t('shopping.amount')}
-        accessibilityLabel={t('shopping.amountOf')}
-      />
-      <Pressable
-        style={styles.origin}
-        accessibilityRole={onOpenRecipe ? 'link' : undefined}
-        disabled={!onOpenRecipe}
-        onPress={onOpenRecipe}
-      >
-        <View style={styles.originText}>
-          <Text style={styles.originTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          {detail && <Text style={styles.originDetail}>{detail}</Text>}
-        </View>
-        {onOpenRecipe && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
-      </Pressable>
-      {onDelete && (
+    <View style={styles.entry}>
+      <View style={styles.source}>
+        <CommitInput
+          style={styles.entryAmount}
+          value={stored}
+          onCommit={commit}
+          allowEmpty
+          placeholder={t('shopping.amount')}
+          accessibilityLabel={t('shopping.amountOf')}
+        />
         <Pressable
-          style={styles.entryDelete}
-          accessibilityRole="button"
-          accessibilityLabel={t('shopping.deleteEntry')}
-          onPress={onDelete}
+          style={styles.origin}
+          accessibilityRole={onOpenRecipe ? 'link' : undefined}
+          disabled={!onOpenRecipe}
+          onPress={onOpenRecipe}
         >
-          {/* Muted: red is for removing the item from the list as a whole. */}
-          <Ionicons name="trash-outline" size={20} color={colors.muted} />
+          <View style={styles.originText}>
+            <Text style={styles.originTitle} numberOfLines={1}>
+              {title}
+            </Text>
+            {detail && <Text style={styles.originDetail}>{detail}</Text>}
+          </View>
+          {onOpenRecipe && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
         </Pressable>
-      )}
+        {onDelete && (
+          <Pressable
+            style={styles.entryDelete}
+            accessibilityRole="button"
+            accessibilityLabel={t('shopping.deleteEntry')}
+            onPress={onDelete}
+          >
+            {/* Muted: red is for removing the item from the list as a whole. */}
+            <Ionicons name="trash-outline" size={20} color={colors.muted} />
+          </Pressable>
+        )}
+      </View>
+      <NoteInput value={item.note} onChange={onChangeNote} />
     </View>
   );
 }
 
 const useStyles = createStyles((colors) => ({
   entryDelete: { width: 48, height: 48, marginRight: -spacing.m, alignItems: 'center', justifyContent: 'center' },
-  source: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, padding: spacing.s, paddingRight: spacing.l },
+  entry: { padding: spacing.s, gap: spacing.s },
+  source: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingRight: spacing.s },
   entryAmount: { width: 104, paddingVertical: spacing.s },
   origin: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.s, minHeight: 48 },
   originText: { flex: 1 },

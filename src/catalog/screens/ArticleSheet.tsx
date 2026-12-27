@@ -7,6 +7,7 @@ import { useInstant } from '../../core/useInstant';
 import { compareText, useI18n } from '../../i18n';
 import { labelsInDefaultOrder } from '../../lib/lists';
 import { offerUndo } from '../../lib/undo';
+import { MovePage } from '../../modules/checklists/screens/MoveSheet';
 import { useRecipes } from '../../modules/recipes/api';
 import { recipesUsing } from '../../modules/recipes/resolve';
 import { deleteShoppingItems, reassignShoppingItems, setChecked, useShoppingItems } from '../../modules/shopping/api';
@@ -20,7 +21,7 @@ import { AliasesPage, ChooseItemPage, LabelsPage, MergePage, RenamePage } from '
 import { setIngredientLabel, updateIngredient, useIngredients, useLabels, useLists } from '../api';
 import { NewLabelInput } from './NewLabelInput';
 
-type Step = 'item' | 'labels' | 'aliases' | 'menu' | 'rename' | 'merge' | 'reassign';
+type Step = 'item' | 'labels' | 'aliases' | 'menu' | 'rename' | 'merge' | 'reassign' | 'move' | 'newList';
 
 /** Where the back button leads. */
 const PREVIOUS: Record<Step, Step> = {
@@ -31,6 +32,8 @@ const PREVIOUS: Record<Step, Step> = {
   rename: 'menu',
   merge: 'menu',
   reassign: 'menu',
+  move: 'menu',
+  newList: 'move',
 };
 
 /**
@@ -144,6 +147,17 @@ export function ArticleSheet({
             }}
           />
         );
+      case 'move':
+      case 'newList':
+        return (
+          <MovePage
+            {...page}
+            source={{ type: 'shopping', items: entries }}
+            creating={step === 'newList'}
+            onCreate={() => setStep('newList')}
+            onMoved={finish}
+          />
+        );
       case 'menu':
         return (
           <SheetPage {...page} title={item.name}>
@@ -159,6 +173,12 @@ export function ArticleSheet({
                         icon: 'swap-horizontal-outline',
                         chevron: true,
                         onPress: () => setStep('reassign'),
+                      },
+                      {
+                        title: t('move.toList'),
+                        icon: 'arrow-forward-circle-outline',
+                        chevron: true,
+                        onPress: () => setStep('move'),
                       },
                       {
                         title: t('shopping.removeFromList'),

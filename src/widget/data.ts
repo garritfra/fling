@@ -3,6 +3,7 @@ import { t } from '../i18n/core';
 import { dayOf, shortDay } from '../lib/days';
 import { ALL_LIST_ID, listLabelIds } from '../lib/lists';
 import { screenPath } from '../lib/links';
+import { withNote } from '../lib/note';
 import { sortLists, splitEntries } from '../modules/checklists/entries';
 import { buildListView, formatTotals } from '../modules/shopping/grouping';
 
@@ -35,6 +36,7 @@ export interface WidgetList {
 export interface WidgetEntry {
   /** On the shopping list the ID of the item, because all of its entries are one row. */
   id: string;
+  /** With the note in parentheses. */
   text: string;
   /** At the end of the row. On the other lists, the due date. */
   amount?: string;
@@ -85,7 +87,7 @@ export function widgetData(source: WidgetSource): WidgetData {
           screenPath({ type: 'list', id }),
           splitEntries(source.checklistItems, id).open.map((entry) => ({
             id: entry.id,
-            text: entry.text,
+            text: withNote(entry.text, entry.note),
             // Not "Today": nobody knows when this is looked at.
             ...(entry.dueOn ? { amount: shortDay(entry.dueOn, today) } : {}),
           })),
@@ -101,8 +103,8 @@ export function widgetData(source: WidgetSource): WidgetData {
 function shoppingEntries({ shoppingItems, ingredients, labels, shops }: WidgetSource): WidgetEntry[] {
   const all = shops.find((shop) => shop.id === ALL_LIST_ID);
   const { sections, unlabeled } = buildListView(shoppingItems, ingredients, labels, listLabelIds(ALL_LIST_ID, all, labels));
-  return [...sections.flatMap((section) => section.groups), ...unlabeled].map(({ ingredientId, name, totals }) => {
+  return [...sections.flatMap((section) => section.groups), ...unlabeled].map(({ ingredientId, name, totals, notes }) => {
     const amount = formatTotals(totals);
-    return { id: ingredientId, text: name, ...(amount ? { amount } : {}) };
+    return { id: ingredientId, text: withNote(name, notes.join(', ')), ...(amount ? { amount } : {}) };
   });
 }

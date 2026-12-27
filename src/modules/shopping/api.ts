@@ -27,6 +27,10 @@ export interface NewShoppingItem {
   /** In the base unit (g, ml). */
   amount?: number;
   unit?: Unit;
+  note?: string;
+  /** Only if it is done already, because it comes from another list. */
+  checkedAt?: ShoppingItem['checkedAt'];
+  checkedBy?: string;
 }
 
 /** One entry per source. Entries are only combined for display. */
@@ -38,8 +42,8 @@ export function addShoppingItems(
 ): Undo {
   const batch = writeBatch(db);
   const createdAt = Timestamp.now();
-  const refs = items.map(({ id, ...item }) => {
-    const entry: ShoppingItem = { ...item, source, createdAt, createdBy, checkedAt: null };
+  const refs = items.map(({ id, checkedAt = null, ...item }) => {
+    const entry: ShoppingItem = { ...item, source, createdAt, createdBy, checkedAt };
     const ref = id ? doc(itemsCollection(householdId), id) : doc(itemsCollection(householdId));
     batch.set(ref, entry);
     return ref;
@@ -69,6 +73,11 @@ export function setShoppingItemAmount(householdId: string, itemId: string, amoun
       amount === undefined ? { amount: deleteField(), unit: deleteField() } : { amount, unit: unit ?? 'stk' },
     ),
   );
+}
+
+/** Empty text removes the note. */
+export function setShoppingItemNote(householdId: string, itemId: string, note: string): void {
+  fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { note: note || deleteField() }));
 }
 
 export function deleteShoppingItems(householdId: string, items: WithId<ShoppingItem>[]): Undo {

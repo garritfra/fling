@@ -10,6 +10,8 @@ data class ShoppingEntry(
   val name: String,
   /** Amount with its unit, for example "2 l". Missing if no amount was given. */
   val amount: String?,
+  /** What to look out for when buying it, for example "lactose-free". Missing if there is no note. */
+  val note: String?,
   /** Labels the household sorts the item under, for example "Dairy". */
   val labels: List<String>,
 )

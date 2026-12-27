@@ -193,8 +193,9 @@ service cloud.firestore {
         allow read: if isGuest(resource.data.checklistId);
         // Also brings back an own entry with "Undo".
         allow create: if isGuest(request.resource.data.checklistId)
-          && request.resource.data.keys().hasOnly(['checklistId', 'text', 'dueOn', 'checkedAt', 'checkedBy', 'createdAt', 'createdBy', 'restored'])
+          && request.resource.data.keys().hasOnly(['checklistId', 'text', 'note', 'dueOn', 'checkedAt', 'checkedBy', 'createdAt', 'createdBy', 'restored'])
           && isEntryText(request.resource.data.text)
+          && isText(request.resource.data, 'note', 2000)
           && isDueDate(request.resource.data)
           && request.resource.data.createdAt is timestamp
           && request.resource.data.createdBy == ownId(request.resource.data.checklistId);
@@ -203,8 +204,9 @@ service cloud.firestore {
                 && keepsDueDate()
                 && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['checkedBy'])
                     || request.resource.data.checkedBy == ownId(resource.data.checklistId)))
-              || (onlyChanges(['text', 'dueOn'])
+              || (onlyChanges(['text', 'note', 'dueOn'])
                 && isEntryText(request.resource.data.text)
+                && isText(request.resource.data, 'note', 2000)
                 && isDueDate(request.resource.data)
                 && resource.data.createdBy == ownId(resource.data.checklistId)));
         allow delete: if isGuest(resource.data.checklistId) && resource.data.createdBy == ownId(resource.data.checklistId);

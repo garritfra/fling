@@ -38,6 +38,7 @@ export const CheckRow = memo(function CheckRow({
   detail,
   detailTone,
   amount = '',
+  note = '',
   done,
   unread,
   onCheck,
@@ -50,10 +51,12 @@ export const CheckRow = memo(function CheckRow({
   /** The key of the row in the selection. */
   selectionKey: string;
   name: string;
-  /** Below the name. */
+  /** Below the name and the note. */
   detail?: string;
   detailTone?: 'accent' | 'danger';
   amount?: string;
+  /** Below the name. The sheet of the entry shows all of a long one. */
+  note?: string;
   done: boolean;
   unread: boolean;
   onCheck: (id: string, checked: boolean) => void;
@@ -68,13 +71,13 @@ export const CheckRow = memo(function CheckRow({
   const styles = useStyles();
   // The check mark reacts to the tap itself. The row moves to its new section once the change is stored.
   const [checked, setCheckedNow] = useInstant(done);
-
-  const texts = (crossedOut: boolean) => (
-    <View style={styles.texts}>
-      <Text style={[styles.name, crossedOut && styles.doneText]}>{name}</Text>
-      {!!detail && <Text style={[styles.detail, !crossedOut && detailTone && styles[detailTone]]}>{detail}</Text>}
-    </View>
+  const noteText = note !== '' && (
+    <Text style={styles.note} numberOfLines={3}>
+      {note}
+    </Text>
   );
+  const detailText = (crossedOut: boolean) =>
+    !!detail && <Text style={[styles.detail, !crossedOut && detailTone && styles[detailTone]]}>{detail}</Text>;
 
   if (selected !== undefined) {
     return (
@@ -86,8 +89,12 @@ export const CheckRow = memo(function CheckRow({
       >
         <SelectionMark selected={selected} />
         <View style={styles.rowText}>
-          {texts(done)}
-          <Text style={styles.amount}>{amount}</Text>
+          <View style={styles.line}>
+            <Text style={[styles.name, done && styles.doneText]}>{name}</Text>
+            <Text style={styles.amount}>{amount}</Text>
+          </View>
+          {noteText}
+          {detailText(done)}
         </View>
       </Pressable>
     );
@@ -118,9 +125,13 @@ export const CheckRow = memo(function CheckRow({
         onPress={() => onOpen(id, done)}
         onLongPress={() => onStartSelection(selectionKey)}
       >
-        {texts(checked)}
-        {unread && !checked && <Text style={styles.new}>{t('shopping.new')}</Text>}
-        <Text style={styles.amount}>{amount}</Text>
+        <View style={styles.line}>
+          <Text style={[styles.name, checked && styles.doneText]}>{name}</Text>
+          {unread && !checked && <Text style={styles.new}>{t('shopping.new')}</Text>}
+          <Text style={styles.amount}>{amount}</Text>
+        </View>
+        {noteText}
+        {detailText(checked)}
       </Pressable>
     </View>
   );
@@ -157,10 +168,10 @@ const useStyles = createStyles((colors) => ({
   // The whole start of the row reacts, not only the icon: 50 wide, and as high as the row.
   check: { alignSelf: 'stretch', justifyContent: 'center', padding: spacing.m },
   open: { alignSelf: 'stretch', paddingVertical: spacing.m, paddingRight: spacing.m },
-  rowText: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  texts: { flexShrink: 1 },
-  name: { fontSize: 17, color: colors.text },
-  detail: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  rowText: { flex: 1, justifyContent: 'center' },
+  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  name: { fontSize: 17, color: colors.text, flexShrink: 1 },
+  detail: { fontSize: 14, color: colors.muted, marginTop: 2 },
   accent: { color: colors.primary, fontWeight: '600' },
   danger: { color: colors.danger, fontWeight: '600' },
   doneText: { color: colors.muted, textDecorationLine: 'line-through' },
@@ -180,4 +191,5 @@ const useStyles = createStyles((colors) => ({
     backgroundColor: colors.primary,
   },
   amount: { fontSize: 15, color: colors.muted, marginLeft: spacing.s },
+  note: { fontSize: 14, color: colors.muted, marginTop: 2 },
 }));

@@ -27,6 +27,7 @@ import {
 } from '../../../ui/selection';
 import { shareText } from '../../../ui/share';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
+import { MoveSheet } from '../../checklists/screens/MoveSheet';
 import { addShoppingItems, deleteShoppingItems, setChecked, useShoppingItems } from '../api';
 import { describeAddition } from '../addition';
 import { useOnList } from '../useOnList';
@@ -143,7 +144,7 @@ export function ShoppingListScreen({ dueElsewhere, onSwitchList }: { dueElsewher
     // New items are created without asking and without a label, so they appear under "No label".
     const ingredientId = match?.id ?? createIngredient(hid, parsed.name);
     const open = items.data.filter((item) => item.ingredientId === ingredientId && !item.checkedAt);
-    addShoppingItems(hid, [{ ingredientId, amount: parsed.amount, unit: parsed.unit }], { type: 'manual' }, me.id);
+    addShoppingItems(hid, [{ ingredientId, amount: parsed.amount, unit: parsed.unit, note: parsed.note }], { type: 'manual' }, me.id);
 
     // If the item only has labels of other lists, it does not appear here. Nobody should have to search for it.
     const existing = new Set(labels.data.map((label) => label.id));
@@ -270,6 +271,7 @@ function EntrySelection({
   const { household, me } = useReadySession();
   const hid = household.id;
   const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
   const selectedIngredients = ingredients.filter((i) => items.some((item) => item.ingredientId === i.id));
   const allDone = items.length > 0 && items.every((item) => item.checkedAt);
 
@@ -292,6 +294,12 @@ function EntrySelection({
               icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
               disabled: items.length === 0,
               onPress: checkSelected,
+            },
+            {
+              title: t('move.action'),
+              icon: 'arrow-forward-circle-outline',
+              disabled: items.length === 0,
+              onPress: () => setMoving(true),
             },
             {
               title: t('shopping.send'),
@@ -320,6 +328,16 @@ function EntrySelection({
               },
             },
           ]}
+        />
+      )}
+      {moving && (
+        <MoveSheet
+          source={{ type: 'shopping', items }}
+          onMoved={() => {
+            setMoving(false);
+            selection.stop();
+          }}
+          onClose={() => setMoving(false)}
         />
       )}
       {editing && (

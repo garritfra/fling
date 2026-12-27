@@ -87,6 +87,23 @@ export function addChecklistItem(
   fireAndForget(setDoc(id ? doc(col, id) : doc(col), item));
 }
 
+export type NewChecklistItem = Pick<ChecklistItem, 'text' | 'note' | 'dueOn' | 'checkedAt' | 'checkedBy'>;
+
+/** Several at once, e.g. from another list. They keep their order, and what is done stays done. */
+export function addChecklistItems(householdId: string, checklistId: string, items: NewChecklistItem[], createdBy: string): Undo {
+  const col = itemsCollection(householdId);
+  const now = Timestamp.now().toMillis();
+  const refs = items.map(() => doc(col));
+  writeAll(
+    items.map(({ checkedAt = null, ...item }, index) => (batch) => {
+      // The latest entry is at the top of a list.
+      const createdAt = Timestamp.fromMillis(now - index);
+      batch.set(refs[index], { ...item, checklistId, createdAt, createdBy, checkedAt } satisfies ChecklistItem);
+    }),
+  );
+  return () => writeAll(refs.map((ref) => (batch) => void batch.delete(ref)));
+}
+
 export function setChecklistItemText(householdId: string, itemId: string, text: string): void {
   fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { text }));
 }
@@ -94,6 +111,11 @@ export function setChecklistItemText(householdId: string, itemId: string, text: 
 /** `undefined` removes the due date. */
 export function setChecklistItemDue(householdId: string, itemId: string, dueOn: string | undefined): void {
   fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { dueOn: dueOn ?? deleteField() }));
+}
+
+/** Empty text removes the note. */
+export function setChecklistItemNote(householdId: string, itemId: string, note: string): void {
+  fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { note: note || deleteField() }));
 }
 
 export function setItemsChecked(householdId: string, items: WithId<ChecklistItem>[], checked: boolean, personId: string): void {
