@@ -36,8 +36,8 @@ import { AddInput } from './AddInput';
 import { GroupList, rowKey, type Section } from './GroupList';
 import { ListHeader } from './ListHeader';
 
-/** `onSwitchList` opens the other lists, which have nothing to do with the shopping list. */
-export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void }) {
+/** `onSwitchList` opens the other lists, which have nothing to do with the shopping list. `dueElsewhere`: what is due there. */
+export function ShoppingListScreen({ dueElsewhere, onSwitchList }: { dueElsewhere: number; onSwitchList: () => void }) {
   const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
@@ -174,6 +174,7 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
         selection={selection}
         visible={visibleKeys}
         canSelect={items.data.length > 0}
+        dueElsewhere={dueElsewhere}
         onSwitchList={onSwitchList}
       />
 

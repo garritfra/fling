@@ -5,6 +5,7 @@ import { openActiveHousehold } from '../../src/assistant/household';
 import { createIngredient } from '../../src/catalog/api';
 import { setCurrentLanguage } from '../../src/i18n/core';
 import { newIngredient } from '../../src/lib/catalog';
+import { dayOf, shortDay } from '../../src/lib/days';
 import { addChecklistItem, setItemsChecked } from '../../src/modules/checklists/api';
 import { addShoppingItems, setChecked } from '../../src/modules/shopping/api';
 import { widgetActions } from '../../src/widget/actions';
@@ -99,6 +100,17 @@ describe('what the widget shows', () => {
     expect(packing).toMatchObject({ entries: [], note: 'The list is empty.' });
   });
 
+  it('writes out when an entry is due, because it does not know when it is looked at', () => {
+    const today = dayOf(new Date());
+    const items = data.checklistItems.map((item) => (item.id === 'x' ? { ...item, dueOn: today } : item));
+    const [, todos] = widgetData(source({ checklistItems: items as never })).lists;
+    expect(todos.entries).toEqual([
+      { id: 'x', text: 'Oil the doors', amount: shortDay(today, today) },
+      { id: 'y', text: 'Skirting boards' },
+    ]);
+    expect(todos.entries[0].amount).not.toBe('Today');
+  });
+
   it('says what does not fit', () => {
     const many = Array.from({ length: 103 }, (_, i) => ({ ...data.checklistItems[0], id: `${i}` }));
     const [, todos] = widgetData(source({ checklistItems: many as never })).lists;
@@ -152,7 +164,7 @@ describe('syncWidget', () => {
       { id: 'i2', ingredientId: 'new-Bread' },
       { id: 'i3', ingredientId: 'new-Bread', amount: 2 },
     ]);
-    expect(addChecklistItem).toHaveBeenCalledWith('h1', 'todos', '2 l milk', 'p-h1', 'i4');
+    expect(addChecklistItem).toHaveBeenCalledWith('h1', 'todos', '2 l milk', 'p-h1', { id: 'i4' });
   });
 
   it('changes the household the widget showed, but returns the active one', async () => {

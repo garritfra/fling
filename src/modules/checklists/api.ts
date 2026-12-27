@@ -1,4 +1,4 @@
-import { Timestamp, doc, getDoc, query, setDoc, updateDoc, where } from '@react-native-firebase/firestore';
+import { Timestamp, deleteField, doc, getDoc, query, setDoc, updateDoc, where } from '@react-native-firebase/firestore';
 import { Checklist, ChecklistItem, type WithId } from '../../../schema';
 import { fireAndForget, writeAll } from '../../core/firebase';
 import { householdCollection } from '../../core/paths';
@@ -68,14 +68,32 @@ export function deleteChecklist(householdId: string, checklist: WithId<Checklist
 }
 
 /** `id`: only if the entry already has one, see `src/widget/actions.ts`. */
-export function addChecklistItem(householdId: string, checklistId: string, text: string, createdBy: string, id?: string): void {
-  const item: ChecklistItem = { checklistId, text, createdAt: Timestamp.now(), createdBy, checkedAt: null };
+export function addChecklistItem(
+  householdId: string,
+  checklistId: string,
+  text: string,
+  createdBy: string,
+  { id, dueOn }: { id?: string; dueOn?: string } = {},
+): void {
+  const item: ChecklistItem = {
+    checklistId,
+    text,
+    ...(dueOn && { dueOn }),
+    createdAt: Timestamp.now(),
+    createdBy,
+    checkedAt: null,
+  };
   const col = itemsCollection(householdId);
   fireAndForget(setDoc(id ? doc(col, id) : doc(col), item));
 }
 
 export function setChecklistItemText(householdId: string, itemId: string, text: string): void {
   fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { text }));
+}
+
+/** `undefined` removes the due date. */
+export function setChecklistItemDue(householdId: string, itemId: string, dueOn: string | undefined): void {
+  fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { dueOn: dueOn ?? deleteField() }));
 }
 
 export function setItemsChecked(householdId: string, items: WithId<ChecklistItem>[], checked: boolean, personId: string): void {
@@ -88,6 +106,24 @@ export function setItemsChecked(householdId: string, items: WithId<ChecklistItem
       );
     }),
   );
+}
+
+/** To use a list again: done entries become open. Without their due dates, which are over by then. */
+export function putItemsBack(householdId: string, items: WithId<ChecklistItem>[], personId: string): Undo {
+  const col = itemsCollection(householdId);
+  writeAll(
+    items.map((item) => (batch) => {
+      batch.update(doc(col, item.id), { checkedAt: null, ...(item.dueOn && { dueOn: deleteField() }) });
+    }),
+  );
+  return () => {
+    const now = Timestamp.now();
+    writeAll(
+      items.map(({ id, dueOn }) => (batch) => {
+        batch.update(doc(col, id), { checkedAt: now, checkedBy: personId, ...(dueOn && { dueOn }) });
+      }),
+    );
+  };
 }
 
 export function deleteChecklistItems(householdId: string, items: WithId<ChecklistItem>[]): Undo {

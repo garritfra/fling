@@ -172,6 +172,20 @@ service cloud.firestore {
         function ownId(checklistId) {
           return shareOf(checklistId).guests[request.auth.uid].id;
         }
+        // A day like "2026-12-31", or none.
+        function isDueDate(entry) {
+          return !('dueOn' in entry)
+            || (entry.dueOn is string && entry.dueOn.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'));
+        }
+        // "Put all back" removes the due dates, also those of others, and undoing it restores them.
+        function keepsDueDate() {
+          let changed = request.resource.data.diff(resource.data).affectedKeys();
+          return !changed.hasAny(['dueOn'])
+            || (changed.hasAny(['checkedAt'])
+                && (request.resource.data.checkedAt == null
+                    ? !('dueOn' in request.resource.data)
+                    : !('dueOn' in resource.data) && isDueDate(request.resource.data)));
+        }
         function isEntryText(text) {
           return text is string && text.size() > 0 && text.size() <= 2000;
         }
@@ -179,16 +193,19 @@ service cloud.firestore {
         allow read: if isGuest(resource.data.checklistId);
         // Also brings back an own entry with "Undo".
         allow create: if isGuest(request.resource.data.checklistId)
-          && request.resource.data.keys().hasOnly(['checklistId', 'text', 'checkedAt', 'checkedBy', 'createdAt', 'createdBy', 'restored'])
+          && request.resource.data.keys().hasOnly(['checklistId', 'text', 'dueOn', 'checkedAt', 'checkedBy', 'createdAt', 'createdBy', 'restored'])
           && isEntryText(request.resource.data.text)
+          && isDueDate(request.resource.data)
           && request.resource.data.createdAt is timestamp
           && request.resource.data.createdBy == ownId(request.resource.data.checklistId);
         allow update: if isGuest(resource.data.checklistId)
-          && ((onlyChanges(['checkedAt', 'checkedBy'])
+          && ((onlyChanges(['checkedAt', 'checkedBy', 'dueOn'])
+                && keepsDueDate()
                 && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['checkedBy'])
                     || request.resource.data.checkedBy == ownId(resource.data.checklistId)))
-              || (onlyChanges(['text'])
+              || (onlyChanges(['text', 'dueOn'])
                 && isEntryText(request.resource.data.text)
+                && isDueDate(request.resource.data)
                 && resource.data.createdBy == ownId(resource.data.checklistId)));
         allow delete: if isGuest(resource.data.checklistId) && resource.data.createdBy == ownId(resource.data.checklistId);
       }

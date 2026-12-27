@@ -4,10 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Checklist, ChecklistItem, WithId } from '../../../../schema';
 import { FeedbackLink } from '../../../core/screens/FeedbackLink';
 import { useHandler } from '../../../core/useHandler';
+import { useToday } from '../../../core/useToday';
 import { useI18n } from '../../../i18n';
 import type { Translate } from '../../../i18n/core';
+import { relativeDay } from '../../../lib/days';
 import { offerUndo, offerUndoTogether } from '../../../lib/undo';
-import { Input } from '../../../ui/components';
 import { useDocumentTitle } from '../../../ui/documentTitle';
 import { Inert, SelectionActions, useHiddenTabBar, useSelection } from '../../../ui/selection';
 import { MenuPage, MoreButton, NamePage, SheetFrame } from '../../../ui/sheets';
@@ -20,13 +21,15 @@ import {
   addChecklistItem,
   deleteChecklist,
   deleteChecklistItems,
+  putItemsBack,
   renameChecklist,
   setItemsChecked,
   useChecklistItems,
 } from '../api';
-import { entryText, splitEntries } from '../entries';
+import { isDue, splitEntries } from '../entries';
 import { enumerate, guestsOf, isShared, shortName, type SharedList } from '../sharing';
 import { AccountFooter } from './AccountFooter';
+import { AddEntry } from './AddEntry';
 import { EntrySheet } from './EntrySheet';
 import { openList } from './openList';
 import { SharePage } from './SharePage';
@@ -59,8 +62,9 @@ export function ChecklistScreen({
   viewer: Viewer;
   onSwitchList?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const styles = useStyles();
+  const today = useToday();
   const { householdId: hid, personId, member, names } = viewer;
   const items = useChecklistItems(hid, member ? undefined : checklist.id);
   const [openedId, setOpenedId] = useState<string | null>(null);
@@ -92,7 +96,7 @@ export function ChecklistScreen({
     ],
     [open, done],
   );
-  const extraData = useMemo(() => ({ selected: selection.ids, unreadIds }), [selection.ids, unreadIds]);
+  const extraData = useMemo(() => ({ selected: selection.ids, unreadIds, today }), [selection.ids, unreadIds, today]);
 
   // Keep their identity when the entries change, otherwise every row would render again.
   const check = useHandler((id: string, checked: boolean) => {
@@ -112,6 +116,10 @@ export function ChecklistScreen({
     offerUndo(t(checked ? 'lists.checked' : 'lists.unchecked', { count: targets.length }), () =>
       setItemsChecked(hid, targets, !checked, personId),
     );
+  }
+
+  function putBack() {
+    offerUndo(t('lists.unchecked', { count: done.length }), putItemsBack(hid, done, personId));
   }
 
   function remove(targets: Entry[]) {
@@ -152,7 +160,7 @@ export function ChecklistScreen({
       />
 
       <Inert when={selection.active} style={styles.inputRow}>
-        <AddEntry onAdd={(text) => addChecklistItem(hid, checklist.id, text, personId)} />
+        <AddEntry onAdd={(text, dueOn) => addChecklistItem(hid, checklist.id, text, personId, { dueOn })} />
       </Inert>
 
       <SectionList
@@ -169,7 +177,7 @@ export function ChecklistScreen({
             <RowsHeader title={t('shopping.done')}>
               {!selection.active && (
                 <>
-                  <RowsAction title={t('lists.putBack')} onPress={() => checkAll(done, false)} />
+                  <RowsAction title={t('lists.putBack')} onPress={putBack} />
                   {member && <RowsAction title={t('shopping.clearDone')} onPress={() => remove(done)} />}
                 </>
               )}
@@ -181,6 +189,8 @@ export function ChecklistScreen({
             id={entry.id}
             selectionKey={entry.id}
             name={entry.text}
+            detail={entry.dueOn && relativeDay(entry.dueOn, today, language)}
+            detailTone={isDue(entry, today) ? (entry.dueOn === today ? 'accent' : 'danger') : undefined}
             amount={nameIn(entry)}
             done={!!entry.checkedAt}
             unread={unreadIds.has(entry.id)}
@@ -285,29 +295,6 @@ function EntryActions({
   );
 }
 
-/** Keeps the text to itself, so that typing does not render the whole list. */
-function AddEntry({ onAdd }: { onAdd: (text: string) => void }) {
-  const { t } = useI18n();
-  const styles = useStyles();
-  const [text, setText] = useState('');
-  return (
-    <Input
-      style={styles.input}
-      value={text}
-      onChangeText={setText}
-      placeholder={t('lists.addEntry')}
-      returnKeyType="done"
-      submitBehavior="submit"
-      onSubmitEditing={() => {
-        const entry = entryText(text);
-        if (!entry) return;
-        onAdd(entry);
-        setText('');
-      }}
-    />
-  );
-}
-
 /** Who else uses the list, from the point of view of the user. */
 function sharingText(list: SharedList, { member, personId }: Viewer, t: Translate): string {
   const guests = guestsOf(list.share);
@@ -380,7 +367,6 @@ const useStyles = createStyles((colors) => ({
   // The icon lines up with the edge of the rows.
   more: { marginRight: -spacing.l },
   inputRow: { padding: spacing.l },
-  input: { fontSize: 17 },
   list: { paddingHorizontal: spacing.l, paddingBottom: 120 },
   empty: { textAlign: 'center', color: colors.muted, marginTop: spacing.xl },
 }));

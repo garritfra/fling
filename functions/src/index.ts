@@ -5,12 +5,14 @@ import { getMessaging, type TokenMessage } from 'firebase-admin/messaging';
 import { logger, setGlobalOptions } from 'firebase-functions';
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from 'firebase-functions/firestore';
 import { onRequest } from 'firebase-functions/https';
+import { onSchedule } from 'firebase-functions/scheduler';
 import { onTaskDispatched } from 'firebase-functions/tasks';
 import { addToBurst, type Burst } from './burst.js';
 import { feedbackMessage, type FeedbackData } from './feedback.js';
 import { deleteEmptyHousehold, isEmptyHousehold } from './households.js';
 import { addedMessage, type AddedItem, type Person } from './message.js';
 import { servePage } from './pages/index.js';
+import { reminders } from './reminders.js';
 import { onInviteChange, onListChange, onRecipeChange } from './sharing.js';
 
 const REGION = 'europe-west1';
@@ -20,6 +22,8 @@ const CHANNEL_ID = 'shopping';
 const CLOCK_TOLERANCE_MS = 5_000;
 /** gRPC status: the document has changed since it was read. */
 const FAILED_PRECONDITION = 9;
+/** More messages than this cannot be sent at once. */
+const MAX_MESSAGES = 500;
 
 initializeApp();
 const db = getFirestore();
@@ -75,6 +79,12 @@ export const notifyAboutAddedItems = onTaskDispatched<{ householdId: string }>(
     await send(messages);
   },
 );
+
+/** Reminds of entries that are due. Every hour, because the morning is at a different time in each time zone. */
+export const remindOfDueEntries = onSchedule({ schedule: '0 * * * *', timeZone: 'UTC', retryCount: 3 }, async (event) => {
+  // When it should have run: a late or repeated run still belongs to the same hour.
+  await send(await reminders(db, new Date(event.scheduleTime)));
+});
 
 /** Tells the maintainers about new feedback: everyone with a document `maintainers/{uid}`, created by hand. */
 export const notifyAboutFeedback = onDocumentCreated('feedback/{feedbackId}', async (event) => {
@@ -151,6 +161,10 @@ async function messagesFor(householdId: string, itemIds: string[]): Promise<Toke
 /** Sends the messages and forgets devices on which the app no longer exists. */
 async function send(messages: TokenMessage[]): Promise<void> {
   if (messages.length === 0) return;
+  if (messages.length > MAX_MESSAGES) {
+    await send(messages.slice(0, MAX_MESSAGES));
+    return send(messages.slice(MAX_MESSAGES));
+  }
   const { responses } = await getMessaging().sendEach(messages);
   await Promise.all(
     responses.map(async ({ error }, i) => {

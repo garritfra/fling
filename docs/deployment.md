@@ -83,7 +83,7 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT_ID"
 
 # What a deploy of rules, indexes and functions needs.
 for ROLE in firebase.viewer firebaserules.admin datastore.indexAdmin cloudfunctions.admin run.admin \
-  eventarc.admin cloudtasks.admin artifactregistry.admin iam.serviceAccountUser serviceusage.serviceUsageConsumer; do
+  eventarc.admin cloudtasks.admin cloudscheduler.admin artifactregistry.admin iam.serviceAccountUser serviceusage.serviceUsageConsumer; do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:$SA" --role "roles/$ROLE" \
     --condition None --quiet > /dev/null
 done
@@ -101,7 +101,7 @@ Then, in the browser:
    every deploy waits for approval.
 2. **Prepare a project for the functions.** They need the Blaze plan and these APIs, which the deploy account
    may not turn on itself:
-   `gcloud services enable cloudfunctions.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com run.googleapis.com eventarc.googleapis.com pubsub.googleapis.com cloudtasks.googleapis.com cloudbilling.googleapis.com firebaseextensions.googleapis.com --project <project ID>`.
+   `gcloud services enable cloudfunctions.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com run.googleapis.com eventarc.googleapis.com pubsub.googleapis.com cloudtasks.googleapis.com cloudscheduler.googleapis.com cloudbilling.googleapis.com firebaseextensions.googleapis.com --project <project ID>`.
    The first deploy of the functions to a project needs `--force` (see above), which also sets how long old
    build images are kept. If it fails with "Permission denied while using the Eventarc Service Agent", Google
    Cloud is still setting itself up: run it again a few minutes later.

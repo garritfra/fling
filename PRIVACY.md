@@ -21,7 +21,7 @@ Garrit Franke is the developer of Fling and responsible for your data. For quest
 - **Household:** its name, its members and guests with their names, and invitations. An invitation contains the name of the household and of the person who invites.
 - **Content:** items, labels, shops, the shopping list, other lists such as to-dos, and recipes, including who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page.
 - **Shared lists:** if you use a list that someone shared with you by link, the name you enter or the one from your account, what you add and check off, and when. Without an account, Fling creates a random identifier for this instead, which contains no email address.
-- **Notifications:** if you allow them, an identifier of your device and your language, so that messages can reach it.
+- **Notifications:** if you allow them, an identifier of your device, your language and your time zone, so that messages can reach it at the right time.
 - **Feedback:** what you write, the version of the app, and your device and its system or your browser. If you send the link of a recipe page that could not be imported, the link and the error are stored. Your email address and account are only added if you allow a reply.
 - **Reports:** if you report the page of a shared recipe, what you write and, if you enter it, your email address.
 - **Numbers:** how many recipe links are created, recipes saved from a link and invitations used per month, without any reference to people, households or recipes.
@@ -49,7 +49,7 @@ Fling uses these services from Google:
 
 - **Firebase Authentication** for accounts, signing in and the identifiers of those who use a shared list without an account. It also stores IP addresses for a few weeks to prevent abuse. It runs in the United States.
 - **Cloud Firestore** for everything you enter. The database is in Frankfurt, Germany.
-- **Cloud Functions and Cloud Messaging** for notifications. They contain the name of the household, the name of the person and the items that were added. Cloud Functions also create the pages of shared recipes, invitations and lists.
+- **Cloud Functions and Cloud Messaging** for notifications. They contain the name of the household, the name of the person and the items that were added, or the name of a list and its entries that are due. Cloud Functions also create the pages of shared recipes, invitations and lists.
 - **Firebase Crashlytics** for crash reports.
 - **Firebase Hosting** for the web app and the pages of shared recipes, invitations and lists. It stores IP addresses for a few months to detect abuse.
 
@@ -114,7 +114,7 @@ Garrit Franke entwickelt Fling und ist für deine Daten verantwortlich. Bei Frag
 - **Haushalt:** sein Name, Mitglieder und Gäste mit ihren Namen sowie Einladungen. Eine Einladung enthält den Namen des Haushalts und der Person, die einlädt.
 - **Inhalte:** Artikel, Labels, Läden, die Einkaufsliste, andere Listen wie Aufgaben und Rezepte, auch wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert.
 - **Geteilte Listen:** wenn du eine Liste nutzt, die jemand per Link mit dir geteilt hat, der Name, den du eingibst, oder der aus deinem Konto, was du hinzufügst und abhakst, und wann. Ohne Konto erzeugt Fling dafür stattdessen eine zufällige Kennung, die keine E-Mail-Adresse enthält.
-- **Benachrichtigungen:** wenn du sie erlaubst, eine Kennung deines Geräts und deine Sprache, damit Nachrichten ankommen.
+- **Benachrichtigungen:** wenn du sie erlaubst, eine Kennung deines Geräts, deine Sprache und deine Zeitzone, damit Nachrichten zur richtigen Zeit ankommen.
 - **Feedback:** was du schreibst, die Version der App sowie dein Gerät und dessen System oder dein Browser. Wenn du den Link einer Rezeptseite sendest, die sich nicht importieren ließ, werden der Link und der Fehler gespeichert. Deine E-Mail-Adresse und dein Konto kommen nur dazu, wenn du eine Antwort erlaubst.
 - **Meldungen:** wenn du die Seite eines geteilten Rezepts meldest, was du schreibst und, falls du sie angibst, deine E-Mail-Adresse.
 - **Zahlen:** wie viele Links zu Rezepten erstellt, Rezepte über einen Link gespeichert und Einladungen verwendet werden, pro Monat und ohne Bezug zu Personen, Haushalten oder Rezepten.
@@ -142,7 +142,7 @@ Fling nutzt diese Dienste von Google:
 
 - **Firebase Authentication** für Konten, die Anmeldung und die Kennungen derer, die eine geteilte Liste ohne Konto nutzen. Zum Schutz vor Missbrauch werden dabei auch IP-Adressen für einige Wochen gespeichert. Der Dienst läuft in den USA.
 - **Cloud Firestore** für alles, was du eingibst. Die Datenbank liegt in Frankfurt am Main.
-- **Cloud Functions und Cloud Messaging** für Benachrichtigungen. Sie enthalten den Namen des Haushalts, den Namen der Person und die hinzugefügten Artikel. Cloud Functions erzeugen auch die Seiten geteilter Rezepte, Einladungen und Listen.
+- **Cloud Functions und Cloud Messaging** für Benachrichtigungen. Sie enthalten den Namen des Haushalts, den Namen der Person und die hinzugefügten Artikel oder den Namen einer Liste und ihre fälligen Einträge. Cloud Functions erzeugen auch die Seiten geteilter Rezepte, Einladungen und Listen.
 - **Firebase Crashlytics** für Absturzberichte.
 - **Firebase Hosting** für die Web-App und die Seiten geteilter Rezepte, Einladungen und Listen. Zur Erkennung von Missbrauch werden IP-Adressen für einige Monate gespeichert.
 

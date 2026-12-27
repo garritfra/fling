@@ -730,6 +730,32 @@ describe('Lists shared by link', () => {
     await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom', { restored: true, checkedAt: Timestamp.now(), checkedBy: 'p1' })));
   });
 
+  it('let guests set the due date of their own entries, and only put back those of others', async () => {
+    await assertSucceeds(joinList('tom'));
+    const db = as('tom');
+    const dueOn = '2027-01-08';
+    const change = (id: string, data: object) => updateDoc(doc(db, item(id)), data);
+    const done = { checkedAt: Timestamp.now(), checkedBy: 'tom' };
+    await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom', { dueOn })));
+    for (const wrong of ['2027-13-01', 'tomorrow', `${dueOn}T08:00`, 5, null]) {
+      await assertFails(setDoc(doc(db, item('t2')), entry('tom', { dueOn: wrong })));
+      await assertFails(change('t1', { dueOn: wrong }));
+    }
+    await assertSucceeds(change('t1', { dueOn: '2027-01-09' }));
+    await assertSucceeds(change('t1', { dueOn: deleteField() }));
+
+    await assertFails(change('own', { dueOn }));
+    await assertSucceeds(updateDoc(doc(as('garrit'), item('own')), { dueOn }));
+    await assertFails(change('own', { dueOn: deleteField() }));
+    await assertFails(change('own', { ...done, dueOn: '2027-01-09' }));
+    await assertSucceeds(change('own', done));
+    // "Put all back" and undo.
+    await assertFails(change('own', { checkedAt: null, dueOn: '2027-01-09' }));
+    await assertSucceeds(change('own', { checkedAt: null, dueOn: deleteField() }));
+    await assertFails(change('own', { ...done, dueOn: 'never' }));
+    await assertSucceeds(change('own', { ...done, dueOn }));
+  });
+
   it('leave the list itself, its link and its guests to the household', async () => {
     await assertSucceeds(joinList('tom'));
     await assertSucceeds(joinList('mia'));

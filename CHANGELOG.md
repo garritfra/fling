@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Entries on the lists that are not for shopping can have a due date. What is due first is at the top, and overdue entries are red. While you type a new entry, tap the calendar icon, or open an existing one
+- The Android app reminds everyone who uses the list at 8 in the morning when something is due. Android's settings have a separate switch for this
+- Below its title, the shopping list says if something is due on the other lists, and so does each list when you switch
+
+### Changed
+
+- “Put all back” removes the due dates, so that a list you use again is not overdue right away. Undo brings them back
+
 ## v1.5.0 (2026-12-27)
 
 ### Added

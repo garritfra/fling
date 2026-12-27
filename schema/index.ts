@@ -241,11 +241,16 @@ export const Checklist = stored(
 );
 export type Checklist = z.infer<typeof Checklist>;
 
+/** A day such as "2026-12-31", without a time or time zone. The security rules check the same for guests. */
+export const Day = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+
 export const ChecklistItem = stored(
   z.object({
     checklistId: z.string(),
     /** As typed: neither amounts nor items are recognized. */
     text: z.string(),
+    /** On the morning of this day, functions/src/reminders.ts reminds everyone who uses the list. */
+    dueOn: Day.optional(),
     checkedAt: timestamp.nullable().optional(),
     /** personId, or the id of a `ListGuest` */
     checkedBy: z.string().optional(),

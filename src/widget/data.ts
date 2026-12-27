@@ -1,5 +1,6 @@
 import type { Checklist, ChecklistItem, Household, Ingredient, Label, List, ShoppingItem, WithId } from '../../schema';
 import { t } from '../i18n/core';
+import { dayOf, shortDay } from '../lib/days';
 import { ALL_LIST_ID, listLabelIds } from '../lib/lists';
 import { screenPath } from '../lib/links';
 import { sortLists, splitEntries } from '../modules/checklists/entries';
@@ -35,6 +36,7 @@ export interface WidgetEntry {
   /** On the shopping list the ID of the item, because all of its entries are one row. */
   id: string;
   text: string;
+  /** At the end of the row. On the other lists, the due date. */
   amount?: string;
 }
 
@@ -70,6 +72,7 @@ export function widgetData(source: WidgetSource): WidgetData {
       ...(note ? { note } : {}),
     };
   };
+  const today = dayOf(new Date());
   return {
     householdId: household.id,
     lists: [
@@ -80,7 +83,12 @@ export function widgetData(source: WidgetSource): WidgetData {
           name,
           t('lists.addEntry'),
           screenPath({ type: 'list', id }),
-          splitEntries(source.checklistItems, id).open.map((entry) => ({ id: entry.id, text: entry.text })),
+          splitEntries(source.checklistItems, id).open.map((entry) => ({
+            id: entry.id,
+            text: entry.text,
+            // Not "Today": nobody knows when this is looked at.
+            ...(entry.dueOn ? { amount: shortDay(entry.dueOn, today) } : {}),
+          })),
         ),
       ),
     ],

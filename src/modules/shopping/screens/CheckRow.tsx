@@ -35,6 +35,8 @@ export const CheckRow = memo(function CheckRow({
   id,
   selectionKey,
   name,
+  detail,
+  detailTone,
   amount = '',
   done,
   unread,
@@ -48,6 +50,9 @@ export const CheckRow = memo(function CheckRow({
   /** The key of the row in the selection. */
   selectionKey: string;
   name: string;
+  /** Below the name. */
+  detail?: string;
+  detailTone?: 'accent' | 'danger';
   amount?: string;
   done: boolean;
   unread: boolean;
@@ -64,6 +69,13 @@ export const CheckRow = memo(function CheckRow({
   // The check mark reacts to the tap itself. The row moves to its new section once the change is stored.
   const [checked, setCheckedNow] = useInstant(done);
 
+  const texts = (crossedOut: boolean) => (
+    <View style={styles.texts}>
+      <Text style={[styles.name, crossedOut && styles.doneText]}>{name}</Text>
+      {!!detail && <Text style={[styles.detail, !crossedOut && detailTone && styles[detailTone]]}>{detail}</Text>}
+    </View>
+  );
+
   if (selected !== undefined) {
     return (
       <Pressable
@@ -74,7 +86,7 @@ export const CheckRow = memo(function CheckRow({
       >
         <SelectionMark selected={selected} />
         <View style={styles.rowText}>
-          <Text style={[styles.name, done && styles.doneText]}>{name}</Text>
+          {texts(done)}
           <Text style={styles.amount}>{amount}</Text>
         </View>
       </Pressable>
@@ -106,7 +118,7 @@ export const CheckRow = memo(function CheckRow({
         onPress={() => onOpen(id, done)}
         onLongPress={() => onStartSelection(selectionKey)}
       >
-        <Text style={[styles.name, checked && styles.doneText]}>{name}</Text>
+        {texts(checked)}
         {unread && !checked && <Text style={styles.new}>{t('shopping.new')}</Text>}
         <Text style={styles.amount}>{amount}</Text>
       </Pressable>
@@ -146,7 +158,11 @@ const useStyles = createStyles((colors) => ({
   check: { alignSelf: 'stretch', justifyContent: 'center', padding: spacing.m },
   open: { alignSelf: 'stretch', paddingVertical: spacing.m, paddingRight: spacing.m },
   rowText: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  name: { fontSize: 17, color: colors.text, flexShrink: 1 },
+  texts: { flexShrink: 1 },
+  name: { fontSize: 17, color: colors.text },
+  detail: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  accent: { color: colors.primary, fontWeight: '600' },
+  danger: { color: colors.danger, fontWeight: '600' },
   doneText: { color: colors.muted, textDecorationLine: 'line-through' },
   // Pushes the amount to the end of the row.
   new: {

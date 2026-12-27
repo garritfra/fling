@@ -14,7 +14,9 @@ let registered: { uid: string; token: string } | undefined;
 export async function registerDevice(uid: string, language: string): Promise<void> {
   const { data: token } = await getDevicePushTokenAsync();
   registered = { uid, token };
-  fireAndForget(setDoc(doc(devicesOf(uid), token), { language, updatedAt: serverTimestamp() }));
+  // Reminders come at the same time of day everywhere, see functions/src/reminders.ts.
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  fireAndForget(setDoc(doc(devicesOf(uid), token), { language, timeZone, updatedAt: serverTimestamp() }));
 }
 
 /**

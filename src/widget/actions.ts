@@ -58,7 +58,7 @@ async function add({ household, me, read }: AssistantHousehold, added: Changes['
   }
   for (const { listId, id, text } of added) {
     const entry = entryText(text);
-    if (listId !== SHOPPING_LIST_ID && entry) addChecklistItem(household.id, listId, entry, me.id, id);
+    if (listId !== SHOPPING_LIST_ID && entry) addChecklistItem(household.id, listId, entry, me.id, { id });
   }
 }
 
