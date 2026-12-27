@@ -1,0 +1,44 @@
+<resources>
+  <style name="FlingWidgetSheet" parent="FlingWidgetSheetBase">
+    <item name="android:windowBackground">@drawable/fling_widget_sheet</item>
+    <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+    <item name="android:windowMinWidthMajor">0dp</item>
+    <item name="android:windowMinWidthMinor">0dp</item>
+    <item name="android:windowCloseOnTouchOutside">true</item>
+    <item name="android:colorAccent">@color/fling_widget_accent</item>
+  </style>
+  <style name="FlingWidgetSheetBase" parent="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar" />
+
+  <style name="FlingWidgetRoot">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">match_parent</item>
+    <item name="android:background">@drawable/fling_widget_background</item>
+    <item name="android:clipToOutline">true</item>
+    <item name="android:orientation">vertical</item>
+  </style>
+  <style name="FlingWidgetTitle">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:ellipsize">end</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:textColor">@color/fling_widget_text</item>
+    <item name="android:textSize">18sp</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+  </style>
+  <style name="FlingWidgetText">
+    <item name="android:layout_width">0dp</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_weight">1</item>
+    <item name="android:ellipsize">end</item>
+    <item name="android:maxLines">2</item>
+    <item name="android:textColor">@color/fling_widget_text</item>
+    <item name="android:textSize">16sp</item>
+  </style>
+  <style name="FlingWidgetAmount">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_marginStart">8dp</item>
+    <item name="android:textColor">@color/fling_widget_muted</item>
+    <item name="android:textSize">14sp</item>
+  </style>
+</resources>

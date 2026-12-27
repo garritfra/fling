@@ -1,0 +1,24 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:paddingTop="20dp"
+  android:paddingBottom="8dp">
+  <TextView
+    android:id="@+id/fling_widget_sheet_title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:accessibilityHeading="true"
+    android:fontFamily="sans-serif-medium"
+    android:paddingStart="20dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="8dp"
+    android:textColor="@color/fling_widget_text"
+    android:textSize="18sp" />
+  <ListView
+    android:id="@+id/fling_widget_lists"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:choiceMode="singleChoice"
+    android:divider="@null" />
+</LinearLayout>

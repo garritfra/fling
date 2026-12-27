@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'de.garritfra.fling'
+version = '1.0.0'
+
+android {
+  namespace "de.garritfra.fling.widget"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Runs JavaScript while the app is closed.
+  implementation project(':fling-assistant')
+  implementation 'androidx.core:core-remoteviews:1.1.0'
+  implementation 'androidx.work:work-runtime:2.11.2'
+}

@@ -67,9 +67,11 @@ export function deleteChecklist(householdId: string, checklist: WithId<Checklist
   };
 }
 
-export function addChecklistItem(householdId: string, checklistId: string, text: string, createdBy: string): void {
+/** `id`: only if the entry already has one, see `src/widget/actions.ts`. */
+export function addChecklistItem(householdId: string, checklistId: string, text: string, createdBy: string, id?: string): void {
   const item: ChecklistItem = { checklistId, text, createdAt: Timestamp.now(), createdBy, checkedAt: null };
-  fireAndForget(setDoc(doc(itemsCollection(householdId)), item));
+  const col = itemsCollection(householdId);
+  fireAndForget(setDoc(id ? doc(col, id) : doc(col), item));
 }
 
 export function setChecklistItemText(householdId: string, itemId: string, text: string): void {

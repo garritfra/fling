@@ -1,6 +1,6 @@
 # Household app: specification
 
-As of December 26, 2026
+As of December 27, 2026
 
 ## 1. Goal and scope
 
@@ -50,6 +50,7 @@ Deliberately not part of the project (until further notice):
 | Recipe format | schema.org/Recipe plus a documented extension | Established standard, recipe sites already provide it |
 | Schema definition | Once in Zod, JSON Schema generated from it | One source of truth for the app, n8n and LLM output |
 | AI/automation | n8n as an optional supplier | The app is fully functional without n8n |
+| Widget | Drawn natively (`RemoteViews`), the logic stays in TypeScript | Android draws widgets in the launcher, where React Native cannot run. A native copy is there right away, and the rules of the lists exist only once |
 | Distribution | Google Play, beta track, then production; built with GitHub Actions and fastlane | Normal installation and automatic updates; the same path and the same keys as for the Flutter app. EAS Update for quick hotfixes is prepared but not set up |
 
 ## 4. Ground rules
@@ -562,6 +563,29 @@ A party, a trip, a present: some lists are for people who have no business in th
 
 - Each list has its own address, `/lists/{id}`. In the browser, reloading stays on the list, and the title of the tab says which one it is. `/` is the shopping list.
 - The address opens the list for those who can use it anyway, also if it is in another one of their households. For everyone else, it only says that they cannot open the list, not whether it exists. Joining takes the link, `/l/{token}`.
+
+### 6.10 Widget
+
+A widget for the Android home screen shows one list: the shopping list or another list of the household. The most frequent
+things work without opening the app.
+
+- **Checking off:** tapping the circle checks an entry off. It stays where it is for five seconds, crossed out, and a second
+  tap takes that back. Each tap starts the time again, so nothing moves under the finger while checking off several entries.
+  Only then is the change stored, and the entries disappear. A widget cannot show the undo bar of the app,
+  and an entry that is gone after a wrong tap would have to be found again in the app.
+- **Adding:** “+” opens a small input above the keyboard, without starting the app. It understands the same as the input of
+  the list, says what was added and stays open for the next entry. Suggestions are only in the app.
+- **Switching lists:** tapping the title offers all lists of the household. Each widget remembers its own list, so there can
+  be several. A new widget shows the shopping list without asking.
+- Tapping an entry opens the list in the app.
+- The shopping list is in the walking order of “All”, with totals. Shops cannot be selected.
+- The widget belongs to the household that is active on the device. If its list is not there, it shows the shopping list. With
+  several households, the input names the one it adds to.
+- It works offline. Changes made on this device appear right away, those of others about every 30 minutes, when the app is
+  opened and when switching lists. Android may delay this while the phone is not used.
+- Colors come from the wallpaper (Android 12 and later) or from Fling, in light and dark mode.
+- After signing out, it shows nothing of the household and leads to the app.
+- Lists that others share by link are not offered, and guests without an account cannot use it.
 
 ## 7. Recipe format
 

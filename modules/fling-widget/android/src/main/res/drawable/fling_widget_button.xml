@@ -1,0 +1,11 @@
+<!-- Smaller than the area that reacts. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetTop="6dp" android:insetBottom="6dp">
+  <ripple android:color="@color/fling_widget_muted">
+    <item>
+      <shape>
+        <solid android:color="@color/fling_widget_button" />
+        <corners android:radius="18dp" />
+      </shape>
+    </item>
+  </ripple>
+</inset>

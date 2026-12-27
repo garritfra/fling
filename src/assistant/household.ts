@@ -17,12 +17,20 @@ import { householdCollection, type CollectionName } from '../core/paths';
 import { openHouseholds, pickHousehold } from '../lib/households';
 import { AssistantError } from './error';
 
+/**
+ * `open`: only entries that are not checked off. `cached`: what is on the device, for data that rarely changes. The
+ * server is only asked if there is nothing.
+ */
+type Scope = 'open' | 'cached';
+
 /** The active household outside of the UI, where `SessionProvider` and the `use...` hooks are not available. */
 export interface AssistantHousehold {
   household: WithId<Household>;
   me: WithId<Person>;
-  /** All valid documents of a collection of the household. */
-  read: <T>(name: CollectionName, schema: z.ZodType<T>) => Promise<WithId<T>[]>;
+  /** Whether the user has other households, too. */
+  severalHouseholds: boolean;
+  /** All valid documents of a collection of the household, or only some of them, see `Scope`. */
+  read: <T>(name: CollectionName, schema: z.ZodType<T>, scope?: Scope) => Promise<WithId<T>[]>;
 }
 
 const SERVER_TIMEOUT_MS = 4_000;
@@ -35,9 +43,9 @@ function timeout(ms: number): Promise<never> {
 /** Prefers the server, because the cache can be days old. Once that fails, everything comes from the cache. */
 function createReader() {
   let offline = false;
-  return async <T>(source: Query, schema: z.ZodType<T>): Promise<WithId<T>[]> => {
-    let snapshot;
-    if (!offline) {
+  return async <T>(source: Query, schema: z.ZodType<T>, cached = false): Promise<WithId<T>[]> => {
+    let snapshot = cached ? await getDocsFromCache(source) : undefined;
+    if (!offline && !snapshot?.size) {
       try {
         snapshot = await Promise.race([getDocsFromServer(source), timeout(SERVER_TIMEOUT_MS)]);
       } catch {
@@ -62,7 +70,8 @@ function signedInUser(): Promise<User | null> {
   });
 }
 
-export async function openActiveHousehold(moduleId: 'shopping' | 'recipes'): Promise<AssistantHousehold> {
+/** `householdId`: another household of the user, as long as they still belong to it. */
+export async function openActiveHousehold(moduleId: 'shopping' | 'recipes', householdId?: string): Promise<AssistantHousehold> {
   const user = await signedInUser();
   if (!user) throw new AssistantError('notReady', 'Nobody is signed in to Fling. The user has to open the app and sign in.');
 
@@ -71,7 +80,8 @@ export async function openActiveHousehold(moduleId: 'shopping' | 'recipes'): Pro
     read(query(collection(db, 'households'), where('memberUids', 'array-contains', user.uid)), Household),
     AsyncStorage.getItem(activeHouseholdKey(user.uid)).catch(() => null),
   ]);
-  const household = pickHousehold(openHouseholds(households), [storedId]);
+  const open = openHouseholds(households);
+  const household = pickHousehold(open, [householdId, storedId]);
   const people = household ? await read(householdCollection(household.id, 'people'), Person) : [];
   const me = people.find((person) => person.uid === user.uid);
   if (!household || !me) {
@@ -80,7 +90,15 @@ export async function openActiveHousehold(moduleId: 'shopping' | 'recipes'): Pro
   if (!household.activeModules.includes(moduleId)) {
     throw new AssistantError('notReady', `The ${moduleId} module is turned off for the household "${household.name}".`);
   }
-  return { household, me, read: (name, schema) => read(householdCollection(household.id, name), schema) };
+  return {
+    household,
+    me,
+    severalHouseholds: open.length > 1,
+    read: (name, schema, scope) => {
+      const all = householdCollection(household.id, name);
+      return read(scope === 'open' ? query(all, where('checkedAt', '==', null)) : all, schema, scope === 'cached');
+    },
+  };
 }
 
 /**

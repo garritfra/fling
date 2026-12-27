@@ -681,4 +681,6 @@ export const de: Translations = {
   'nav.signIn': 'Anmelden',
   'register.haveAccount': 'Ich habe schon ein Konto',
   'page.openList': 'Liste öffnen',
+  'widget.more': { one: '{count} weiterer in Fling', other: '{count} weitere in Fling' },
+  'widget.switchList': 'Liste wechseln',
 };

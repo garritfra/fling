@@ -21,6 +21,8 @@ export function useShoppingItems(householdId: string) {
 }
 
 export interface NewShoppingItem {
+  /** Only if the entry already has an ID, see `src/widget/actions.ts`. */
+  id?: string;
   ingredientId: string;
   /** In the base unit (g, ml). */
   amount?: number;
@@ -36,9 +38,9 @@ export function addShoppingItems(
 ): Undo {
   const batch = writeBatch(db);
   const createdAt = Timestamp.now();
-  const refs = items.map((item) => {
+  const refs = items.map(({ id, ...item }) => {
     const entry: ShoppingItem = { ...item, source, createdAt, createdBy, checkedAt: null };
-    const ref = doc(itemsCollection(householdId));
+    const ref = id ? doc(itemsCollection(householdId), id) : doc(itemsCollection(householdId));
     batch.set(ref, entry);
     return ref;
   });
