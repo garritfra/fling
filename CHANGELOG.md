@@ -11,10 +11,12 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Notes for entries on all lists. On the shopping list, type them in parentheses or after a comma, e.g. “Avocado (but not the expensive one)”; before, this text was lost. Or tap an entry and add a note there. It appears below the name, in the widget and when you send entries as text
+- Move entries from one list to another, e.g. from the shopping list to a list you share with friends, and back. Select them and tap “Move”, or open a single one. “Keep on …” copies them instead. The name, the amount and the note go along
 
 ### Fixed
 
 - “Milch 3,5 %” is no longer cut off at the decimal comma
+- Long names of actions for selected entries are no longer cut off on small phones
 
 ## v1.5.0 (2026-12-27)
 
