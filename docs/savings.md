@@ -1,0 +1,221 @@
+# Savings: concept for a module
+
+As of December 27, 2026. Nothing of this is implemented yet. The pictures come from a clickable prototype, not from the
+app, and all names and amounts in them are made up.
+
+## Summary
+
+The module answers three questions about a household's savings:
+
+1. **How far are we?** Progress of every goal.
+2. **How much is still free?** Money that no goal needs, in total and per account.
+3. **What do we have to do?** Once a month: type in the balances and share out what is new.
+
+It replaces a spreadsheet with accounts, goals and a table that assigns money from accounts to goals. That idea is good and
+stays. What changes is that nobody has to maintain the table and its formulas anymore.
+
+> **Every euro in an account belongs to exactly one goal, or it is free.** Total = in goals + free, always. The app
+> computes all three, so they cannot contradict each other.
+
+## What is hard with a spreadsheet
+
+| In the spreadsheet | In Fling |
+|---|---|
+| Totals are formulas over fixed rows. A new row is left out or counted twice, and nobody notices | Everything is computed from what was recorded |
+| A new balance and its assignments are changed in different places | One run: type in balances, share out what is new |
+| Money for one goal from three accounts needs three rows | One amount, the app takes it from several accounts |
+| Paying a bill lowers the savings, so progress seems to go backwards | What is paid still counts as progress |
+| Something due every year becomes one goal per year | One goal with planned payments |
+| Bills to expect are hidden in a note | Planned payments, with a date and whether they are covered |
+| Only the current state, no history | Who changed what and when, with undo |
+
+## Terms
+
+| English | German | Meaning |
+|---|---|---|
+| Savings | Sparen | The module and its tab |
+| Account | Konto | Where money is: a bank account, cash, shares |
+| Goal | Ziel | What money is for |
+| In goals | In Zielen | Money that is meant for something |
+| Free | Frei | The rest of an account |
+| Planned payment | Geplante Zahlung | A bill that a goal will have to pay |
+| Reserve | Rücklage | A goal that is filled up again after using it |
+
+“Locked” is avoided, because it sounds like a fixed-term deposit. The money can be freed up at any time.
+
+## Screens
+
+### Overview
+
+![Goals, accounts, and a single account](screenshots/savings/overview.png)
+
+- The largest number is what is **free**, because that is what decides whether something is affordable. The bar shows
+  the share that is in goals.
+- Below it, the same money from two sides: **What for** (goals with their progress) and **Where** (accounts with what is
+  free in each). Large windows show both next to each other.
+- Both are in sections: “Together” first, then one per person.
+- “Balances from Dec 1” says how current everything is. After five weeks, it stands out. There is no notification.
+
+### Monthly update
+
+![Typing in balances, sharing out what is new, and the result](screenshots/savings/update.png)
+
+The most frequent task, so it is one run without detours:
+
+1. **Type in balances.** All accounts on one page, prefilled, only change what differs. Fields can calculate (`5200+350`).
+2. **Where did it go?** Only if an account has less than before, see “When money is missing”.
+3. **Share out free money.** Only if there is more than before. Suggested is what each goal needs this month, less what
+   it already got. All amounts can be changed. Closing the sheet leaves the money free.
+
+Interest needs no special case: it raises the balance and is free until someone uses it.
+
+### Goal
+
+![A goal, paying one of its bills, and the goal afterwards](screenshots/savings/goal.png)
+
+- **Add money:** type an amount or tap “this month” or “the rest”. The app chooses the account; if it does not have enough
+  that is free, the rest comes from the next one. “New money” is for a transfer that just arrived: the balance goes up as well.
+- **Pay from it:** the money leaves the account and the goal, but still counts as progress (the light part of the bar).
+  If the balance was updated after paying already, a switch says so.
+- **Planned payments:** what the goal will have to pay and when. Its money covers them by date, so it is clear which ones
+  are safe. Tapping one pays it. Without a target of its own, a goal's target is their sum.
+- **Pace:** with a date, the goal says how much a month is needed. For planned payments, it is the amount that covers each of
+  them in time. Without a date, a fixed monthly amount can be set.
+- Amount and date are both optional. A goal without an amount just collects.
+- **⋮:** edit, free up money, move money to another account or goal, close. Closing frees what is left and keeps the history.
+
+A **reserve**, e.g. an emergency fund, works the other way around: using it is not progress. The button says “Take money
+out”, and the goal opens again until it is full.
+
+### When money is missing
+
+![A goal with yearly payments, a balance that dropped, and a shortfall](screenshots/savings/payments-shortfall.png)
+
+If a balance drops, the app asks what the money was for: free money, or one of the goals in this account. If free money
+covers it, that is preselected. Otherwise nothing is guessed: “Not sure yet” is always possible, and the overview shows what
+is missing until it is settled. If another account went up in the same update, “Moved to …” is offered as well, and
+the goal's money moves along (not in the prototype).
+
+A shortfall never blocks anything. It also occurs when shares lose value, or when two people used the same free money offline.
+
+### Start
+
+The empty tab leads through it: first the accounts with their balances, then the goals. A new goal asks how much of it is
+already there. There is no import of spreadsheets: they all look different, and typing in a few accounts and goals once takes
+less time than checking an import.
+
+## Rules
+
+1. **Never from someone else's account by itself.** The app takes money for a goal from accounts that belong to the same person
+   (or to both, for a shared goal), or that already hold money for it. All others can be chosen by hand.
+2. **Nothing is shared out without a tap.** The app only suggests.
+3. **Only what is free can be added to a goal.**
+4. Amounts are stored in cents. The overview shows whole euros, details show cents if there are any.
+5. Everything can be undone, also later by deleting it from the history.
+
+## Data model
+
+```
+households/{householdId}
+  savingsAccounts/{accountId}
+  savingsGoals/{goalId}
+  savingsEntries/{entryId}
+```
+
+```ts
+interface SavingsAccount {
+  name: string;
+  personId?: string;           // missing: belongs to everyone
+  note?: string;
+  closedAt?: Timestamp;        // only once no goal has money in it
+  createdAt: Timestamp;
+}
+
+interface SavingsGoal {
+  name: string;
+  personId?: string;
+  target?: number;             // cents; missing: sum of the payments, or open
+  due?: string;                // 'YYYY-MM'
+  monthly?: number;            // cents; set by hand instead of computed
+  reserve?: boolean;
+  payments?: { id: string; name: string; amount: number; due?: string }[];
+  note?: string;
+  closedAt?: Timestamp;
+  createdAt: Timestamp;
+}
+
+interface SavingsEntry {       // one thing that happened
+  lines: SavingsLine[];
+  balances?: Record<string, number>;  // accountId -> what the bank says, after the lines
+  note?: string;
+  at: Timestamp;
+  createdBy: string;           // personId
+}
+
+interface SavingsLine {
+  accountId: string;
+  goalId?: string;             // missing: free money
+  amount: number;              // cents, positive or negative
+  paid?: boolean;              // spent on the goal, still counts as progress
+  paymentId?: string;
+}
+```
+
+| Action | Lines |
+|---|---|
+| Add 100 from free money | goal +100, free −100 |
+| Add 100 of new money | goal +100 |
+| Pay 100 | goal −100 (`paid`) |
+| Pay 100, balance already updated | goal −100 (`paid`), free +100 |
+| Update a balance | none, only `balances` |
+
+- **In a goal** = sum of its lines. **Balance** = the last typed-in balance plus all lines since. **Free** = balance − in goals.
+  **Progress** = (in the goal + paid) / target. None of it is stored (ground rule 2 of the
+  [specification](specification.md)).
+- **A balance is stored as typed in, not as a difference.** If two people update the same account offline, the same balance
+  is entered twice, which does no harm. Two differences would add up.
+- An entry is one document, so an action is saved completely or not at all, also offline. No transactions are needed. Undo
+  deletes the document.
+- Accounts and goals are closed instead of deleted once there are entries for them.
+
+## How it fits into Fling
+
+- **Off by default.** `savings` in `activeModules`, turned on per household. The switch says that all members will see all
+  amounts. Turning it off hides the tab and keeps the data.
+- **Navigation:** a fifth tab, which is the most a phone has room for. The meal plan would then need a place inside
+  “Recipes”.
+- **Who sees it:** all members, as with everything in a household. The invitation says so when the module is on, because
+  whoever joins later sees everything too.
+- **Security rules** need no change: the rule for collections of a household already covers new ones.
+- `src/core/paths.ts` needs the three collections, marked as content. Otherwise, a household with only savings
+  counts as empty and is discarded when joining another one.
+- **Privacy policy:** amounts, accounts and goals are a new kind of data. The policy has to name them, in both languages, and
+  still say that the developer can technically access them.
+- **Assistants, widget, notifications and links** get nothing from this module.
+- The logic (balances, coverage, pace, sharing out) is pure and belongs in `src/modules/savings/` with unit tests.
+
+## Not part of it
+
+- Connecting to banks, or importing transactions
+- Expenses, budgets and who owes whom. That is the separate module “Finances/debts” in the specification. Debts are not
+  accounts either
+- Who contributed how much to a shared goal. A note on an entry has to do
+- Goals or accounts that only some members can see
+- Share prices, returns, interest forecasts
+- More than one currency. It starts with euros
+
+## Steps
+
+1. **Replace the spreadsheet:** accounts, goals with planned payments and reserves, adding, paying, updating balances,
+   shortfalls, history, undo. Success: the spreadsheet is no longer opened.
+2. **Plan ahead:** pace per goal and suggestions for sharing out. Success: a monthly update takes less than two minutes.
+3. **Only if it is missed:** progress over time as a chart, a monthly reminder, hiding amounts, export.
+
+## Decisions
+
+| Question | Suggestion |
+|---|---|
+| May all members see all accounts and goals? | Yes. Anything else needs other rules and a different data model, so it has to be decided before step 1 |
+| Is a fifth tab all right, and the meal plan inside “Recipes” later? | Yes |
+| Are shares an account? | Yes, with their current value. Otherwise goals saved for in shares look much further away than they are |
+| For all households, or only our own at first? | For all, turned off by default |
