@@ -35,7 +35,7 @@ export function ListsScreen() {
   const labelNames = new Map(labels.data.map((label) => [label.id, label.name]));
 
   function open(id: string) {
-    router.push({ pathname: '/list/[id]', params: { id } });
+    router.push({ pathname: '/shops/[id]', params: { id } });
   }
 
   // Lists only filter and sort, no entries are lost with them. Undo is enough.

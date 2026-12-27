@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authErrorKey } from '../../src/lib/authErrors';
+import { authErrorKey, isTaken } from '../../src/lib/authErrors';
 
 describe('authErrorKey', () => {
   it('does not reveal whether the account exists', () => {
@@ -21,4 +21,11 @@ describe('authErrorKey', () => {
     expect(authErrorKey(new Error('failed'))).toBeUndefined();
     expect(authErrorKey(null)).toBeUndefined();
   });
+});
+
+it('isTaken recognizes that a guest cannot become an account that exists', () => {
+  expect(isTaken({ code: 'auth/credential-already-in-use' })).toBe(true);
+  expect(isTaken({ code: 'auth/email-already-in-use' })).toBe(true);
+  expect(isTaken({ code: 'auth/network-request-failed' })).toBe(false);
+  expect(isTaken(null)).toBe(false);
 });

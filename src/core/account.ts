@@ -25,12 +25,12 @@ async function leaveForGood(household: WithId<Pick<Household, 'memberUids'>>, ui
   ]);
 }
 
-async function deleteUserData(uid: string, deleteLegacyData: (uid: string) => Promise<void>): Promise<void> {
+async function deleteUserData(uid: string, deleteOtherData: (uid: string) => Promise<void>): Promise<void> {
   const invites = await getDocsFromServer(query(collection(db, 'invites'), where('createdBy', '==', uid)));
   await commitInBatches(invites.docs.map((d) => (batch) => void batch.delete(d.ref)));
   await deleteDevices(uid);
   await deleteFeedback(uid);
-  await deleteLegacyData(uid);
+  await deleteOtherData(uid);
   // Last, because the app has nothing to show without a household.
   const households = await getDocsFromServer(
     query(collection(db, 'households'), where('memberUids', 'array-contains', uid)),
@@ -54,17 +54,18 @@ export class IncompleteDeletionError extends Error {}
  * The user confirms who they are first: Firebase only deletes accounts with a recent sign-in, and
  * that must not fail after the data is gone.
  *
- * `deleteLegacyData` deletes what the old app stored. It is passed in because the core does not know the import.
+ * `deleteOtherData` deletes what the old app stored and leaves lists of others. It is passed in because the core knows
+ * neither the import nor the modules.
  */
 export async function deleteAccount(
   user: User,
   password: string,
-  deleteLegacyData: (uid: string) => Promise<void>,
+  deleteOtherData: (uid: string) => Promise<void>,
 ): Promise<boolean> {
   if (!(await reauthenticate(user, password))) return false;
   deletingUid = user.uid;
   try {
-    await deleteUserData(user.uid, deleteLegacyData);
+    await deleteUserData(user.uid, deleteOtherData);
     await deleteUser(user);
   } catch (error) {
     console.warn('Account deletion failed', error);

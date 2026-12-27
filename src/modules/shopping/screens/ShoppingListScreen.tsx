@@ -111,7 +111,7 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
     return items.data.filter((item) => keys.has(rowKey(item.ingredientId, !!item.checkedAt)));
   }, [items.data, selection.ids]);
 
-  const editList = (id: string) => router.push({ pathname: '/list/[id]', params: { id } });
+  const editList = (id: string) => router.push({ pathname: '/shops/[id]', params: { id } });
 
   // Keeps its identity when the entries change, otherwise every row would render again.
   const check = useHandler((ingredientId: string, checked: boolean) => {
@@ -208,7 +208,7 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
           style={styles.editLists}
           hitSlop={8}
           accessibilityLabel={t('shopping.editShops')}
-          onPress={() => router.push('/lists')}
+          onPress={() => router.push('/shops')}
         >
           <Ionicons name="options-outline" size={18} color={colors.primary} />
           <Text style={styles.editListsText}>{t('nav.shops')}</Text>

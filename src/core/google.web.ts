@@ -1,4 +1,13 @@
-import { GoogleAuthProvider, reauthenticateWithPopup, signInWithPopup, type User } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  linkWithPopup,
+  reauthenticateWithPopup,
+  signInWithCredential,
+  signInWithPopup,
+  type AuthError,
+  type User,
+} from 'firebase/auth';
+import { isTaken } from '../lib/authErrors';
 import { auth } from './firebaseApp.web';
 
 const provider = new GoogleAuthProvider();
@@ -18,7 +27,19 @@ async function completed(popup: Promise<unknown>): Promise<boolean> {
   }
 }
 
-export const signInWithGoogle = () => completed(signInWithPopup(auth, provider));
+/** Guests of a list keep their uid, unless they already had an account. */
+async function linkGuest(guest: User): Promise<unknown> {
+  try {
+    return await linkWithPopup(guest, provider);
+  } catch (error) {
+    const credential = isTaken(error) ? GoogleAuthProvider.credentialFromError(error as AuthError) : null;
+    if (!credential) throw error;
+    return signInWithCredential(auth, credential);
+  }
+}
+
+export const signInWithGoogle = () =>
+  completed(auth.currentUser?.isAnonymous ? linkGuest(auth.currentUser) : signInWithPopup(auth, provider));
 
 export const reauthenticateWithGoogle = (user: User) => completed(reauthenticateWithPopup(user, provider));
 

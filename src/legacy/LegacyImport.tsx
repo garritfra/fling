@@ -63,8 +63,9 @@ function LegacyImport({ onChange }: { onChange: (value: LegacyImportValue) => vo
   const available = useMemo(() => (loaded ? found.households : []), [loaded, found]);
   const value = useMemo(() => ({ available, openImport: () => setImporting(true) }), [available]);
   useEffect(() => onChange(value), [onChange, value]);
-  // Whoever comes from a link first gets what they came for.
-  const onTab = useSegments()[0] === '(tabs)';
+  // Whoever comes from a link first gets what they came for, also a list that was shared with them.
+  const segments: string[] = useSegments();
+  const onTab = segments[0] === '(tabs)' && !segments.includes('[id]');
   const pending = usePendingLink() !== null;
   const welcome = loaded && welcomed === null && onTab && !pending;
 

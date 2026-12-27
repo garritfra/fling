@@ -29,6 +29,7 @@ SplashScreen.preventAutoHideAsync();
 /** Where the app starts, and where it goes from a screen that is not available in the current state. */
 const startScreens: Record<Exclude<SessionStatus, 'loading'>, string> = {
   signedOut: 'sign-in',
+  guest: '(tabs)',
   needsVerification: 'verify-email',
   needsPerson: 'who-am-i',
   ready: '(tabs)',
@@ -87,8 +88,9 @@ function RootNavigator() {
     <ThemeProvider value={navigationTheme}>
       <LegacyImportProvider>
         <Stack screenOptions={{ contentStyle: { ...fullWidth, ...column } }}>
-          <Stack.Protected guard={status === 'signedOut'} redirectTo={start}>
-            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+          {/* Guests of a list get an account here. They need a way back. */}
+          <Stack.Protected guard={status === 'signedOut' || status === 'guest'} redirectTo={start}>
+            <Stack.Screen name="sign-in" options={{ headerShown: status === 'guest', title: t('nav.signIn') }} />
             <Stack.Screen name="register" options={{ title: t('register.title') }} />
           </Stack.Protected>
           <Stack.Protected guard={status === 'needsVerification'} redirectTo={start}>
@@ -97,11 +99,13 @@ function RootNavigator() {
           <Stack.Protected guard={status === 'needsPerson'} redirectTo={start}>
             <Stack.Screen name="who-am-i" options={{ headerShown: false }} />
           </Stack.Protected>
-          <Stack.Protected guard={status === 'ready'} redirectTo={start}>
+          <Stack.Protected guard={status === 'ready' || status === 'guest'} redirectTo={start}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: fullWidth }} />
+          </Stack.Protected>
+          <Stack.Protected guard={status === 'ready'} redirectTo={start}>
             <Stack.Screen name="labels" options={{ title: t('nav.labels') }} />
-            <Stack.Screen name="lists" options={{ title: t('nav.shops') }} />
-            <Stack.Screen name="list/[id]" options={{ title: t('nav.editShop') }} />
+            <Stack.Screen name="shops/index" options={{ title: t('nav.shops') }} />
+            <Stack.Screen name="shops/[id]" options={{ title: t('nav.editShop') }} />
             <Stack.Screen name="recipe/[id]" options={{ title: t('nav.recipe') }} />
             <Stack.Screen name="recipe-draft/[id]" options={{ title: t('nav.reviewRecipe') }} />
             <Stack.Screen name="recipe-import" options={{ title: t('nav.importRecipes') }} />
@@ -116,6 +120,8 @@ function RootNavigator() {
             <Stack.Screen name="invitation/[code]" options={{ title: t('invite.sheetTitle') }} />
             <Stack.Screen name="join" options={{ title: t('nav.join'), presentation: 'modal' }} />
           </Stack.Protected>
+          {/* For everyone: a name is enough to join a list. */}
+          <Stack.Screen name="shared-list/[token]" options={{ headerShown: false }} />
           {/* For everyone, also without an account: Google Play links to it. */}
           <Stack.Screen name="privacy" options={{ title: t('privacy.title') }} />
         </Stack>

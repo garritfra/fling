@@ -1,6 +1,13 @@
-import { GoogleAuthProvider, reauthenticateWithCredential, signInWithCredential, type User } from '@react-native-firebase/auth';
+import {
+  GoogleAuthProvider,
+  linkWithCredential,
+  reauthenticateWithCredential,
+  signInWithCredential,
+  type User,
+} from '@react-native-firebase/auth';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import Constants from 'expo-constants';
+import { isTaken } from '../lib/authErrors';
 import { auth } from './firebase';
 
 // The web client id comes from google-services.json (see app.config.ts).
@@ -20,10 +27,18 @@ async function googleCredential() {
   }
 }
 
-/** Returns false if the user cancels the dialog. */
+/** Returns false if the user cancels the dialog. Guests of a list keep their uid, unless they already had an account. */
 export async function signInWithGoogle(): Promise<boolean> {
   const credential = await googleCredential();
   if (!credential) return false;
+  if (auth.currentUser?.isAnonymous) {
+    try {
+      await linkWithCredential(auth.currentUser, credential);
+      return true;
+    } catch (error) {
+      if (!isTaken(error)) throw error;
+    }
+  }
   await signInWithCredential(auth, credential);
   return true;
 }

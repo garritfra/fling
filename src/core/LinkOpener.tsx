@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { screenPath } from '../lib/links';
 import { setIncomingText, useIncomingText } from './incomingText';
@@ -8,7 +8,9 @@ import { useSession } from './session';
 
 /** Opens what the app was started with (a link or a shared text) as soon as someone is signed in. Renders nothing. */
 export function LinkOpener() {
-  const ready = useSession().status === 'ready';
+  const { status } = useSession();
+  const ready = status === 'ready';
+  const pathname = usePathname();
   const link = usePendingLink();
   const text = useIncomingText();
 
@@ -20,10 +22,11 @@ export function LinkOpener() {
   }, []);
 
   useEffect(() => {
-    if (!ready || !link) return;
-    router.push(screenPath(link));
+    if (!link || !(ready || (status === 'guest' && link.type === 'list'))) return;
+    // The address of a list opens on its own if someone was already signed in.
+    if (pathname !== screenPath(link)) router.push(screenPath(link));
     forgetLink();
-  }, [ready, link]);
+  }, [ready, status, link, pathname]);
 
   useEffect(() => {
     if (!ready || !text) return;
