@@ -27,6 +27,7 @@ interface Entry {
   id: string;
   name: string;
   amount?: string;
+  note?: string;
   labels: string[];
 }
 
@@ -43,6 +44,8 @@ function labelNames(ingredient: Ingredient | undefined, labels: WithId<Label>[])
 
 const amountText = (amount?: number, unit: NonNullable<NewShoppingItem['unit']> = 'stk') =>
   amount === undefined ? {} : { amount: formatAmount(amount, unit) };
+
+const noteText = (note?: string) => (note ? { note } : {});
 
 async function readCatalog({ read }: AssistantHousehold) {
   const [ingredients, labels] = await Promise.all([read('ingredients', Ingredient), read('labels', Label)]);
@@ -65,6 +68,7 @@ async function openGroups(active: AssistantHousehold) {
       id: group.ingredientId,
       name: group.name,
       ...(amount ? { amount } : {}),
+      ...noteText(group.notes.join(', ')),
       labels: labelNames(group.ingredient, labels),
     };
   };
@@ -99,15 +103,16 @@ export const actions = {
 
     // As in the app: unknown items are created without a label, here once per name.
     const itemFor = oncePerName((name) => createIngredient(active.household.id, name));
-    const added = lines.map(({ name, amount, unit }) => {
+    const added = lines.map(({ name, amount, unit, note }) => {
       const match = findIngredient(name, ingredients);
       const ingredientId = match?.id ?? itemFor(name);
       return {
-        item: { ingredientId, amount, unit },
+        item: { ingredientId, amount, unit, note },
         entry: {
           id: ingredientId,
           name: match?.name ?? name,
           ...amountText(amount, unit),
+          ...noteText(note),
           labels: labelNames(match, labels),
         } satisfies Entry,
       };

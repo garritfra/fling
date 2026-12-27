@@ -30,6 +30,7 @@ several recipes need, and keeps working when the supermarket has no reception.
 **Shopping list**
 
 - Type what is missing, e.g. “2 l milk”. Fling recognizes the amount and the item, and suggests items your household already uses.
+- Add a note for whoever goes shopping, e.g. “Avocado (but not the expensive one)”.
 - One shared list, with a view per shop: “Supermarket” and “DIY store” only show what you get there, in your walking order.
 - Works offline and syncs as soon as you are connected again.
 - See what others have added since you last looked, and get a notification about it.

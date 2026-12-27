@@ -14,6 +14,11 @@ describe('describeAddition', () => {
     expect(describeAddition(false, [{ amount: 10, unit: 'stk' }], {})).toEqual({ type: 'alreadyThere' });
   });
 
+  it('says that it was added if only the note is new', () => {
+    expect(describeAddition(false, [{}], { note: 'ripe' })).toEqual({ type: 'added' });
+    expect(describeAddition(false, [{}, { note: 'ripe' }], { note: 'ripe' })).toEqual({ type: 'alreadyThere' });
+  });
+
   it('gives the new total, also with units that cannot be converted', () => {
     expect(describeAddition(false, [{ amount: 500, unit: 'ml' }], { amount: 2, unit: 'l' })).toEqual({
       type: 'total',

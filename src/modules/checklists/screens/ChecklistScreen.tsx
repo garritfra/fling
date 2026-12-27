@@ -6,6 +6,7 @@ import { FeedbackLink } from '../../../core/screens/FeedbackLink';
 import { useHandler } from '../../../core/useHandler';
 import { useI18n } from '../../../i18n';
 import type { Translate } from '../../../i18n/core';
+import { withNote } from '../../../lib/note';
 import { offerUndo, offerUndoTogether } from '../../../lib/undo';
 import { Input } from '../../../ui/components';
 import { useDocumentTitle } from '../../../ui/documentTitle';
@@ -49,7 +50,7 @@ export interface Viewer {
   names: Map<string, string>;
 }
 
-/** A list that is not for shopping. Looks and works like the shopping list, but its entries are only text. */
+/** A list that is not for shopping. Looks and works like the shopping list, but its entries are only text and a note. */
 export function ChecklistScreen({
   checklist,
   viewer,
@@ -182,6 +183,7 @@ export function ChecklistScreen({
             selectionKey={entry.id}
             name={entry.text}
             amount={nameIn(entry)}
+            note={entry.note}
             done={!!entry.checkedAt}
             unread={unreadIds.has(entry.id)}
             onCheck={check}
@@ -266,7 +268,7 @@ function EntryActions({
           icon: 'share-social-outline',
           disabled: none,
           onPress: () => {
-            void shareText(selected.map((entry) => entry.text).join('\n'));
+            void shareText(selected.map((entry) => withNote(entry.text, entry.note)).join('\n'));
             onStop();
           },
         },

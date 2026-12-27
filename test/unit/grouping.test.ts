@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ingredient, Label, ShoppingItem, WithId } from '../../schema';
 import { newIngredient } from '../../src/lib/catalog';
+import { parseIngredientLine } from '../../src/lib/parseIngredientLine';
 import { buildListView, formatTotals, groupsAsText } from '../../src/modules/shopping/grouping';
 
 const ts = (ms: number) => ({ toMillis: () => ms });
@@ -106,6 +107,12 @@ describe('buildListView', () => {
     expect(names(view.unlabeled)).toEqual(['…']);
   });
 
+  it('collects the notes of all entries of an item, each one once', () => {
+    const notes = ['ripe', undefined, 'not the expensive one', 'ripe'];
+    const view = buildListView(notes.map((note, i) => item(`i${i}`, 'apple', { note })), catalog, labels, supermarket);
+    expect(view.sections[0].groups[0].notes).toEqual(['ripe', 'not the expensive one']);
+  });
+
   it('shows no total for entries without an amount', () => {
     const view = buildListView([item('i1', 'milk')], catalog, labels, supermarket);
     expect(formatTotals(view.sections[0].groups[0].totals)).toBe('');
@@ -116,9 +123,10 @@ describe('buildListView', () => {
 describe('groupsAsText', () => {
   it('writes one line per item, with the amount if there is one', () => {
     const groups = [
-      { name: 'Milk', totals: [{ amount: 2, unit: 'l' as const }] },
-      { name: 'Apple', totals: [] },
+      { name: 'Milk', totals: [{ amount: 2, unit: 'l' as const }], notes: ['lactose-free', 'fresh (not UHT)'] },
+      { name: 'Apple', totals: [], notes: [] },
     ].map((group) => ({ ...group, ingredientId: group.name, items: [], labelIds: [] }));
-    expect(groupsAsText(groups, 'en')).toBe('2 l Milk\nApple');
+    expect(groupsAsText(groups, 'en')).toBe('2 l Milk (lactose-free, fresh not UHT)\nApple');
+    expect(parseIngredientLine('2 l Milk (lactose-free, fresh not UHT)')).toMatchObject({ name: 'Milk', note: 'lactose-free, fresh not UHT' });
   });
 });

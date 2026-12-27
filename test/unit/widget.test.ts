@@ -99,6 +99,15 @@ describe('what the widget shows', () => {
     expect(packing).toMatchObject({ entries: [], note: 'The list is empty.' });
   });
 
+  it('has notes in parentheses', () => {
+    const withNotes = (entries: object[]) => entries.map((entry) => ({ ...entry, note: 'not today' })) as never;
+    const { lists } = widgetData(
+      source({ shoppingItems: withNotes(data.shoppingItems), checklistItems: withNotes(data.checklistItems) }),
+    );
+    expect(lists[0].entries[1]).toEqual({ id: 'milk', text: 'Milk (not today)', amount: '1.5 l' });
+    expect(lists[1].entries[0].text).toBe('Skirting boards (not today)');
+  });
+
   it('says what does not fit', () => {
     const many = Array.from({ length: 103 }, (_, i) => ({ ...data.checklistItems[0], id: `${i}` }));
     const [, todos] = widgetData(source({ checklistItems: many as never })).lists;
@@ -136,11 +145,11 @@ describe('syncWidget', () => {
     expect(vi.mocked(setItemsChecked).mock.calls[0][1].map((entry) => entry.id)).toEqual(['y']);
   });
 
-  it('adds with the given IDs, recognizes amounts and creates an unknown item once', async () => {
+  it('adds with the given IDs, recognizes amounts and notes and creates an unknown item once', async () => {
     await widgetActions.syncWidget({
       ...nothing,
       added: [
-        { listId: SHOPPING_LIST_ID, id: 'i1', text: '2 l milk' },
+        { listId: SHOPPING_LIST_ID, id: 'i1', text: '2 l milk (fresh)' },
         { listId: SHOPPING_LIST_ID, id: 'i2', text: 'Bread' },
         { listId: SHOPPING_LIST_ID, id: 'i3', text: '2 bread' },
         { listId: 'todos', id: 'i4', text: ' 2 l  milk ' },
@@ -148,7 +157,7 @@ describe('syncWidget', () => {
     });
     expect(createIngredient).toHaveBeenCalledTimes(1);
     expect(vi.mocked(addShoppingItems).mock.calls[0][1]).toMatchObject([
-      { id: 'i1', ingredientId: 'milk', amount: 2000, unit: 'ml' },
+      { id: 'i1', ingredientId: 'milk', amount: 2000, unit: 'ml', note: 'fresh' },
       { id: 'i2', ingredientId: 'new-Bread' },
       { id: 'i3', ingredientId: 'new-Bread', amount: 2 },
     ]);

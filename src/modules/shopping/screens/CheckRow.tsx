@@ -36,6 +36,7 @@ export const CheckRow = memo(function CheckRow({
   selectionKey,
   name,
   amount = '',
+  note = '',
   done,
   unread,
   onCheck,
@@ -49,6 +50,8 @@ export const CheckRow = memo(function CheckRow({
   selectionKey: string;
   name: string;
   amount?: string;
+  /** Below the name. The sheet of the entry shows all of a long one. */
+  note?: string;
   done: boolean;
   unread: boolean;
   onCheck: (id: string, checked: boolean) => void;
@@ -63,6 +66,11 @@ export const CheckRow = memo(function CheckRow({
   const styles = useStyles();
   // The check mark reacts to the tap itself. The row moves to its new section once the change is stored.
   const [checked, setCheckedNow] = useInstant(done);
+  const noteText = note !== '' && (
+    <Text style={styles.note} numberOfLines={3}>
+      {note}
+    </Text>
+  );
 
   if (selected !== undefined) {
     return (
@@ -74,8 +82,11 @@ export const CheckRow = memo(function CheckRow({
       >
         <SelectionMark selected={selected} />
         <View style={styles.rowText}>
-          <Text style={[styles.name, done && styles.doneText]}>{name}</Text>
-          <Text style={styles.amount}>{amount}</Text>
+          <View style={styles.line}>
+            <Text style={[styles.name, done && styles.doneText]}>{name}</Text>
+            <Text style={styles.amount}>{amount}</Text>
+          </View>
+          {noteText}
         </View>
       </Pressable>
     );
@@ -106,9 +117,12 @@ export const CheckRow = memo(function CheckRow({
         onPress={() => onOpen(id, done)}
         onLongPress={() => onStartSelection(selectionKey)}
       >
-        <Text style={[styles.name, checked && styles.doneText]}>{name}</Text>
-        {unread && !checked && <Text style={styles.new}>{t('shopping.new')}</Text>}
-        <Text style={styles.amount}>{amount}</Text>
+        <View style={styles.line}>
+          <Text style={[styles.name, checked && styles.doneText]}>{name}</Text>
+          {unread && !checked && <Text style={styles.new}>{t('shopping.new')}</Text>}
+          <Text style={styles.amount}>{amount}</Text>
+        </View>
+        {noteText}
       </Pressable>
     </View>
   );
@@ -145,7 +159,8 @@ const useStyles = createStyles((colors) => ({
   // The whole start of the row reacts, not only the icon: 50 wide, and as high as the row.
   check: { alignSelf: 'stretch', justifyContent: 'center', padding: spacing.m },
   open: { alignSelf: 'stretch', paddingVertical: spacing.m, paddingRight: spacing.m },
-  rowText: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rowText: { flex: 1, justifyContent: 'center' },
+  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   name: { fontSize: 17, color: colors.text, flexShrink: 1 },
   doneText: { color: colors.muted, textDecorationLine: 'line-through' },
   // Pushes the amount to the end of the row.
@@ -164,4 +179,5 @@ const useStyles = createStyles((colors) => ({
     backgroundColor: colors.primary,
   },
   amount: { fontSize: 15, color: colors.muted, marginLeft: spacing.s },
+  note: { fontSize: 14, color: colors.muted, marginTop: 2 },
 }));

@@ -281,6 +281,8 @@ export const de: Translations = {
   'shopping.clearDone': 'Erledigte leeren',
   'shopping.amount': 'Menge',
   'shopping.amountOf': 'Menge des Eintrags',
+  'shopping.note': 'Notiz',
+  'shopping.addNote': 'Notiz hinzufügen',
   'shopping.deleteEntry': 'Eintrag löschen',
   'stepper.less': 'Weniger',
   'stepper.more': 'Mehr',

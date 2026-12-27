@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Notes for entries on all lists. On the shopping list, type them in parentheses or after a comma, e.g. “Avocado (but not the expensive one)”; before, this text was lost. Or tap an entry and add a note there. It appears below the name, in the widget and when you send entries as text
+
+### Fixed
+
+- “Milch 3,5 %” is no longer cut off at the decimal comma
+
 ## v1.5.0 (2026-12-27)
 
 ### Added
