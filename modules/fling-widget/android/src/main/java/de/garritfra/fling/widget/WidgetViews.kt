@@ -11,6 +11,7 @@ import android.text.SpannableString
 import android.text.style.StrikethroughSpan
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
 import androidx.core.widget.RemoteViewsCompat
 
 /** Draws the widget from what is stored. */
@@ -90,13 +91,19 @@ internal class WidgetViews(private val context: Context, store: WidgetStore) {
   private fun textRow(text: String, amount: String?, muted: Boolean) = RemoteViews(context.packageName, R.layout.fling_widget_row).apply {
     val shown = if (muted) SpannableString(text).apply { setSpan(StrikethroughSpan(), 0, length, 0) } else text
     setTextViewText(R.id.fling_widget_text, shown)
-    setTextColor(R.id.fling_widget_text, if (muted) R.color.fling_widget_muted else R.color.fling_widget_text)
+    setThemedTextColor(R.id.fling_widget_text, if (muted) R.color.fling_widget_muted else R.color.fling_widget_text)
     setTextViewText(R.id.fling_widget_amount, amount.orEmpty())
     setViewVisibility(R.id.fling_widget_amount, if (amount == null) View.GONE else View.VISIBLE)
   }
 
   /** On Android 12 and later, the color changes along with the theme of the system. */
-  private fun RemoteViews.setTextColor(viewId: Int, color: Int) = RemoteViewsCompat.setTextViewTextColorResource(this, context, viewId, color)
+  private fun RemoteViews.setThemedTextColor(viewId: Int, color: Int) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      setColor(viewId, "setTextColor", color)
+    } else {
+      setTextColor(viewId, ContextCompat.getColor(context, color))
+    }
+  }
 
   private inline fun <reified T : Activity> sheet(widgetId: Int) =
     Intent(context, T::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
