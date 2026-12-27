@@ -82,7 +82,8 @@ const useStyles = createStyles((colors) => ({
     backgroundColor: colors.text,
     elevation: 6,
   },
-  message: { flex: 1, color: colors.background, fontSize: 15, paddingVertical: spacing.s },
+  // A margin, because browsers show the beginning of a third line in the padding.
+  message: { flex: 1, color: colors.background, fontSize: 15, marginVertical: spacing.s },
   action: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.m },
   actionText: { color: colors.onInverse, fontSize: 15, fontWeight: '700' },
   close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },

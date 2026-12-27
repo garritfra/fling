@@ -61,18 +61,25 @@ export function ListsSheet({ currentId, onClose }: { currentId: string | null; o
   );
 }
 
-function HouseholdLists({
+/** `choosing`: to pick another list than the current one, which is left out, e.g. to move entries there. */
+export function HouseholdLists({
   currentId,
+  choosing = false,
+  disabled,
   onOpen,
   onCreate,
 }: {
   currentId: string | null;
-  onOpen: (id: string | null) => void;
+  choosing?: boolean;
+  disabled?: boolean;
+  onOpen: (id: string | null, name: string) => void;
   onCreate: () => void;
 }) {
   const { t } = useI18n();
   const { household } = useReadySession();
-  const lists = useChecklists(household.id).data;
+  const all = useChecklists(household.id).data;
+  const lists = choosing ? all.filter((list) => list.id !== currentId) : all;
+  const row = { role: choosing ? 'button' : 'radio', disabled } as const;
   const shoppingItems = useShoppingItems(household.id);
   const items = useChecklistItems(household.id);
 
@@ -85,15 +92,18 @@ function HouseholdLists({
 
   return (
     <>
-      <Card>
-        <ListRow
-          name={t('shopping.title')}
-          detail={t('lists.open', { count: toBuy })}
-          icon="cart-outline"
-          current={currentId === null}
-          onPress={() => onOpen(null)}
-        />
-      </Card>
+      {!(choosing && currentId === null) && (
+        <Card>
+          <ListRow
+            {...row}
+            name={t('shopping.title')}
+            detail={t('lists.open', { count: toBuy })}
+            icon="cart-outline"
+            current={currentId === null}
+            onPress={() => onOpen(null, t('shopping.title'))}
+          />
+        </Card>
+      )}
       {lists.length > 0 && (
         <Card>
           {sortLists(lists).map((list) => {
@@ -106,19 +116,20 @@ function HouseholdLists({
                 : t('shareList.openLink', { open });
             return (
               <ListRow
+                {...row}
                 key={list.id}
                 name={list.name}
                 detail={detail}
                 icon={isShared(list) ? 'people-outline' : 'list-outline'}
                 current={list.id === currentId}
-                onPress={() => onOpen(list.id)}
+                onPress={() => onOpen(list.id, list.name)}
               />
             );
           })}
         </Card>
       )}
       <Card>
-        <Row title={t('lists.new')} icon="add" tone="accent" chevron onPress={onCreate} />
+        <Row title={t('lists.new')} icon="add" tone="accent" chevron disabled={disabled} onPress={onCreate} />
       </Card>
     </>
   );
@@ -147,12 +158,17 @@ function ListRow({
   detail,
   icon,
   current,
+  role = 'radio',
+  disabled,
   onPress,
 }: {
   name: string;
   detail: string;
   icon: ComponentProps<typeof Ionicons>['name'];
   current: boolean;
+  /** `button` if the tap does something with the list instead of switching to it. */
+  role?: 'radio' | 'button';
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const colors = useColors();
@@ -162,8 +178,9 @@ function ListRow({
       detail={detail}
       icon={icon}
       trailing={current ? <Ionicons name="checkmark" size={22} color={colors.primary} /> : undefined}
-      accessibilityRole="radio"
-      checked={current}
+      accessibilityRole={role}
+      checked={role === 'radio' ? current : undefined}
+      disabled={disabled}
       onPress={onPress}
     />
   );

@@ -539,8 +539,25 @@ To-dos, packing lists, movies to watch: lists with their own entries that have n
 - Checking off, “Done” with “Clear done”, the mark “New”, selecting several, sending as text, undo and offline use work as on the shopping list.
 - “Put all back” brings all done entries back at once, e.g. to use a packing list again.
 - Rename and delete are in the menu “⋮”. Deleting a list deletes its entries, with undo.
+- **Moving entries:** see below.
 - Everyone in the household sees all lists. A single list can also be shared with others, see below. Additions are not reported by push notification: a packing list that grows over an evening would alert the others again and again.
 - The lists are part of the Lists tab and cannot be turned off (no entry in `activeModules`). Assistants (see 6.7) do not know them.
+
+#### Moving entries to another list
+
+Some of what is on the shopping list is for the party list that friends can see, and after the party, the rest goes back.
+
+![Selecting items, choosing the list, moved with undo, and the shared list](screenshots/moving-entries.png)
+
+- **“Move”** is one of the actions for selected entries, on the shopping list and all other lists. For a single entry, it is also in its sheet. It opens the other lists of the household and “New list”. Tapping one moves the entries, says so and offers “Undo”. The current list stays open.
+- **Moving is the default**, because what is on two lists is easily bought twice. “Keep on …” in the same sheet copies instead. It is off again the next time.
+- A shared list says with whom it is shared, as when switching lists. There is no further question.
+- **An entry arrives as if it had been typed there:** at the top, added by whoever moved it, and “New” for the others. Only what is done stays done, otherwise “Select all” would bring back what has been bought.
+  - From the shopping list, each row becomes a line of text, “200 g Salted nuts”. Labels, shops and the recipe it came from stay behind.
+  - To the shopping list, the line goes through the parser. Unknown items are created without a label, and undo removes them again. Notes in parentheses or after a comma are left out, as when typing. The household is notified as usual.
+- Entries that are already on the other list are not merged there: lists only know text. The shopping list adds up amounts anyway.
+- Guests cannot move entries, and lists of other households are not offered.
+- Drag and drop was left out because two lists are never visible at once, and entries that are on two lists at the same time because it would no longer be clear what checking one off means.
 
 #### Sharing a list
 

@@ -1,66 +1,105 @@
+import { useState } from 'react';
 import { Keyboard, Text, View } from 'react-native';
-import type { ChecklistItem, WithId } from '../../../../schema';
+import type { Checklist, ChecklistItem, WithId } from '../../../../schema';
 import { useI18n } from '../../../i18n';
 import { Button, CommitInput } from '../../../ui/components';
-import { ActionRows, Sheet } from '../../../ui/sheets';
+import { ActionRows, SheetFrame, SheetPage } from '../../../ui/sheets';
 import { createStyles, spacing } from '../../../ui/theme';
 import { setChecklistItemText } from '../api';
 import { entryText } from '../entries';
+import { MovePage } from './MoveSheet';
 
-/** An entry of a list: its text, who added it, removing it. Changes apply immediately. Guests only change their own. */
+type Step = 'entry' | 'move' | 'newList';
+
+/** Where the back button leads. */
+const PREVIOUS: Record<Step, Step> = { entry: 'entry', move: 'entry', newList: 'move' };
+
+/** An entry of a list: its text, who added it, moving and removing it. Changes apply immediately. Guests only change their own. */
 export function EntrySheet({
   householdId,
+  checklist,
   entry,
   author,
   mayChange,
+  mayMove,
   onCheck,
   onRemove,
   onClose,
 }: {
   householdId: string;
+  checklist: WithId<Checklist>;
   entry: WithId<ChecklistItem>;
   /** The name of who added it. */
   author?: string;
   mayChange: boolean;
+  /** To another list. */
+  mayMove: boolean;
   onCheck: () => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
   const styles = useStyles();
+  const [step, setStep] = useState<Step>('entry');
+  const back = step === 'entry' ? undefined : () => setStep(PREVIOUS[step]);
   const then = (action: () => void) => () => {
     onClose();
     action();
   };
   return (
-    <Sheet
-      title={t('lists.entry')}
-      onClose={onClose}
-      footer={<Button title={t(entry.checkedAt ? 'shopping.uncheck' : 'shopping.check')} onPress={then(onCheck)} />}
-    >
-      <View style={styles.content}>
-        {/* Wraps like in the list, but stays one paragraph: Enter is done. */}
-        {mayChange ? (
-          <CommitInput
-            value={entry.text}
-            onCommit={(text) => setChecklistItemText(householdId, entry.id, entryText(text))}
-            multiline
-            accessibilityLabel={t('lists.entry')}
-            returnKeyType="done"
-            submitBehavior="submit"
-            onSubmitEditing={() => Keyboard.dismiss()}
-          />
-        ) : (
-          <Text style={styles.text}>{entry.text}</Text>
-        )}
-        <Text style={styles.origin}>{t('shopping.addedBy', { name: author ?? t('shopping.unknownPerson') })}</Text>
-      </View>
-      {mayChange && (
-        <ActionRows
-          actions={[{ title: t('shopping.deleteEntry'), icon: 'trash-outline', danger: true, onPress: then(onRemove) }]}
+    <SheetFrame onBack={back} onClose={onClose}>
+      {step !== 'entry' ? (
+        <MovePage
+          source={{ type: 'checklist', checklist, entries: [entry] }}
+          creating={step === 'newList'}
+          onCreate={() => setStep('newList')}
+          onBack={back}
+          onMoved={onClose}
+          onClose={onClose}
         />
+      ) : (
+        <SheetPage
+          title={t('lists.entry')}
+          onClose={onClose}
+          footer={<Button title={t(entry.checkedAt ? 'shopping.uncheck' : 'shopping.check')} onPress={then(onCheck)} />}
+        >
+          <View style={styles.content}>
+            {/* Wraps like in the list, but stays one paragraph: Enter is done. */}
+            {mayChange ? (
+              <CommitInput
+                value={entry.text}
+                onCommit={(text) => setChecklistItemText(householdId, entry.id, entryText(text))}
+                multiline
+                accessibilityLabel={t('lists.entry')}
+                returnKeyType="done"
+                submitBehavior="submit"
+                onSubmitEditing={() => Keyboard.dismiss()}
+              />
+            ) : (
+              <Text style={styles.text}>{entry.text}</Text>
+            )}
+            <Text style={styles.origin}>{t('shopping.addedBy', { name: author ?? t('shopping.unknownPerson') })}</Text>
+          </View>
+          <ActionRows
+            actions={[
+              ...(mayMove
+                ? [
+                    {
+                      title: t('move.toList'),
+                      icon: 'arrow-forward-circle-outline' as const,
+                      chevron: true,
+                      onPress: () => setStep('move'),
+                    },
+                  ]
+                : []),
+              ...(mayChange
+                ? [{ title: t('shopping.deleteEntry'), icon: 'trash-outline' as const, danger: true, onPress: then(onRemove) }]
+                : []),
+            ]}
+          />
+        </SheetPage>
       )}
-    </Sheet>
+    </SheetFrame>
   );
 }
 

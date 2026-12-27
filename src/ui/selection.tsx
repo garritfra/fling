@@ -187,7 +187,8 @@ const useStyles = createStyles((colors) => ({
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
-  action: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  // As wide as its text needs, so that a long one is not cut off next to short ones.
+  action: { flexGrow: 1, flexShrink: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2 },
   faded: { opacity: 0.4 },
   actionText: { fontSize: 12, fontWeight: '600' },
 }));
