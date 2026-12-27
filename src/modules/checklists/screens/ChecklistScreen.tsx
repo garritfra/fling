@@ -6,7 +6,7 @@ import { FeedbackLink } from '../../../core/screens/FeedbackLink';
 import { useHandler } from '../../../core/useHandler';
 import { useI18n } from '../../../i18n';
 import type { Translate } from '../../../i18n/core';
-import { offerUndo } from '../../../lib/undo';
+import { offerUndo, offerUndoTogether } from '../../../lib/undo';
 import { Input } from '../../../ui/components';
 import { useDocumentTitle } from '../../../ui/documentTitle';
 import { Inert, SelectionActions, useHiddenTabBar, useSelection } from '../../../ui/selection';
@@ -96,7 +96,13 @@ export function ChecklistScreen({
 
   // Keep their identity when the entries change, otherwise every row would render again.
   const check = useHandler((id: string, checked: boolean) => {
-    setItemsChecked(hid, entries.filter((entry) => entry.id === id), checked, personId);
+    const targets = entries.filter((entry) => entry.id === id);
+    setItemsChecked(hid, targets, checked, personId);
+    offerUndoTogether(
+      `${checklist.id}:${checked}`,
+      (count) => t(checked ? 'lists.checked' : 'lists.unchecked', { count }),
+      () => setItemsChecked(hid, targets, !checked, personId),
+    );
   });
   const openEntry = useCallback((id: string) => setOpenedId(id), []);
 

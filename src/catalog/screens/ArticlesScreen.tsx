@@ -10,8 +10,7 @@ import { useHandler } from '../../core/useHandler';
 import { compareText, useI18n, type Translate } from '../../i18n';
 import { matchedAlias, normalizeName } from '../../lib/catalog';
 import { ALL_LIST_ID, labelsInDefaultOrder } from '../../lib/lists';
-import { useShoppingItems } from '../../modules/shopping/api';
-import { formatTotals, groupByIngredient } from '../../modules/shopping/grouping';
+import { useOnList } from '../../modules/shopping/useOnList';
 import { Card, Input, Row } from '../../ui/components';
 import { useLayout } from '../../ui/layout';
 import { afterClosing } from '../../ui/sheets';
@@ -76,17 +75,6 @@ function useFilter(labels: WithId<Label>[], loaded: boolean): [string, (labelId:
   const gone = filter !== ALL_LIST_ID && !labels.some((label) => label.id === filter);
   if (loaded && gone) setFilter(ALL_LIST_ID);
   return [gone ? ALL_LIST_ID : filter, setFilter];
-}
-
-/** What is open on the shopping list: the amounts by item. `undefined` while loading. */
-function useOnList(householdId: string): ReadonlyMap<string, string> | undefined {
-  const { language } = useI18n();
-  const { data, loaded } = useShoppingItems(householdId);
-  return useMemo(() => {
-    if (!loaded) return undefined;
-    const groups = groupByIngredient(data.filter((item) => !item.checkedAt), new Map());
-    return new Map(groups.map((group) => [group.ingredientId, formatTotals(group.totals, language)]));
-  }, [data, loaded, language]);
 }
 
 /** The items to show, for the search or else the filter, and what to say about each. */

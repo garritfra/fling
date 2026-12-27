@@ -40,25 +40,28 @@ export function ListHeader({
       ) : (
         <>
           <View style={styles.titles}>
-            <Pressable
-              style={({ pressed }) => pressed && styles.pressed}
-              accessibilityRole={onSwitchList ? 'button' : 'header'}
-              accessibilityLabel={onSwitchList && t('lists.switch', { name: title })}
-              disabled={!onSwitchList}
-              onPress={onSwitchList}
-            >
-              <View style={styles.switcher}>
-                <Text style={styles.title} numberOfLines={1}>
-                  {title}
-                </Text>
-                {onSwitchList && <Ionicons name="chevron-down" size={22} color={colors.muted} />}
-              </View>
-              {householdName && (
-                <Text style={styles.line} numberOfLines={1}>
-                  {householdName}
-                </Text>
-              )}
-            </Pressable>
+            {/* Without other lists, the title is no button and the heading itself. */}
+            <View accessibilityRole={onSwitchList && 'header'}>
+              <Pressable
+                style={({ pressed }) => pressed && styles.pressed}
+                accessibilityRole={onSwitchList ? 'button' : 'header'}
+                accessibilityLabel={onSwitchList && t('lists.switch', { name: title })}
+                disabled={!onSwitchList}
+                onPress={onSwitchList}
+              >
+                <View style={styles.switcher}>
+                  <Text style={styles.title} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  {onSwitchList && <Ionicons name="chevron-down" size={22} color={colors.muted} />}
+                </View>
+                {householdName && (
+                  <Text style={styles.line} numberOfLines={1}>
+                    {householdName}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
             {sharing && <SharingLine {...sharing} />}
           </View>
           {canSelect && <SelectButton onPress={() => selection.start()} />}

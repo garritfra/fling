@@ -287,6 +287,7 @@ export function Chip({
   label,
   selected,
   checked = selected,
+  radio = false,
   accessibilityLabel,
   onPress,
   onLongPress,
@@ -295,6 +296,8 @@ export function Chip({
   selected?: boolean;
   /** For screen readers, if the chip can also be half selected. */
   checked?: boolean | 'mixed';
+  /** Only one of the chips can be selected. They belong in a `radiogroup`. */
+  radio?: boolean;
   accessibilityLabel?: string;
   onPress: () => void;
   onLongPress?: () => void;
@@ -302,8 +305,9 @@ export function Chip({
   const styles = useStyles();
   return (
     <Pressable
-      accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
-      accessibilityState={checked === undefined ? undefined : { checked }}
+      accessibilityRole={checked === undefined ? 'button' : radio ? 'radio' : 'checkbox'}
+      // Browsers do not get `accessibilityState`.
+      aria-checked={checked}
       accessibilityLabel={accessibilityLabel}
       hitSlop={{ top: 6, bottom: 6 }}
       onPress={onPress}

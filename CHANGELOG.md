@@ -16,6 +16,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - In the browser, each list has its own address: reloading stays on the list, and the tab shows its name
 - New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your shops
 - After sorting items into labels, Fling says how many you have sorted and how many are left
+- Checking off entries with a tap on the circle can be undone, also several at once. This works on all lists
+- While you type on the shopping list, Fling suggests items also for typing mistakes and says what is already on the list. After adding, it confirms what was added
 
 ### Changed
 
@@ -26,6 +28,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Back in a dialog with several steps goes to the previous step
 - Closing a dialog with unsaved changes asks first
 - Withdrawing an invitation can be undone
+- The circle for checking off is easier to hit: the whole start of the row reacts
 
 ### Fixed
 
@@ -33,6 +36,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Editing a recipe, or undoing a deletion, no longer loses details that were added with a newer version of the app
 - Joining another household no longer discards your own one if a recipe you imported there is still waiting for its review
 - Closing the export of several recipes without exporting keeps the selection
+- Screen readers say which entry a circle on a list belongs to and, in the browser, whether it is checked off
 - The welcome says where to find the import of old lists later: in the settings
 
 ## v1.4.0 (2026-12-26)
