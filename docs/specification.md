@@ -587,6 +587,8 @@ things work without opening the app.
 - After signing out, it shows nothing of the household and leads to the app.
 - Lists that others share by link are not offered, and guests without an account cannot use it.
 
+![Entries that were just checked off, adding from the home screen, switching lists, and dark mode](screenshots/widget.png)
+
 ## 7. Recipe format
 
 ### Contract

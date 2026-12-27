@@ -1,5 +1,6 @@
 package de.garritfra.fling.widget
 
+import android.view.KeyEvent
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -26,8 +27,9 @@ class AddActivity : SheetActivity() {
       text = data.add
       setOnClickListener { submit() }
     }
-    input.setOnEditorActionListener { _, _, _ ->
-      submit()
+    input.setOnEditorActionListener { _, _, event ->
+      // A physical keyboard reports Enter again when it is released.
+      if (event?.action != KeyEvent.ACTION_UP) submit()
       true
     }
     input.requestFocus()

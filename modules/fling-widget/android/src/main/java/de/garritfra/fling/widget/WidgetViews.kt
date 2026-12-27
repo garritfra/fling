@@ -20,15 +20,21 @@ internal class WidgetViews(private val context: Context, store: WidgetStore) {
   private val changes = store.changes
   private val listIds = store::listId
 
+  /** The launcher applies this to what it already shows. So both states have to set everything they differ in. */
   fun create(widgetId: Int): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.fling_widget)
+    val signedIn = data != null
+    views.setTextViewCompoundDrawablesRelative(R.id.fling_widget_title, 0, 0, if (signedIn) R.drawable.fling_widget_arrow else 0, 0)
+    views.setViewVisibility(R.id.fling_widget_add, if (signedIn) View.VISIBLE else View.GONE)
     if (data == null) {
-      views.setTextViewCompoundDrawablesRelative(R.id.fling_widget_title, 0, 0, 0, 0)
-      views.setViewVisibility(R.id.fling_widget_add, View.GONE)
+      val openApp = activity(widgetId, appIntent(context, "/"))
       views.setTextViewText(R.id.fling_widget_title, "Fling")
+      views.setContentDescription(R.id.fling_widget_header, "Fling")
+      views.setOnClickPendingIntent(R.id.fling_widget_header, openApp)
       views.setTextViewText(R.id.fling_widget_empty, context.getString(R.string.fling_widget_open_app))
+      views.setViewVisibility(R.id.fling_widget_empty, View.VISIBLE)
       views.setViewVisibility(R.id.fling_widget_list, View.GONE)
-      views.setOnClickPendingIntent(android.R.id.background, activity(widgetId, appIntent(context, "/")))
+      views.setOnClickPendingIntent(android.R.id.background, openApp)
       return views
     }
 
