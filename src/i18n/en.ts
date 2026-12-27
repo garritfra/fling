@@ -680,4 +680,6 @@ export const en = {
   'nav.signIn': 'Sign in',
   'register.haveAccount': 'I have an account already',
   'page.openList': 'Open list',
+  'widget.more': { one: '{count} more in Fling', other: '{count} more in Fling' },
+  'widget.switchList': 'Switch list',
 };

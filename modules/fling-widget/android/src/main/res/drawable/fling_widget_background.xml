@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+  <solid android:color="@color/fling_widget_background" />
+  <corners android:radius="@dimen/fling_widget_radius" />
+</shape>

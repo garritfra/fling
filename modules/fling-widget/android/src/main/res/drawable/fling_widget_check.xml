@@ -1,0 +1,19 @@
+<!-- 24dp in the 52x48dp of the row, below the title. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:state_checked="true">
+    <inset
+      android:drawable="@drawable/fling_widget_checked"
+      android:insetLeft="16dp"
+      android:insetTop="12dp"
+      android:insetRight="12dp"
+      android:insetBottom="12dp" />
+  </item>
+  <item>
+    <inset
+      android:drawable="@drawable/fling_widget_unchecked"
+      android:insetLeft="16dp"
+      android:insetTop="12dp"
+      android:insetRight="12dp"
+      android:insetBottom="12dp" />
+  </item>
+</selector>

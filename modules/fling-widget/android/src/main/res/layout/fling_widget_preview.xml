@@ -1,0 +1,101 @@
+<!-- What the launcher shows when choosing a widget. Without a real list, because that would be empty there. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@android:id/background"
+  style="@style/FlingWidgetRoot">
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingEnd="8dp">
+    <LinearLayout
+      android:id="@+id/fling_widget_header"
+      android:layout_width="0dp"
+      android:layout_height="match_parent"
+      android:layout_weight="1"
+      android:background="?android:attr/selectableItemBackground"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingStart="16dp">
+      <TextView
+        android:id="@+id/fling_widget_title"
+        style="@style/FlingWidgetTitle"
+        android:drawableEnd="@drawable/fling_widget_arrow"
+        android:text="@string/fling_widget_preview_title" />
+    </LinearLayout>
+    <ImageView
+      android:id="@+id/fling_widget_add"
+      android:layout_width="56dp"
+      android:layout_height="48dp"
+      android:background="@drawable/fling_widget_button"
+      android:scaleType="center"
+      android:src="@drawable/fling_widget_plus" />
+  </LinearLayout>
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+    <ImageView
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_marginEnd="16dp"
+      android:src="@drawable/fling_widget_unchecked" />
+    <TextView
+      style="@style/FlingWidgetText"
+      android:text="@string/fling_widget_preview_1" />
+  </LinearLayout>
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+    <ImageView
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_marginEnd="16dp"
+      android:src="@drawable/fling_widget_unchecked" />
+    <TextView
+      style="@style/FlingWidgetText"
+      android:text="@string/fling_widget_preview_2" />
+  </LinearLayout>
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+    <ImageView
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_marginEnd="16dp"
+      android:src="@drawable/fling_widget_unchecked" />
+    <TextView
+      style="@style/FlingWidgetText"
+      android:text="@string/fling_widget_preview_3" />
+    <TextView
+      style="@style/FlingWidgetAmount"
+      android:text="@string/fling_widget_preview_3_amount" />
+  </LinearLayout>
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+    <ImageView
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_marginEnd="16dp"
+      android:src="@drawable/fling_widget_unchecked" />
+    <TextView
+      style="@style/FlingWidgetText"
+      android:text="@string/fling_widget_preview_4" />
+  </LinearLayout>
+</LinearLayout>

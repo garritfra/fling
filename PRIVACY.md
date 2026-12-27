@@ -5,7 +5,7 @@ Change both languages together. Only headings, paragraphs, lists, **bold** and [
 
 # Privacy policy
 
-Last updated: December 26, 2026
+Last updated: December 27, 2026
 
 Fling is a shared shopping list and recipe book. It stores what you enter so that your household can see it on all of its devices. Fling has no ads and no usage analytics, and your data is not sold.
 
@@ -64,9 +64,9 @@ Google may process data outside of the European Union, in particular in the Unit
 
 ## On your device
 
-Fling keeps a copy of your data on your device so that it works offline and opens quickly, along with settings such as the language. In the browser, it uses the browser's storage for this and to keep you signed in. Fling does not use cookies for advertising or tracking. The pages of shared recipes and invitations store nothing on your device.
+Fling keeps a copy of your data on your device so that it works offline and opens quickly, along with settings such as the language. If you add the widget, anyone who can see your home screen can see the list on it. In the browser, it uses the browser's storage for this and to keep you signed in. Fling does not use cookies for advertising or tracking. The pages of shared recipes and invitations store nothing on your device.
 
-The copy stays on the device after you sign out. Uninstalling the app or clearing its data removes it, in the browser clearing the data of the website. If you have turned on backups in Android, they can contain this copy.
+The copy stays on the device after you sign out, except for the one in the widget. Uninstalling the app or clearing its data removes it, in the browser clearing the data of the website. If you have turned on backups in Android, they can contain this copy.
 
 ## How your data is protected
 
@@ -98,7 +98,7 @@ If Fling changes how it handles data, this policy is updated along with it. All 
 
 # Datenschutzerklärung
 
-Zuletzt aktualisiert: 26. Dezember 2026
+Zuletzt aktualisiert: 27. Dezember 2026
 
 Fling ist eine gemeinsame Einkaufsliste mit Rezeptbuch. Es speichert, was du eingibst, damit dein Haushalt es auf allen Geräten sehen kann. Fling enthält keine Werbung und keine Nutzungsanalyse, und deine Daten werden nicht verkauft.
 
@@ -157,9 +157,9 @@ Google kann Daten außerhalb der Europäischen Union verarbeiten, insbesondere i
 
 ## Auf deinem Gerät
 
-Fling speichert eine Kopie deiner Daten auf deinem Gerät, damit es offline funktioniert und schnell startet, dazu Einstellungen wie die Sprache. Im Browser nutzt es dafür den Speicher des Browsers, auch damit du angemeldet bleibst. Fling verwendet keine Cookies für Werbung oder Tracking. Die Seiten geteilter Rezepte und Einladungen speichern nichts auf deinem Gerät.
+Fling speichert eine Kopie deiner Daten auf deinem Gerät, damit es offline funktioniert und schnell startet, dazu Einstellungen wie die Sprache. Wenn du das Widget hinzufügst, sieht die Liste darauf jeder, der deinen Startbildschirm sieht. Im Browser nutzt es dafür den Speicher des Browsers, auch damit du angemeldet bleibst. Fling verwendet keine Cookies für Werbung oder Tracking. Die Seiten geteilter Rezepte und Einladungen speichern nichts auf deinem Gerät.
 
-Die Kopie bleibt nach dem Abmelden auf dem Gerät. Sie verschwindet, wenn du die App deinstallierst oder ihre Daten löschst, im Browser, wenn du die Daten der Website löschst. Wenn du in Android Sicherungen eingeschaltet hast, können sie diese Kopie enthalten.
+Die Kopie bleibt nach dem Abmelden auf dem Gerät, außer der im Widget. Sie verschwindet, wenn du die App deinstallierst oder ihre Daten löschst, im Browser, wenn du die Daten der Website löschst. Wenn du in Android Sicherungen eingeschaltet hast, können sie diese Kopie enthalten.
 
 ## Wie deine Daten geschützt sind
 

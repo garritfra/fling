@@ -1,0 +1,13 @@
+<!-- Only what Android shows before the app has run. Everything else comes from src/i18n, see src/widget/data.ts. -->
+<resources>
+  <string name="fling_widget_name">List</string>
+  <string name="fling_widget_description">Check off and add to your shopping list or another list, right from the home screen</string>
+  <string name="fling_widget_open_app">Open Fling to see your lists here</string>
+  <!-- The preview when choosing a widget. -->
+  <string name="fling_widget_preview_title">Shopping list</string>
+  <string name="fling_widget_preview_1">Bananas</string>
+  <string name="fling_widget_preview_2">Bread</string>
+  <string name="fling_widget_preview_3">Milk</string>
+  <string name="fling_widget_preview_3_amount">2 l</string>
+  <string name="fling_widget_preview_4">Pasta</string>
+</resources>

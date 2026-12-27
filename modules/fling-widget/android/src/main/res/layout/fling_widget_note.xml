@@ -1,0 +1,8 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/fling_widget_note"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:gravity="center"
+  android:padding="12dp"
+  android:textColor="@color/fling_widget_muted"
+  android:textSize="14sp" />

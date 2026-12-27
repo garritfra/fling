@@ -10,6 +10,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A widget for the Android home screen shows the shopping list or another list. Check entries off, add new ones and switch lists without opening the app. A second tap takes a check mark back
 - Lists for everything that is not shopping, e.g. to-dos or packing lists. Tap the title “Shopping list” to switch between lists or create one. Entries are plain text, and “Put all back” lets you use a list again
 - Share one of these lists with people outside your household. All they need is the link and a name, no account and no app. They can add entries, check them off and change their own; the rest of your household stays private. You can remove someone, turn off the link or stop sharing at any time
 - Lists that others share with you are next to your own. Whoever starts without an account can create one later and keeps their lists and entries

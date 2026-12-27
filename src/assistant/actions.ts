@@ -194,7 +194,3 @@ export const actions = {
     };
   },
 };
-
-export function isAction(name: string): name is keyof typeof actions {
-  return Object.hasOwn(actions, name);
-}
