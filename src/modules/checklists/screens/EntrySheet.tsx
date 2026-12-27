@@ -43,7 +43,6 @@ export function EntrySheet({
   onClose: () => void;
 }) {
   const { t, language } = useI18n();
-  const styles = useStyles();
   const today = useToday();
   const [step, setStep] = useState<Step>('entry');
   const back = step === 'entry' ? undefined : () => setStep(PREVIOUS[step]);
@@ -79,30 +78,7 @@ export function EntrySheet({
           onClose={onClose}
           footer={<Button title={t(entry.checkedAt ? 'shopping.uncheck' : 'shopping.check')} onPress={then(onCheck)} />}
         >
-          <View style={styles.content}>
-            {/* Wraps like in the list, but stays one paragraph: Enter is done. */}
-            {mayChange ? (
-              <>
-                <CommitInput
-                  value={entry.text}
-                  onCommit={(text) => setChecklistItemText(householdId, entry.id, entryText(text))}
-                  multiline
-                  accessibilityLabel={t('lists.entry')}
-                  returnKeyType="done"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => Keyboard.dismiss()}
-                />
-                <NoteInput value={entry.note} onChange={(note) => setChecklistItemNote(householdId, entry.id, note)} />
-              </>
-            ) : (
-              <>
-                <Text style={styles.text}>{entry.text}</Text>
-                {entry.note && <Text style={styles.note}>{entry.note}</Text>}
-                {day && <Text style={styles.origin}>{t('due.on', { day })}</Text>}
-              </>
-            )}
-            <Text style={styles.origin}>{t('shopping.addedBy', { name: author ?? t('shopping.unknownPerson') })}</Text>
-          </View>
+          <EntryDetails householdId={householdId} entry={entry} author={author} day={day} mayChange={mayChange} />
           <ActionRows
             actions={[
               ...(mayChange
@@ -134,6 +110,50 @@ export function EntrySheet({
         </SheetPage>
       )}
     </SheetFrame>
+  );
+}
+
+/** The text, the note and who added it. The due date is only here for those who cannot change it. */
+function EntryDetails({
+  householdId,
+  entry,
+  author,
+  day,
+  mayChange,
+}: {
+  householdId: string;
+  entry: WithId<ChecklistItem>;
+  author?: string;
+  day?: string;
+  mayChange: boolean;
+}) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  return (
+    <View style={styles.content}>
+      {/* Wraps like in the list, but stays one paragraph: Enter is done. */}
+      {mayChange ? (
+        <>
+          <CommitInput
+            value={entry.text}
+            onCommit={(text) => setChecklistItemText(householdId, entry.id, entryText(text))}
+            multiline
+            accessibilityLabel={t('lists.entry')}
+            returnKeyType="done"
+            submitBehavior="submit"
+            onSubmitEditing={() => Keyboard.dismiss()}
+          />
+          <NoteInput value={entry.note} onChange={(note) => setChecklistItemNote(householdId, entry.id, note)} />
+        </>
+      ) : (
+        <>
+          <Text style={styles.text}>{entry.text}</Text>
+          {entry.note && <Text style={styles.note}>{entry.note}</Text>}
+          {day && <Text style={styles.origin}>{t('due.on', { day })}</Text>}
+        </>
+      )}
+      <Text style={styles.origin}>{t('shopping.addedBy', { name: author ?? t('shopping.unknownPerson') })}</Text>
+    </View>
   );
 }
 

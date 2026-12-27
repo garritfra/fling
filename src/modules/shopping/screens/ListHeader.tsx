@@ -32,7 +32,6 @@ export function ListHeader({
   action?: ReactNode;
 }) {
   const { t } = useI18n();
-  const colors = useColors();
   const styles = useStyles();
   const { households, household } = useSession();
   const householdName = households.length > 1 && !sharing ? household?.name : undefined;
@@ -44,36 +43,55 @@ export function ListHeader({
       ) : (
         <>
           <View style={styles.titles}>
-            {/* Without other lists, the title is no button and the heading itself. */}
-            <View accessibilityRole={onSwitchList && 'header'}>
-              <Pressable
-                style={({ pressed }) => pressed && styles.pressed}
-                accessibilityRole={onSwitchList ? 'button' : 'header'}
-                accessibilityLabel={onSwitchList && [t('lists.switch', { name: title }), due].filter(Boolean).join('. ')}
-                disabled={!onSwitchList}
-                onPress={onSwitchList}
-              >
-                <View style={styles.switcher}>
-                  <Text style={styles.title} numberOfLines={1}>
-                    {title}
-                  </Text>
-                  {onSwitchList && <Ionicons name="chevron-down" size={22} color={colors.muted} />}
-                </View>
-                {(due || householdName) && (
-                  <Text style={styles.line} numberOfLines={1}>
-                    {due && <Text style={styles.due}>{due}</Text>}
-                    {due && householdName && ' · '}
-                    {householdName}
-                  </Text>
-                )}
-              </Pressable>
-            </View>
+            <ListTitle title={title} due={due} householdName={householdName} onSwitchList={onSwitchList} />
             {sharing && <SharingLine {...sharing} />}
           </View>
           {canSelect && <SelectButton onPress={() => selection.start()} />}
           {action}
         </>
       )}
+    </View>
+  );
+}
+
+function ListTitle({
+  title,
+  due,
+  householdName,
+  onSwitchList,
+}: {
+  title: string;
+  due?: string;
+  householdName?: string;
+  onSwitchList?: () => void;
+}) {
+  const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
+  // Without other lists, the title is no button and the heading itself.
+  return (
+    <View accessibilityRole={onSwitchList && 'header'}>
+      <Pressable
+        style={({ pressed }) => pressed && styles.pressed}
+        accessibilityRole={onSwitchList ? 'button' : 'header'}
+        accessibilityLabel={onSwitchList && [t('lists.switch', { name: title }), due].filter(Boolean).join('. ')}
+        disabled={!onSwitchList}
+        onPress={onSwitchList}
+      >
+        <View style={styles.switcher}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          {onSwitchList && <Ionicons name="chevron-down" size={22} color={colors.muted} />}
+        </View>
+        {(due || householdName) && (
+          <Text style={styles.line} numberOfLines={1}>
+            {due && <Text style={styles.due}>{due}</Text>}
+            {due && householdName && ' · '}
+            {householdName}
+          </Text>
+        )}
+      </Pressable>
     </View>
   );
 }
