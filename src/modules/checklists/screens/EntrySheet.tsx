@@ -17,21 +17,23 @@ const PREVIOUS: Record<Step, Step> = { entry: 'entry', move: 'entry', newList: '
 /** An entry of a list: its text, who added it, moving and removing it. Changes apply immediately. Guests only change their own. */
 export function EntrySheet({
   householdId,
+  checklist,
   entry,
   author,
   mayChange,
-  movableFrom,
+  mayMove,
   onCheck,
   onRemove,
   onClose,
 }: {
   householdId: string;
+  checklist: WithId<Checklist>;
   entry: WithId<ChecklistItem>;
   /** The name of who added it. */
   author?: string;
   mayChange: boolean;
-  /** The list, for those who can move the entry to another one. */
-  movableFrom?: WithId<Checklist>;
+  /** To another list. */
+  mayMove: boolean;
   onCheck: () => void;
   onRemove: () => void;
   onClose: () => void;
@@ -46,9 +48,9 @@ export function EntrySheet({
   };
   return (
     <SheetFrame onBack={back} onClose={onClose}>
-      {step !== 'entry' && movableFrom ? (
+      {step !== 'entry' ? (
         <MovePage
-          source={{ type: 'checklist', checklist: movableFrom, entries: [entry] }}
+          source={{ type: 'checklist', checklist, entries: [entry] }}
           creating={step === 'newList'}
           onCreate={() => setStep('newList')}
           onBack={back}
@@ -80,7 +82,7 @@ export function EntrySheet({
           </View>
           <ActionRows
             actions={[
-              ...(movableFrom
+              ...(mayMove
                 ? [
                     {
                       title: t('move.toList'),

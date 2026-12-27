@@ -67,7 +67,6 @@ export function ChecklistScreen({
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [menu, setMenu] = useState<'actions' | 'share' | null>(null);
   const [users, setUsers] = useState(false);
-  const [moving, setMoving] = useState(false);
   useDocumentTitle(checklist.name);
 
   const { open, done } = useMemo(() => splitEntries(items.data, checklist.id), [items.data, checklist.id]);
@@ -197,22 +196,13 @@ export function ChecklistScreen({
 
       {selection.active && (
         <EntryActions
+          checklist={checklist}
           selected={selected}
+          mayMove={member}
           mayRemove={selected.every(mayChange)}
           onStop={selection.stop}
           onCheck={checkAll}
-          onMove={member ? () => setMoving(true) : undefined}
           onRemove={remove}
-        />
-      )}
-      {moving && (
-        <MoveSheet
-          source={{ type: 'checklist', checklist, entries: selected }}
-          onMoved={() => {
-            setMoving(false);
-            selection.stop();
-          }}
-          onClose={() => setMoving(false)}
         />
       )}
 
@@ -220,7 +210,8 @@ export function ChecklistScreen({
         <EntrySheet
           householdId={hid}
           entry={opened}
-          movableFrom={member ? checklist : undefined}
+          checklist={checklist}
+          mayMove={member}
           author={names.get(opened.createdBy)}
           mayChange={mayChange(opened)}
           onCheck={() => check(opened.id, !opened.checkedAt)}
@@ -248,60 +239,79 @@ export function ChecklistScreen({
 
 /** What can be done with the selected entries. */
 function EntryActions({
+  checklist,
   selected,
+  mayMove,
   mayRemove,
   onStop,
   onCheck,
-  onMove,
   onRemove,
 }: {
+  checklist: WithId<Checklist>;
   selected: Entry[];
+  /** Guests have no other lists here. */
+  mayMove: boolean;
   mayRemove: boolean;
   onStop: () => void;
   onCheck: (entries: Entry[], checked: boolean) => void;
-  /** Missing for guests, who have no other lists here. */
-  onMove?: () => void;
   onRemove: (entries: Entry[]) => void;
 }) {
   const { t } = useI18n();
+  const [moving, setMoving] = useState(false);
   const none = selected.length === 0;
   const allDone = !none && selected.every((entry) => entry.checkedAt);
   return (
-    <SelectionActions
-      actions={[
-        {
-          title: allDone ? t('shopping.uncheck') : t('shopping.check'),
-          icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
-          disabled: none,
-          onPress: () => {
-            onStop();
-            onCheck(selected.filter((entry) => !entry.checkedAt === !allDone), !allDone);
+    <>
+      <SelectionActions
+        actions={[
+          {
+            title: allDone ? t('shopping.uncheck') : t('shopping.check'),
+            icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
+            disabled: none,
+            onPress: () => {
+              onStop();
+              onCheck(selected.filter((entry) => !entry.checkedAt === !allDone), !allDone);
+            },
           },
-        },
-        ...(onMove
-          ? [{ title: t('move.action'), icon: 'arrow-forward-circle-outline' as const, disabled: none, onPress: onMove }]
-          : []),
-        {
-          title: t('shopping.send'),
-          icon: 'share-social-outline',
-          disabled: none,
-          onPress: () => {
-            void shareText(selected.map((entry) => entry.text).join('\n'));
-            onStop();
+          ...(mayMove
+            ? [
+                {
+                  title: t('move.action'),
+                  icon: 'arrow-forward-circle-outline' as const,
+                  disabled: none,
+                  onPress: () => setMoving(true),
+                },
+              ]
+            : []),
+          {
+            title: t('shopping.send'),
+            icon: 'share-social-outline',
+            disabled: none,
+            onPress: () => {
+              void shareText(selected.map((entry) => entry.text).join('\n'));
+              onStop();
+            },
           },
-        },
-        {
-          title: t('common.remove'),
-          icon: 'trash-outline',
-          danger: true,
-          disabled: none || !mayRemove,
-          onPress: () => {
-            onStop();
-            onRemove(selected);
+          {
+            title: t('common.remove'),
+            icon: 'trash-outline',
+            danger: true,
+            disabled: none || !mayRemove,
+            onPress: () => {
+              onStop();
+              onRemove(selected);
+            },
           },
-        },
-      ]}
-    />
+        ]}
+      />
+      {moving && (
+        <MoveSheet
+          source={{ type: 'checklist', checklist, entries: selected }}
+          onMoved={onStop}
+          onClose={() => setMoving(false)}
+        />
+      )}
+    </>
   );
 }
 
