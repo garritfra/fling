@@ -1,23 +1,39 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { Text, View } from 'react-native';
 import { useI18n } from '../../i18n';
+import type { Translate, TranslationKey } from '../../i18n/core';
 import type { FlingLink } from '../../lib/links';
+import { loadListLink } from '../../modules/checklists/shareApi';
 import { loadSharedRecipe } from '../../modules/recipes/shareApi';
 import { createStyles, spacing, useColors } from '../../ui/theme';
 import { loadInvite } from '../household';
 import { usePendingLink } from '../pendingLink';
 
-type Waiting = { link: FlingLink; name: string; household?: string };
+type Waiting = { link: FlingLink; title: string; text: TranslationKey; icon: ComponentProps<typeof Ionicons>['name'] };
 
-async function describe(link: FlingLink): Promise<Waiting | undefined> {
-  if (link.type === 'recipe') {
-    const { recipe } = await loadSharedRecipe(link.id);
-    return recipe && { link, name: recipe.name };
+async function describe(link: FlingLink, t: Translate): Promise<Waiting | undefined> {
+  switch (link.type) {
+    case 'recipe': {
+      const { recipe } = await loadSharedRecipe(link.id);
+      return recipe && { link, title: recipe.name, text: 'waiting.signInToSave', icon: 'restaurant-outline' };
+    }
+    case 'join': {
+      const { invite, problem } = await loadInvite(link.code);
+      if (problem || !invite?.inviterName || !invite.householdName) return undefined;
+      const title = t('invitation.title', { name: invite.inviterName, household: invite.householdName });
+      return { link, title, text: 'waiting.signInToJoin', icon: 'people-outline' };
+    }
+    case 'joinList': {
+      const list = (await loadListLink(link.token)).link;
+      if (!list) return undefined;
+      const title = t('shareList.title', { name: list.inviterName, list: list.listName });
+      return { link, title, text: 'waiting.signInToOpenList', icon: 'people-outline' };
+    }
+    // Its address says nothing to someone who is not signed in.
+    case 'list':
+      return undefined;
   }
-  const { invite, problem } = await loadInvite(link.code);
-  if (problem || !invite?.inviterName || !invite.householdName) return undefined;
-  return { link, name: invite.inviterName, household: invite.householdName };
 }
 
 /**
@@ -35,25 +51,22 @@ export function WaitingLink({ signIn = false }: { signIn?: boolean }) {
     if (!link) return;
     let active = true;
     // Without a connection, or if the link no longer works, the screen stays as it is.
-    describe(link).then(
+    describe(link, t).then(
       (result) => active && setWaiting(result),
       (error) => console.warn('Could not read the link', error),
     );
     return () => {
       active = false;
     };
-  }, [link]);
+  }, [link, t]);
 
   if (!waiting || waiting.link !== link) return null;
-  const { name, household } = waiting;
   return (
     <View style={styles.card}>
-      <Ionicons name={household ? 'people-outline' : 'restaurant-outline'} size={26} color={colors.primary} />
+      <Ionicons name={waiting.icon} size={26} color={colors.primary} />
       <View style={styles.texts}>
-        <Text style={styles.title}>{household ? t('invitation.title', { name, household }) : name}</Text>
-        <Text style={styles.text}>
-          {t(signIn ? (household ? 'waiting.signInToJoin' : 'waiting.signInToSave') : 'waiting.afterThis')}
-        </Text>
+        <Text style={styles.title}>{waiting.title}</Text>
+        <Text style={styles.text}>{t(signIn ? waiting.text : 'waiting.afterThis')}</Text>
       </View>
     </View>
   );

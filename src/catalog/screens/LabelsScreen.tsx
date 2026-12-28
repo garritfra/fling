@@ -85,8 +85,8 @@ export function LabelsScreen() {
         >
           <Inert when={selection.active}>
             <Text style={styles.hint}>{t('labels.hint')}</Text>
-            <Pressable style={styles.link} hitSlop={8} accessibilityRole="link" onPress={() => router.push('/lists')}>
-              <Text style={styles.linkText}>{t('labels.toLists')}</Text>
+            <Pressable style={styles.link} hitSlop={8} accessibilityRole="link" onPress={() => router.push('/shops')}>
+              <Text style={styles.linkText}>{t('labels.toShops')}</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.primary} />
             </Pressable>
           </Inert>

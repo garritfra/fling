@@ -10,12 +10,17 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your lists
+- Lists for everything that is not shopping, e.g. to-dos or packing lists. Tap the title “Shopping list” to switch between lists or create one. Entries are plain text, and “Put all back” lets you use a list again
+- Share one of these lists with people outside your household. All they need is the link and a name, no account and no app. They can add entries, check them off and change their own; the rest of your household stays private. You can remove someone, turn off the link or stop sharing at any time
+- Lists that others share with you are next to your own. Whoever starts without an account can create one later and keeps their lists and entries
+- In the browser, each list has its own address: reloading stays on the list, and the tab shows its name
+- New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your shops
 - After sorting items into labels, Pudding says how many you have sorted and how many are left
 
 ### Changed
 
 - Fling is now called Pudding, with a new logo and icon, warm colors in the light and the dark theme, and rounder corners. Your households, lists, recipes and links stay as they are
+- The “Shopping” tab is now called “Lists”, and what used to be lists, such as “Supermarket”, are now called shops. They work as before
 - “Skip” is now called “Later” when sorting items into labels, and the progress bar only counts items you have sorted
 - Error messages say what went wrong: no connection, no access, an overloaded server or an error in Pudding. Before, sharing, inviting and joining always blamed the internet connection
 - All dialogs close the same way: with the X, by tapping outside or with back. “Done” and “Cancel” are gone where they did the same

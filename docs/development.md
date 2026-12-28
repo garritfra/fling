@@ -29,12 +29,13 @@ schema/                  Zod data model (single source of truth)
 firestore.rules          Security rules
 src/app/                 Routes (Expo Router), only thin re-exports
 src/core/                Core: Firebase, sign-in, session, household, people, invitation
-src/catalog/             Catalog (shared by all modules): items, labels, lists, item sheet
+src/catalog/             Catalog (shared by all modules): items, labels, shops (`List`), item sheet
 src/i18n/                UI texts in English and German
 src/lib/                 Pure logic: parser, units, catalog matching, lists, starter content
 src/modules/shopping/    Shopping list module (api.ts = public interface for other modules)
+src/modules/checklists/  Lists that are not for shopping, sharing them by link, and the tab they share with the shopping list
 src/modules/recipes/     Recipes module: import and export, form, scaling, cooking mode, adding to the shopping list
-functions/src/pages/     Public pages of shared recipes and invitations, served by a Cloud Function
+functions/src/pages/     Public pages of shared recipes, invitations and lists, served by a Cloud Function
 src/assistant/           What assistants such as Gemini can do in the app (runs without the UI)
 src/legacy/              Welcome and import of lists and templates from the Flutter app
 src/modules/index.ts     Module registry (one tab per module, controlled by household.activeModules)
@@ -73,7 +74,7 @@ languages have the same structure.
 One-time setup for the **dev project**:
 
 1. Create a Firebase project, create Firestore in **`europe-west3`** (cannot be changed later).
-2. Authentication → enable Google and Email/Password as providers.
+2. Authentication → enable Google, Email/Password and Anonymous as providers. Anonymous is for guests of a shared list.
 3. Register the Android app `de.garritfra.fling.dev`, enter the SHA-1 of the debug/EAS keystore
    (`npx eas-cli credentials` shows the EAS fingerprint).
 4. Put `google-services.json` at `firebase/dev/google-services.json`.
@@ -108,7 +109,7 @@ CI deploys every push to `main` to [fling-list.web.app](https://fling-list.web.a
 
 ## Links and public pages
 
-Links to shared recipes (`/r/{id}`) and invitations (`/join/{code}`) lead to small pages of their own, not to the web app.
+Links to shared recipes (`/r/{id}`), invitations (`/join/{code}`) and lists (`/l/{token}`) lead to small pages of their own, not to the web app.
 The Cloud Function `pages` creates them (`functions/src/pages/`), and the rewrites in `firebase.json` pass their
 addresses on. They use the parser, the scaling and the texts of the app: esbuild bundles what they import from `src/`
 into the function. Everything a user wrote goes through the `html` template, which escapes it. Colors are copied from
@@ -116,6 +117,7 @@ into the function. Everything a user wrote goes through the `html` template, whi
 
 - `src/lib/links.ts` knows all addresses. The domains per Firebase project are in `firebase/webHosts.json`. To move to
   another domain, put it first and keep the old one, because links to it stay in use.
+- The page of a list is only there for the preview in a chat. It leads on to the web app right away (`/shared-list/{token}`).
 - The Android app opens these links itself (`intentFilters` in `app.config.ts`). Android checks this against
   `https://<domain>/.well-known/assetlinks.json`, which Firebase Hosting creates from the SHA-256 fingerprints registered
   for the Android app in the Firebase console. For Google Play, that is the app signing key.
@@ -168,14 +170,10 @@ The workflow is skipped until this one-time setup is done:
 4. `EAS_PROJECT_ID=<project-id> npx eas-cli build --profile development --platform android`, register the
    keystore's SHA-1 in the dev Firebase project (see above) and install the build on the phone.
 
-`.github/workflows/preview-web.yml` does the same for the web app: it comments an address that works in any browser,
-also with the dev Firebase project. One-time setup:
-
-1. `npx firebase init hosting:github --project dev` creates a service account. Store its key as the secret
-   `FIREBASE_SERVICE_ACCOUNT_DEV` and discard the workflow files and changes to `firebase.json` the command makes.
-2. Give the service account the role “Firebase Authentication Admin”, so that Google Sign-In is allowed on the
-   addresses of the previews.
-3. `gh variable set WEB_PREVIEWS --body true`
+`.github/workflows/preview-web.yml` does the same for the web app: it comments an address that works in any browser.
+It needs no setup, because it uses the service account that also deploys the web app. **These previews run against the
+prod Firebase project:** you sign in with your real account and change real data. Changed rules and functions are not
+deployed.
 
 ## Crash reports
 

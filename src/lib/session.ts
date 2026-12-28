@@ -2,7 +2,8 @@ import type { Household, WithId } from '../../schema';
 
 /** What the session decides from the state of the account and its households. */
 
-export type SessionStatus = 'loading' | 'signedOut' | 'needsVerification' | 'needsPerson' | 'ready';
+/** `guest`: without an account, only uses lists that were shared by link. */
+export type SessionStatus = 'loading' | 'signedOut' | 'guest' | 'needsVerification' | 'needsPerson' | 'ready';
 
 interface Loaded {
   loaded: boolean;
@@ -14,6 +15,8 @@ export function sessionStatus(state: {
   /** Whether it is known if someone is signed in. */
   authReady: boolean;
   signedIn: boolean;
+  /** Has no account, only a name on a shared list. */
+  anonymous: boolean;
   needsVerification: boolean;
   hasHousehold: boolean;
   people: Loaded;
@@ -22,6 +25,7 @@ export function sessionStatus(state: {
 }): SessionStatus {
   if (!state.authReady) return 'loading';
   if (!state.signedIn) return 'signedOut';
+  if (state.anonymous) return 'guest';
   if (state.needsVerification) return 'needsVerification';
   if (!state.hasHousehold || !state.people.loaded) return 'loading';
   if (state.hasPerson) return 'ready';

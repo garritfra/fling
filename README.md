@@ -36,6 +36,12 @@ Pudding was called Fling up to version 1.4.0.
 - Works offline and syncs as soon as you are connected again.
 - See what others have added since you last looked, and get a notification about it.
 
+**Other lists**
+
+- Keep to-dos, packing lists and anything else next to the shopping list, shared with your household.
+- Check things off together, and put everything back on the list to use it again.
+- Share a single list with anyone by link, e.g. for a party. They only need a name, no account and no app.
+
 **Recipes**
 
 - Write your own, or import them from a link, a copied text or a file, e.g. from Paprika or Nextcloud Cookbook.

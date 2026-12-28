@@ -8,7 +8,7 @@ A cross-platform household management app for two people (Garrit and Lia), with 
 
 - Built for our own household. SaaS is a possible later stage, but not a goal. Others are welcome to use Pudding, and it should spread by being useful to share (see 6.8), not by advertising.
 - The **household** is the central unit from the start: every piece of data belongs to exactly one household.
-- Shopping happens in several stores: there is one shared shopping need; lists such as “Supermarket”, “dm” or “Hornbach” are views of it.
+- Shopping happens in several stores: there is one shared shopping need; shops such as “Supermarket”, “dm” or “Hornbach” are views of it.
 - Guiding principle: **as simple as possible**. No additional service in the core.
 
 ### Definition of offline
@@ -27,11 +27,11 @@ Deliberately not part of the project (until further notice):
 - Fixed meal slots (breakfast/lunch/dinner)
 - A global food database
 - Automatic assignment of labels or pantry status (label suggestions are a possible later stage)
-- Lists with their own entries that are not shopping, e.g. packing lists (see section 9)
+- Due dates, reminders, assigned people and templates for the lists that are not for shopping, lists that only some members can see, and sharing the shopping list outside of the household (see 6.9)
 - Recipes invented freely by AI
 - A plugin system with dynamically loaded modules
 - Rewards for inviting others, public profiles, ratings or a feed of recipes
-- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2), for deleting households without members (see 6.1) and for the public pages (see 6.8)
+- Cloud Storage in the MVP. Cloud Functions are only used for push notifications (see 6.2), for deleting households without members (see 6.1) and for the public pages and the links of lists (see 6.8)
 
 ## 3. Architecture decisions
 
@@ -56,10 +56,10 @@ Deliberately not part of the project (until further notice):
 
 These rules apply to the core and every module:
 
-1. **Everything lives under `households/{householdId}/`.** No data across households except invitations, recipes shared by link (see 6.8) and feedback to the developers.
-   Feedback contains nothing from the household. A shared recipe is a copy that says nothing about it.
+1. **Everything lives under `households/{householdId}/`.** No data across households except invitations, recipes and lists shared by link (see 6.8 and 6.9) and feedback to the developers.
+   Feedback contains nothing from the household. A shared recipe is a copy that says nothing about it. A shared list stays in its household, and others get access to it alone.
 2. **Entries are appended, totals and states are computed.** Amounts on the shopping list, balances and progress are never stored as a jointly edited field. New documents never collide offline.
-3. **Modules refer to people (`personId`), never directly to accounts (`uid`).**
+3. **Modules refer to people (`personId`), never directly to accounts (`uid`).** The only exception: whoever joined a shared list by link is no person of the household. Their entries carry the `uid` they first joined with (see 6.9).
 4. **Modules do not change data of other modules.** The only exception: the shopping list provides a defined function for adding entries, which recipes and the meal plan use (see 6.2).
    The one-time import from the old app (see 6.6) is not a module and creates items, entries and recipes directly.
 5. **Everything that comes from outside (link, text or file import, n8n) is reviewed before it is saved.** It starts as a draft, except for a file or text with several recipes: these share one review and are then saved directly, with undo (see 6.3). Anything created by hand and the user's own templates from the old app are saved directly, as is what the user asks an assistant to add (see 6.7) and a recipe shared by link, which is shown in full before (see 6.8).
@@ -75,6 +75,8 @@ households/{householdId}
   labels/{labelId}
   lists/{listId}
   shoppingItems/{itemId}
+  checklists/{checklistId}
+  checklistItems/{itemId}
   recipes/{recipeId}
   recipeDrafts/{draftId}
   mealPlanEntries/{entryId}
@@ -82,6 +84,7 @@ households/{householdId}
 invites/{code}                   // the ID is a short code or the long token of a link
 sharedRecipes/{id}               // public page of a recipe (see 6.8)
 sharedRecipes/{id}/private/owner // householdId and recipeId, only for members
+listLinks/{token}                // where the link of a list leads (see 6.9)
 feedback/{id}                    // feedback to the developers (see 6.1)
 stats/{YYYY-MM}                  // how many links were created and used (see 6.8), only for the Cloud Functions
 maintainers/{uid}                // who is notified about feedback, created by hand, only for the Cloud Functions
@@ -106,7 +109,7 @@ interface Household {
   memberUids: string[];        // access, basis of the security rules
   adminUids?: string[];        // who may remove members and appoint admins (see 6.1)
   activeModules: string[];     // e.g. ['shopping', 'recipes', 'mealplan']
-  labelsSeeded?: boolean;      // the initial state of labels and lists is in place (see 6.2)
+  labelsSeeded?: boolean;      // the initial state of labels and shops is in place (see 6.2)
   deletedAt?: Timestamp;       // set when the last member leaves, until a Cloud Function deletes the household
   createdAt: Timestamp;
 }
@@ -122,9 +125,9 @@ interface Label {
   createdAt: Timestamp;
 }
 
-interface List {
+interface List {               // in the UI: "shop"
   name: string;
-  labelIds: string[];          // labels of this list in walking order
+  labelIds: string[];          // labels of this shop in walking order
   createdAt: Timestamp;
 }
 // lists/all is built in: it always contains all labels, labelIds only sets the order.
@@ -155,6 +158,41 @@ interface ShoppingItem {
   restored?: boolean;          // brought back with “Undo”: neither reported nor marked as new
 }
 
+interface Checklist {          // in the UI: "list" (see 6.9)
+  name: string;
+  createdAt: Timestamp;
+  share?: ListShare;           // stays after sharing has ended, for the names in the entries
+}
+
+interface ListShare {
+  householdId: string;         // guests find the list with a query across households
+  sharedBy: string;            // personId
+  link?: string;               // token; missing if nobody else can join
+  members: Record<string, string>;     // personId -> name, because guests cannot read the people
+  guests: Record<string, ListGuest>;   // by uid, also those who no longer have access
+  guestUids: string[];         // who has access, basis of the security rules
+}
+
+interface ListGuest {
+  id: string;                  // the uid they first joined with; the same on all of their devices
+  name: string;
+  account: boolean;            // false: only gave a name
+  link: string;                // the link they joined with
+  handover?: string;           // key with which their new account can take their place
+  from?: string;               // the uid whose place this account took, with that key
+  key?: string;
+}
+
+interface ChecklistItem {
+  checklistId: string;
+  text: string;                // as typed, nothing is recognized in it
+  checkedAt?: Timestamp | null;
+  checkedBy?: string;          // personId
+  createdAt: Timestamp;
+  createdBy: string;           // personId
+  restored?: boolean;          // as in ShoppingItem
+}
+
 type MealPlanStatus = 'suggested' | 'planned' | 'transferred' | 'cooked';
 
 interface MealPlanEntry {
@@ -176,6 +214,14 @@ interface Invite {
   pair?: string;               // the code of a link and the other way around: using one uses up both
   householdName?: string;      // both only for links: what the invitation says
   inviterName?: string;
+}
+
+interface ListLink {           // all that is known before joining
+  householdId: string;
+  checklistId: string;
+  listName: string;
+  inviterName: string;
+  guests: { id: string; name: string }[];  // those without an account, to come back on another device
 }
 
 interface Feedback {
@@ -204,9 +250,9 @@ interface SharedRecipe {       // a copy from when the recipe was shared
 
 Recipes and recipe drafts: see section 7.
 
-Naming: in the UI, the entries of the catalog are called “items” and the lines of a recipe “ingredients”. Code and Firestore deliberately keep `ingredients`, `Ingredient` and `ingredientId`.
+Naming: in the UI, the entries of the catalog are called “items” and the lines of a recipe “ingredients”. Code and Firestore deliberately keep `ingredients`, `Ingredient` and `ingredientId`. In the same way, a “shop” is a `List` in `lists`, and what the UI calls a list is a `Checklist`.
 
-Which household is active and which list is currently selected is not stored in Firestore; each device remembers that locally.
+Which household is active and which shop is currently selected is not stored in Firestore; each device remembers that locally.
 
 ### Security rules (basic idea)
 
@@ -224,6 +270,8 @@ match /households/{hid}/{document=**} {
 Joining by invitation: a non-member may only add their own `uid` to `memberUids` and must write the invitation code along with it. The rule uses `get()` on `invites/{code}` to check that `householdId` matches, `expiresAt` is in the future and the person who created the code is still a member.
 
 Links contain a random token of about 122 bits, so having it is enough to read an invitation or a shared recipe without an account. A shared recipe can only be read as long as the recipe in the household names this link (`share.id`). Nobody can list them.
+
+The link of a list works the same way: it can be read as long as the list names it (`share.link`). With it, a signed-in user (also an anonymous one) may enter themselves, and only themselves, in `share.guests` and `share.guestUids`. Those in `guestUids` can read this list and its entries, add entries, check off all of them and change or delete their own. Everything else in the household stays closed to them.
 
 Only admins may remove others from `memberUids` or change `adminUids`. Only the last member leaving may set `deletedAt`.
 
@@ -251,7 +299,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - The people themselves are kept in Firestore (guests with `removedAt`), so that their entries still show their name. Anyone who joins again gets their previous person back.
 - Modules (e.g. recipes) are turned on and off per household in the Household tab (`activeModules`).
 - **Settings:** What belongs to the device or the account rather than to a household is on its own screen, opened with the gear icon in the Household tab: language, notifications, signing out, feedback, the privacy policy, the import from the old app and deleting the account.
-- **Deleting the account:** The settings offer it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay, and links to recipes they shared stop working. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
+- **Deleting the account:** The settings offer it (required by Google Play). The user confirms with their password or Google account. Households without other members are deleted with everything in them. In shared ones, the user's person and access are removed, their entries stay, and links to recipes they shared stop working. They leave the lists that others shared with them, and their name is removed there. The same applies to data from the Flutter app. Requires a connection; if it is interrupted, the user can sign in again and repeat it.
 - **Privacy policy:** `PRIVACY.md` is the only source, in English and German. The app shows the part in its language on its own screen, opened from the settings and from the screens for signing in and creating an account. Signing in does not ask to agree to it, it only informs. The screen needs no account, so https://fling-list.web.app/privacy is the public address for Google Play.
 - **Language:** The UI is available in English and German, switchable in the settings. The device language is the default; the choice is stored per device. The ingredient parsers understand both languages, whichever one is selected.
 - **Feedback:** The app offers it where something is missing or broken, and never asks for it on its own: no pop-ups, no ratings, no floating button.
@@ -263,7 +311,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 ### 6.2 Shopping list (MVP)
 
-- There is **one shared shopping need** per household (`shoppingItems`). Lists are views of it (see “Lists”); you never choose a list when adding something.
+- There is **one shared shopping need** per household (`shoppingItems`). Shops are views of it (see “Shops”); you never choose a shop when adding something.
 - Input is free text, e.g. “2 l milk”. A **shared parser** splits it into amount, unit and name. The same parser is used for the ingredient lines of recipes.
 - The name is looked up in the item catalog via `nameNormalized` and `aliases` (see 6.5). If there is no match, a new item without a label is created without asking.
 - While typing, up to five matching items of the household appear below the input, found by name or alias. Tapping one adds it right away with the amount typed so far (“2 l mi” → “Milk”, 2 l). Submitting the text still adds exactly what was typed.
@@ -272,27 +320,27 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - Grouped by `ingredientId`, with a total per dimension within each group.
   - Units that cannot be converted appear side by side: “Parsley – 200 g + 1 bunch”.
   - The item sheet shows the sources of a group (amount, origin, person). There, the amount of each entry can be changed, the entry deleted or moved to another item; the origin “Recipe” leads to the recipe.
-- **New entries:** items that others have added since the last visit are marked “New” until the user leaves the list. Each device remembers the IDs of the entries it has shown. Entries hidden by the selected list stay new.
+- **New entries:** items that others have added since the last visit are marked “New” until the user leaves the list. Each device remembers the IDs of the entries it has shown. Entries hidden by the selected shop stay new.
 - **Push notifications:** the other members are told when something is added (“Lia added Milk and Eggs”). Additions are collected per household and reported together after two minutes without another one, at the latest after ten minutes. Own additions and entries that are already checked off or removed again are left out. The app asks for permission once, as soon as a household has a second member, and does not show notifications while it is open.
-- Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all lists.
-- Checked entries appear under “Done”; a list only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current list shows.
+- Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all shops.
+- Checked entries appear under “Done”; a shop only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current shop shows.
 - If a recipe needs an item that is already checked off, a new, open entry is created.
 - The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)`. One that removes the items of a meal plan entry comes with the meal plan. Other modules never write to `shoppingItems` directly.
 
 - Selected entries can be sent as text (“2 l Milk”, one per line), e.g. to someone without Pudding.
 
-#### Lists
+#### Shops
 
-- A list is a named, ordered selection of labels (`lists/{listId}`), e.g. “Supermarket”, “dm”, “Hornbach”. Lists belong to the household.
-- A list shows the open entries whose item has at least one of its labels, in sections per label in the order of the list.
-- An item appears exactly once in a list: under the first label of the list that it has.
-- An item with several labels appears in every list that includes one of them: “Laundry detergent” with the labels “Toiletries” and “Household” is in every list with “Toiletries” or “Household”.
-- Items without a label appear at the end of every list in the “No label” section. “Sort into labels” starts there (see 6.5).
-- A list does not show entries whose item has labels, but none of the selected list's. A line at the end states how many there are (“3 more entries in other lists”); tapping it switches to “All”.
-- “All” is a built-in list that cannot be deleted (`lists/all`) and always contains every label. Its order can be set like that of any list; labels missing from its stored order are appended at the end.
-- You switch lists with a chip bar above the shopping list. Long-pressing a chip opens the list for editing. On the lists page, lists are also created, sorted, renamed and deleted. A list has a name, selection of labels and their order by drag and drop. A new label can be created right there; it is added to the list immediately. If a list is deleted, the entries remain in the shared need.
-- If someone adds an item that the selected list does not show, the app briefly points this out.
-- Each device remembers locally which list is currently selected.
+- A shop is a named, ordered selection of labels (`lists/{listId}`), e.g. “Supermarket”, “dm”, “Hornbach”. Shops belong to the household. They are views of the shopping list, not lists of their own (for those, see 6.9).
+- A shop shows the open entries whose item has at least one of its labels, in sections per label in the order of the shop.
+- An item appears exactly once in a shop: under the first label of the shop that it has.
+- An item with several labels appears in every shop that includes one of them: “Laundry detergent” with the labels “Toiletries” and “Household” is in every shop with “Toiletries” or “Household”.
+- Items without a label appear at the end of every shop in the “No label” section. “Sort into labels” starts there (see 6.5).
+- A shop does not show entries whose item has labels, but none of the selected shop's. A line at the end states how many there are (“3 more entries for other shops”); tapping it switches to “All”.
+- “All” is built in, cannot be deleted (`lists/all`) and always contains every label. Its order can be set like that of any shop; labels missing from its stored order are appended at the end.
+- You switch shops with a chip bar above the shopping list. Long-pressing a chip opens the shop for editing. On the shops page, shops are also created, sorted, renamed and deleted. A shop has a name, selection of labels and their order by drag and drop. A new label can be created right there; it is added to the shop immediately. If a shop is deleted, the entries remain in the shared need.
+- If someone adds an item that the selected shop does not show, the app briefly points this out.
+- Each device remembers locally which shop is currently selected.
 
 #### Initial state
 
@@ -371,16 +419,16 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - There is **one catalog for everything you can buy** (groceries, toiletries, hardware store …). Its entries are called “items”. The ingredients of a recipe are linked to items.
 - An item has any number of labels. Labels belong to the household and can be created, renamed and deleted freely.
   - Renaming takes effect everywhere.
-  - Deleting removes the label from all items and all lists after a confirmation.
-  - Duplicate labels can be merged: items and lists get the remaining label instead.
+  - Deleting removes the label from all items and all shops after a confirmation.
+  - Duplicate labels can be merged: items and shops get the remaining label instead.
   - Labels have no hidden behavior.
 - **Pantry** is a separate switch on the item (`pantryStaple`), not a label. Meaning: in the review step before the shopping list, the item is deselected but visible (see 6.3).
 - The app guesses neither labels nor pantry status. New items start without a label; there is no mandatory dialog when creating them.
-- **Everything can be edited and deleted**, or leads to the page where that is possible. This applies to items, labels, lists, shopping list entries and recipes.
-- **Selecting several:** in the shopping list, items, recipes, labels and lists, a long press or “Select” starts a selection. The header shows the number and “Select all” (only what the current search and filter show); the actions are at the bottom. The back button ends the selection.
+- **Everything can be edited and deleted**, or leads to the page where that is possible. This applies to items, labels, shops, lists and their entries, and recipes.
+- **Selecting several:** in the shopping list, the other lists, items, recipes, labels and shops, a long press or “Select” starts a selection. The header shows the number and “Select all” (only what the current search and filter show); the actions are at the bottom. The back button ends the selection.
 - **Undo instead of asking:** what can be brought back is done right away and offers “Undo” for a few seconds. The app asks first when an action affects other things (items in use, labels) or cannot be undone (merging). Undo only restores what the action changed.
 - **Names are unique:** renaming an item or label to a name that is already taken offers to merge the two.
-- **Fields without a save button** (names of items, labels, lists, people and the household, amount of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
+- **Fields without a save button** (names of items, labels, shops, people and the household, amount or text of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
 - **Dialogs** all work the same (see [the audit](dialogs.md) for the reasons):
   - The X, a tap outside and Android's back button (Escape in the browser) always close a sheet, and all mean the same. Only while something is being saved, none of them works.
   - A further step in a sheet has a back arrow. The back button leads one step back, the X and a tap outside close the sheet.
@@ -398,7 +446,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - Delete: its entries on the shopping list are removed as well. Recipes keep their ingredient lines; for a line whose item is missing, the name from the line counts. If there is an item with this name (again), that one applies; otherwise it is created anew as soon as the recipe is added to the shopping list.
 - **Sort into labels:** a run-through of all items without a label, one after another. One tap on a label assigns it and leads to the next item. An item can also get several labels or be left for “Later”, which decides nothing; going back takes the last answer back. The progress bar only counts answers. At the end, it says how many items were sorted and how many are left.
 - **Items tab:** the catalog, with filter by label and label management. There, a label's item count leads to the catalog filtered by it.
-  - “All” shows the items in sections per label, in the order of the list “All”. As in a list, an item appears once, under its first label; items without a label come last. A line at the top says how many there are and starts sorting them.
+  - “All” shows the items in sections per label, in the order of the list “All”. As in a shop, an item appears once, under its first label; items without a label come last. A line at the top says how many there are and starts sorting them.
   - “+” puts an item on the shopping list, without an amount and with “Undo”. Items that are already on it have a check mark and their amount instead.
   - The search covers all items, whatever the filter. If an alias matches, the item says which one. If nothing matches, items with a similar name come first (“Avocdo” → “Avocado”), then the option to create a new one. Enter opens the item if it is clear which one is meant, and creates one if there is nothing similar.
   - Large browser windows show the opened item next to the list.
@@ -410,13 +458,13 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 | Old | New |
 |---|---|
-| List | Label and list with this name |
+| List | Label and shop with this name |
 | Open entry | Item with this label, plus an entry on the shopping list |
 | Completed entry | only the item |
 | Tag | additional label |
 | Template | Recipe without preparation, with the base servings of an empty form |
 
-- Existing labels, lists and items are recognized by name and reused.
+- Existing labels, shops and items are recognized by name and reused.
 - Tags named like a template do not become labels: the old app assigned them itself when applying the template.
 - **The old data is not deleted.** The old household records in `importedInto` which new households it was imported into, and is no longer offered there. Everything will be deleted at once when the old app is shut down.
 - The import goes into the active household. With several households, the pop-up names it.
@@ -444,7 +492,7 @@ Assistants on the phone, such as Gemini, can use the app through Android AppFunc
 
 ### 6.8 Sharing by link
 
-Pudding spreads when someone gets something useful from it. That is why everything that is shared works for the recipient first, without an account, and only then leads to the app.
+Pudding spreads when someone gets something useful from it. That is why everything that is shared works for the recipient first, without an account, and only then leads to the app. This also applies to lists (see 6.9).
 
 **Sharing a recipe**
 
@@ -463,11 +511,50 @@ Pudding spreads when someone gets something useful from it. That is why everythi
 
 **Links and the app**
 
-- The Android app opens `/r/` and `/join/` directly, everything else on this address stays in the browser. The page itself is also at `/view/{id}`, which the app does not open.
+- The Android app opens `/r/`, `/join/`, `/l/` and `/lists/` directly, everything else on this address stays in the browser. The page itself is also at `/view/{id}`, which the app does not open.
 - If the app has to be installed first, Google Play hands the link over to it.
 - `/about` explains Pudding to those who come across it. It is the only page for search engines.
 
 **Counting:** Cloud Functions count per month how many recipe links were created, recipes saved from a link and invitations used (`stats/{YYYY-MM}`). Only numbers, nothing about people or recipes. Google Play shows which of the pages installations come from.
+
+### 6.9 Other lists
+
+To-dos, packing lists, movies to watch: lists with their own entries that have nothing to do with shopping.
+
+![The shopping list, all lists in one sheet, and a list of to-dos](screenshots/lists.png)
+
+- **Switching:** tapping the title of the shopping list opens a sheet with all lists and how many entries are open in each, like switching households. The shopping list comes first, then the others in the order they were created, then “New list”.
+- **There are no types of lists.** Creating one only asks for its name. Shops (see 6.2) are created in the chip bar, so nobody has to tell the two apart in a form. A list was not made a chip next to the shops, because those filter one list, and “All” would not contain it.
+- The app always starts with the shopping list, so that nobody stands in the shop in front of their to-dos. A tapped notification leads there too. Until the app is closed, the open list stays open.
+- **Entries are only text**, on one line. “2 l milk” stays as typed: no amounts, no items, no labels. A new entry appears at the top, right below the input.
+- Tapping an entry opens it: change the text, check it off, delete it, see who added it.
+- Checking off, “Done” with “Clear done”, the mark “New”, selecting several, sending as text, undo and offline use work as on the shopping list.
+- “Put all back” brings all done entries back at once, e.g. to use a packing list again.
+- Rename and delete are in the menu “⋮”. Deleting a list deletes its entries, with undo.
+- Everyone in the household sees all lists. A single list can also be shared with others, see below. Additions are not reported by push notification: a packing list that grows over an evening would alert the others again and again.
+- The lists are part of the Lists tab and cannot be turned off (no entry in `activeModules`). Assistants (see 6.7) do not know them.
+
+#### Sharing a list
+
+A party, a trip, a present: some lists are for people who have no business in the household. A link lets them use this one list, without an account and without the app.
+
+![Sharing a list, joining with a name, and the list as a guest sees it](screenshots/list-sharing.png)
+
+- **Sharing:** “Share list” in the menu “⋮” sends a link. Everyone who has it can join until it is turned off, so one link in a group chat is enough. It leads to the web app, where a name is all it takes. Those with an account are recognized and find the list under “Shared with you” in the sheet with all lists.
+- **Guests** add entries, check off all of them and put them back, and change or delete their own. Renaming, “Clear done”, deleting the list and everything about sharing is up to the household. Every member can do that, not only the one who shared it.
+- **Who is who:** on a shared list, a name at the end of each row says who added the entry or, once it is done, who checked it off. Nothing is shown for one's own. The line below the title says with whom the list is shared and opens the people.
+- **Guests see** the list and the names of everyone who uses it, which includes the members of the household. They see nothing else of the household, not even its name.
+- **Ending it:** turning off the link keeps those who are in. Turning it on creates a new one. Removing someone also turns off the link, otherwise they could come right back. “Stop sharing” does both for everyone. Removing and stopping can be undone. The entries and their names stay.
+- **Leaving:** guests can leave a list, but only come back with a link.
+- **Without an account**, a guest only has the list in this browser. There are no tabs, only a line at the bottom that offers an account. Creating one or signing in to an existing one takes the lists and entries along, even if the link has been turned off since. On another device, the page of the link asks “Are you on this list already?” and offers the names. Whoever has the link is trusted with this: they could pass themselves off as another guest without an account, but not as someone who has one.
+- The shopping list cannot be shared this way. It consists of the items, labels and shops of the household, and for shopping together there are households.
+
+![Before sharing, a list next to one's own, a guest's list in German and dark mode, and an address without access](screenshots/list-sharing-more.png)
+
+#### Addresses
+
+- Each list has its own address, `/lists/{id}`. In the browser, reloading stays on the list, and the title of the tab says which one it is. `/` is the shopping list.
+- The address opens the list for those who can use it anyway, also if it is in another one of their households. For everyone else, it only says that they cannot open the list, not whether it exists. Joining takes the link, `/l/{token}`.
 
 ## 7. Recipe format
 
@@ -575,7 +662,7 @@ Four tabs:
 
 | Tab | Content |
 |---|---|
-| Shopping | Shopping list with the chip bar of lists; lists are edited from there (see 6.2) |
+| Lists | Shopping list with the chip bar of shops, which are edited from there (see 6.2); the other lists (see 6.9) |
 | Recipes | Recipe collection with search, form, cooking mode and adding to the shopping list (see 6.3) |
 | Items | Catalog and label management (see 6.5) |
 | Household | Create, switch and leave households, people, invitation, turn modules on and off, language (see 6.1) |
@@ -587,7 +674,6 @@ Four tabs:
 | Notes | Its own collection | Optional reference to a recipe or similar |
 | Finances/debts | Each expense is an entry (who paid, split across `personId`s); balances are only computed | “Record expense?” after a completed shopping trip; relevant for vacation households with friends |
 | Watering plants | Recurring tasks, local notifications on the device | The “recurring task” building block is only extracted once a second module (e.g. a cleaning schedule) needs it |
-| Packing lists | A second kind of list for everything that is not shopping: its own entries, its own checking off | Independent of the shared shopping need |
 
 ## 10. Technical notes
 
@@ -603,7 +689,7 @@ Four tabs:
 Each step is only done when its success criterion is met in everyday life.
 
 1. **Shopping list with sign-in and invitation code**
-   - Scope: household, people, item catalog with Items tab, parser, labels, lists, offline
+   - Scope: household, people, item catalog with Items tab, parser, labels, shops, offline
    - Success: Lia uses the app instead of the previous list solution.
 2. **Recipes**
    - Scope: URL import and creation by hand through a shared form, editing, search, servings, cooking mode, adding to the shopping list with a review step
@@ -615,7 +701,7 @@ Each step is only done when its success criterion is met in everyday life.
    - Scope: photo and text parsing, automatic meal plan
    - Success: A plan from “4 dishes, high in fiber” is accepted and cooked.
 5. **More modules**
-   - Scope: finances, notes, plants, packing lists
+   - Scope: finances, notes, plants
    - Success: to be defined for each as needed
 
 ## 12. Open questions

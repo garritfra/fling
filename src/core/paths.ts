@@ -17,6 +17,8 @@ const collections = {
   lists: false,
   ingredients: true,
   shoppingItems: true,
+  checklists: true,
+  checklistItems: true,
   recipes: true,
   recipeDrafts: true,
 } as const satisfies Record<string, boolean>;
@@ -24,5 +26,7 @@ const collections = {
 export type CollectionName = keyof typeof collections;
 
 export const contentCollections = (Object.keys(collections) as CollectionName[]).filter((name) => collections[name]);
+
+export const listLinkRef = (token: string) => doc(db, 'listLinks', token);
 
 export const inviteRef = (code: string) => doc(db, 'invites', code);

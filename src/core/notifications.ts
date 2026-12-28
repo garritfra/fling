@@ -91,7 +91,8 @@ export function NotificationSetup() {
     clearLastNotificationResponse();
     if (typeof householdId !== 'string' || !households.some((h) => h.id === householdId)) return;
     setActiveHousehold(householdId);
-    router.navigate('/');
+    // The shopping list, even if another list was open.
+    router.dismissTo('/');
   }, [uid, response, households, setActiveHousehold]);
 
   return null;

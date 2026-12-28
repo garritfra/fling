@@ -1,10 +1,10 @@
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import type { SharedRecipe } from '../../schema';
+import type { ListLink, ListShare, SharedRecipe } from '../../schema';
 import { recipeFromHtml } from '../../src/modules/recipes/importRecipe';
 import { servePage } from '../src/pages';
-import { onInviteChange, onRecipeChange } from '../src/sharing';
+import { onInviteChange, onListChange, onRecipeChange } from '../src/sharing';
 
 // Without the emulator, this would run against a real project.
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Run with "npm run test:functions"');
@@ -74,7 +74,7 @@ async function stats() {
 }
 
 beforeEach(async () => {
-  for (const name of ['households', 'sharedRecipes', 'invites', 'feedback', 'stats']) await db.recursiveDelete(db.collection(name));
+  for (const name of ['households', 'sharedRecipes', 'listLinks', 'invites', 'feedback', 'stats']) await db.recursiveDelete(db.collection(name));
   await share();
 });
 
@@ -215,6 +215,88 @@ describe('Page of an invitation', () => {
     expect(html).toContain('has expired');
     expect(html).toContain('Ask Garrit for a new one.');
     expect(html).not.toContain('Join in the browser');
+  });
+});
+
+const listRef = db.doc('households/h1/checklists/c1');
+const listLinkRef = db.doc(`listLinks/${link}`);
+
+async function shareList({ name = 'Party', ...more }: Partial<ListShare> & { name?: string } = {}) {
+  const share: ListShare = { householdId: 'h1', sharedBy: 'garrit', members: { garrit: 'Garrit' }, guests: {}, guestUids: [], link, ...more };
+  const linkDoc: ListLink = { householdId: 'h1', checklistId: 'c1', listName: name, inviterName: 'Garrit', guests: [] };
+  await listRef.set({ name, share });
+  await listLinkRef.set(linkDoc);
+}
+
+describe('Page of a list', () => {
+  it('says whose list it is and leads on to the web app', async () => {
+    await shareList();
+    const { status, html, headers } = await request(`/l/${link}`);
+    expect(status).toBe(200);
+    expect(html).toContain('Garrit shares “Party” with you');
+    expect(html).toContain(`<meta http-equiv="refresh" content="0;url=/shared-list/${link}"`);
+    expect(headers['X-Robots-Tag']).toBe('noindex');
+    expect(headers['Cache-Control']).toBe('no-store');
+  });
+
+  it('never runs what others wrote', async () => {
+    await shareList({ name: evil });
+    const { html } = await request(`/l/${link}`);
+    expect(html).not.toContain('<script>alert');
+    expect(html).not.toContain(`content="${evil}`);
+  });
+
+  it('no longer reveals the list once the link is turned off, but still leads on for those who are on it', async () => {
+    await shareList();
+    await listRef.update({ 'share.link': 'other' });
+    const { status, html } = await request(`/l/${link}`);
+    expect(status).toBe(404);
+    expect(html).not.toContain('Party');
+    expect(html).toContain(`url=/shared-list/${link}`);
+  });
+
+  it('does not fail on addresses that make no sense', async () => {
+    for (const path of ['/l', '/l/x', `/l/${link}/x`, `/l/${'9'.repeat(25)}`]) {
+      expect((await request(path)).status, path).toBe(404);
+    }
+  });
+});
+
+describe('When a list changes', () => {
+  const params = { householdId: 'h1', checklistId: 'c1' };
+  const run = async (write: () => Promise<unknown>) => onListChange(db, await change(listRef.path, write), params);
+  const linkData = async () => (await listLinkRef.get()).data() as ListLink | undefined;
+  beforeEach(() => shareList());
+
+  it('its link knows the name and who can come back without an account', async () => {
+    const guests = {
+      tom: { id: 'tom', name: 'Tom', account: false, link },
+      mia: { id: 'mia', name: 'Mia', account: true, link },
+    };
+    await run(() => listRef.update({ name: 'Garden party', 'share.guests': guests, 'share.guestUids': ['tom', 'mia'] }));
+    expect(await linkData()).toMatchObject({ listName: 'Garden party', guests: [{ id: 'tom', name: 'Tom' }] });
+  });
+
+  it('its link goes when it is turned off or the list is deleted', async () => {
+    await run(() => listRef.update({ 'share.link': 'other' }));
+    expect(await linkData()).toBeUndefined();
+    await shareList();
+    await run(() => listRef.delete());
+    expect(await linkData()).toBeUndefined();
+  });
+
+  it('its link stays if that was undone in the meantime', async () => {
+    const removed = await change(listRef.path, () => listRef.delete());
+    await shareList();
+    await onListChange(db, removed, params);
+    expect(await linkData()).toBeDefined();
+  });
+
+  it('it cannot take the link of another list along', async () => {
+    const other = db.doc('households/h2/checklists/c1');
+    await other.set({ name: 'x', share: { link } });
+    await onListChange(db, await change(other.path, () => other.delete()), { householdId: 'h2', checklistId: 'c1' });
+    expect(await linkData()).toBeDefined();
   });
 });
 

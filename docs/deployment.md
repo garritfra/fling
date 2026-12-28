@@ -4,16 +4,16 @@
 |---|---|---|---|---|
 | local | emulators | `dev` (project ID only) | `npm run emulators` + `npm run start:emulator` | never |
 | tests | emulators | `demo-fling` | `npm run test:rules`, `npm run test:functions` | never |
-| dev | `sunny-emblem-184106` | `dev` | development builds, pull request previews | on every push to `main` |
-| prod | `fling-list` | `prod` | the released app | on every push to `main` |
+| dev | `sunny-emblem-184106` | `dev` | development builds, pull request previews (Android) | on every push to `main` |
+| prod | `fling-list` | `prod` | the released app, pull request previews (web) | on every push to `main` |
 
 A deploy consists of the security rules, the indexes and the Cloud Functions of the codebase `notifications`:
 `firebase deploy --only firestore,functions:notifications`. It runs in
 [`deploy-firebase.yml`](../.github/workflows/deploy-firebase.yml), which `ci.yml` calls for both stages once the checks
 have passed. Nobody deploys from their own computer, so what runs in a project is always a commit that passed CI.
 
-- **dev** follows `main`. Pull request previews run against it, so the rules of a pull request only apply
-  there once it is merged.
+- **dev** follows `main`. Pull request previews of the Android app run against it, those of the web app against prod.
+  The rules of a pull request only apply there once it is merged.
 - **prod** follows `main` too, without approval. The web app comes last, see below.
 - **Rules and functions must keep working with older versions:** with the Android app that is still in the store, and
   with the web app that is open in someone's browser.
@@ -32,16 +32,16 @@ have passed. Nobody deploys from their own computer, so what runs in a project i
 The job `deploy-web` in `ci.yml` publishes the web app to https://fling-list.web.app on every push to `main`. It waits
 for the rules and functions of the same commit to be deployed to prod. If that fails, the web app stays as it is.
 
-The addresses of the public pages (`/r/`, `/view/`, `/join/`, `/about`) lead to the Cloud Function `pages`. Hosting
+The addresses of the public pages (`/r/`, `/view/`, `/join/`, `/l/`, `/about`) lead to the Cloud Function `pages`. Hosting
 connects them when the web app is deployed. The function has to exist by then: after deploying it to a project for the
 first time, deploy the web app again (for prod, repeat the job `deploy-web`).
 
-This is the one deploy with a stored key: the repository secret `FIREBASE_SERVICE_ACCOUNT_FLING_LIST`, a key of the
+This and the web previews of pull requests are the only deploys with a stored key: the repository secret `FIREBASE_SERVICE_ACCOUNT_FLING_LIST`, a key of the
 service account `github-action-339972678@fling-list.iam.gserviceaccount.com`.
 
 ## Signing in to Google Cloud
 
-Apart from the web app, the workflows hold no key. GitHub issues a short-lived token for each run, and Google Cloud exchanges it for
+Apart from the web app and its previews, the workflows hold no key. GitHub issues a short-lived token for each run, and Google Cloud exchanges it for
 the deploy service account of that stage (Workload Identity Federation). The service account only accepts
 runs of this repository in the GitHub environment of its stage, so a pull request or another branch cannot
 deploy to prod.

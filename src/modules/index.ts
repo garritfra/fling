@@ -15,7 +15,8 @@ export interface ModuleDefinition {
   icon: ComponentProps<typeof Ionicons>['name'];
 }
 
+/** The tab of the shopping list also has the household's other lists (src/modules/checklists). It is always active. */
 export const modules: ModuleDefinition[] = [
-  { id: 'shopping', route: 'index', titleKey: 'module.shopping', icon: 'cart-outline' },
+  { id: 'shopping', route: '(lists)', titleKey: 'module.lists', icon: 'list-outline' },
   { id: 'recipes', route: 'recipes', titleKey: 'module.recipes', icon: 'restaurant-outline' },
 ];

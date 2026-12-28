@@ -1,0 +1,172 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useMemo, useState, type ComponentProps } from 'react';
+import { View } from 'react-native';
+import { useReadySession, useSession } from '../../../core/session';
+import { useI18n } from '../../../i18n';
+import { Card, Row, Section } from '../../../ui/components';
+import { NamePage, SheetFrame, SheetPage } from '../../../ui/sheets';
+import { createStyles, spacing, useColors } from '../../../ui/theme';
+import { useShoppingItems } from '../../shopping/api';
+import { createChecklist, useChecklistItems, useChecklists } from '../api';
+import { openCounts, sortLists } from '../entries';
+import { useSharedLists } from '../shareApi';
+import { enumerate, guestsOf, isShared, type SharedList } from '../sharing';
+import { openList } from './openList';
+
+/**
+ * All lists, to switch between them, and the way to a new one. `null` stands for the shopping list. Guests without an
+ * account only have those that are shared with them.
+ */
+export function ListsSheet({ currentId, onClose }: { currentId: string | null; onClose: () => void }) {
+  const { t } = useI18n();
+  const styles = useStyles();
+  const { status, user, household, households } = useSession();
+  const [creating, setCreating] = useState(false);
+  const back = creating ? () => setCreating(false) : undefined;
+
+  // Of other households of the user, they are not shared lists but simply theirs.
+  const shared = useSharedLists(user?.uid).data.filter((list) => !households.some((h) => h.id === list.share.householdId));
+  const open = (id: string | null) => {
+    onClose();
+    openList(id, currentId);
+  };
+
+  return (
+    <SheetFrame onBack={back} onClose={onClose}>
+      {creating && household ? (
+        <NamePage
+          title={t('lists.new')}
+          value=""
+          onSave={(name) => openList(createChecklist(household.id, name), currentId)}
+          onBack={back}
+          onClose={onClose}
+        />
+      ) : (
+        <SheetPage title={t('lists.title')} onClose={onClose}>
+          <View style={styles.cards}>
+            {status === 'ready' && <HouseholdLists currentId={currentId} onOpen={open} onCreate={() => setCreating(true)} />}
+            {shared.length > 0 && (
+              <Section title={t('shareList.sharedWithYou')}>
+                <Card>
+                  {sortLists(shared).map((list) => (
+                    <SharedListRow key={list.id} list={list} current={list.id === currentId} onPress={() => open(list.id)} />
+                  ))}
+                </Card>
+              </Section>
+            )}
+          </View>
+        </SheetPage>
+      )}
+    </SheetFrame>
+  );
+}
+
+function HouseholdLists({
+  currentId,
+  onOpen,
+  onCreate,
+}: {
+  currentId: string | null;
+  onOpen: (id: string | null) => void;
+  onCreate: () => void;
+}) {
+  const { t } = useI18n();
+  const { household } = useReadySession();
+  const lists = useChecklists(household.id).data;
+  const shoppingItems = useShoppingItems(household.id);
+  const items = useChecklistItems(household.id);
+
+  // As many as the shopping list has rows: entries for the same item are shown as one.
+  const toBuy = useMemo(
+    () => new Set(shoppingItems.data.filter((item) => !item.checkedAt).map((item) => item.ingredientId)).size,
+    [shoppingItems.data],
+  );
+  const counts = useMemo(() => openCounts(items.data), [items.data]);
+
+  return (
+    <>
+      <Card>
+        <ListRow
+          name={t('shopping.title')}
+          detail={t('lists.open', { count: toBuy })}
+          icon="cart-outline"
+          current={currentId === null}
+          onPress={() => onOpen(null)}
+        />
+      </Card>
+      {lists.length > 0 && (
+        <Card>
+          {sortLists(lists).map((list) => {
+            const open = t('lists.open', { count: counts.get(list.id) ?? 0 });
+            const guests = isShared(list) ? guestsOf(list.share).map((guest) => guest.name) : [];
+            const detail = !isShared(list)
+              ? open
+              : guests.length > 0
+                ? t('shareList.openWith', { open, names: enumerate(guests, t('common.and')) })
+                : t('shareList.openLink', { open });
+            return (
+              <ListRow
+                key={list.id}
+                name={list.name}
+                detail={detail}
+                icon={isShared(list) ? 'people-outline' : 'list-outline'}
+                current={list.id === currentId}
+                onPress={() => onOpen(list.id)}
+              />
+            );
+          })}
+        </Card>
+      )}
+      <Card>
+        <Row title={t('lists.new')} icon="add" tone="accent" chevron onPress={onCreate} />
+      </Card>
+    </>
+  );
+}
+
+/** Loads the entries of the list itself, because they are in a household the user does not belong to. */
+function SharedListRow({ list, current, onPress }: { list: SharedList; current: boolean; onPress: () => void }) {
+  const { t } = useI18n();
+  const items = useChecklistItems(list.share.householdId, list.id);
+  const open = t('lists.open', { count: openCounts(items.data).get(list.id) ?? 0 });
+  // Whoever shared it may have left the household.
+  const name = list.share.members[list.share.sharedBy] ?? Object.values(list.share.members)[0];
+  return (
+    <ListRow
+      name={list.name}
+      detail={name ? t('shareList.openFrom', { open, name }) : open}
+      icon="people-outline"
+      current={current}
+      onPress={onPress}
+    />
+  );
+}
+
+function ListRow({
+  name,
+  detail,
+  icon,
+  current,
+  onPress,
+}: {
+  name: string;
+  detail: string;
+  icon: ComponentProps<typeof Ionicons>['name'];
+  current: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  return (
+    <Row
+      title={name}
+      detail={detail}
+      icon={icon}
+      trailing={current ? <Ionicons name="checkmark" size={22} color={colors.primary} /> : undefined}
+      accessibilityRole="radio"
+      checked={current}
+      onPress={onPress}
+    />
+  );
+}
+
+const useStyles = createStyles(() => ({ cards: { gap: spacing.m } }));

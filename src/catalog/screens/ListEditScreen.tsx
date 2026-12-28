@@ -31,7 +31,7 @@ export function ListEditScreen() {
   if (id !== ALL_LIST_ID && !list) {
     return (
       <Centered>
-        <Text style={styles.muted}>{t('lists.gone')}</Text>
+        <Text style={styles.muted}>{t('shops.gone')}</Text>
         <Button title={t('common.back')} variant="secondary" onPress={() => router.back()} />
       </Centered>
     );
@@ -113,7 +113,7 @@ function ListEditor({
           {/* Screen readers cannot drag, they move the label step by step. */}
           <View
             accessible
-            accessibilityLabel={t('lists.move', { name: item.name })}
+            accessibilityLabel={t('shops.move', { name: item.name })}
             accessibilityActions={[
               { name: 'up', label: t('common.moveUp') },
               { name: 'down', label: t('common.moveDown') },
@@ -131,7 +131,7 @@ function ListEditor({
         {!builtIn && (
           <Pressable
             hitSlop={8}
-            accessibilityLabel={t('lists.removeLabel', { name: item.name })}
+            accessibilityLabel={t('shops.removeLabel', { name: item.name })}
             style={styles.rowAction}
             onPress={() => remove(item.id)}
           >
@@ -175,7 +175,7 @@ function ListEditor({
               <>
                 <Text style={styles.fixedName}>{t('list.all')}</Text>
                 <Text style={styles.muted}>
-                  {t('lists.builtInText')}
+                  {t('shops.builtInText')}
                 </Text>
               </>
             ) : (
@@ -187,19 +187,19 @@ function ListEditor({
             )}
           </Section>
 
-          <Section title={t('lists.order')}>
+          <Section title={t('shops.order')}>
             {labels.length === 0 ? (
               <Text style={styles.muted}>
-                {t('lists.householdEmpty')}{' '}
+                {t('shops.householdEmpty')}{' '}
                 <Text style={styles.link} onPress={() => router.push('/labels')}>
                   {t('labels.manage')}
                 </Text>
               </Text>
             ) : rows.length === 0 ? (
-              <Text style={styles.muted}>{t('lists.empty')}</Text>
+              <Text style={styles.muted}>{t('shops.empty')}</Text>
             ) : (
               <>
-                <Text style={styles.muted}>{t('lists.dragHint')}</Text>
+                <Text style={styles.muted}>{t('shops.dragHint')}</Text>
                 <Sortable.Grid
                   columns={1}
                   data={rows}
@@ -217,12 +217,12 @@ function ListEditor({
             )}
           </Section>
 
-          <Section title={builtIn ? t('labels.new') : t('lists.moreLabels')}>
+          <Section title={builtIn ? t('labels.new') : t('shops.moreLabels')}>
             {!builtIn &&
               otherLabels.map((label) => (
                 <Pressable
                   key={label.id}
-                  accessibilityLabel={t('lists.addLabel', { name: label.name })}
+                  accessibilityLabel={t('shops.addLabel', { name: label.name })}
                   style={[styles.row, styles.otherRow]}
                   onPress={() => setListLabels(householdId, listId, [...labelIds, label.id])}
                 >
@@ -237,14 +237,14 @@ function ListEditor({
             <Input
               value={newLabel}
               onChangeText={setNewLabel}
-              placeholder={builtIn ? t('labels.new') : t('lists.newLabelPlaceholder')}
+              placeholder={builtIn ? t('labels.new') : t('shops.newLabelPlaceholder')}
               returnKeyType="done"
               submitBehavior="submit"
               onSubmitEditing={addNewLabel}
             />
           </Section>
 
-          {!builtIn && <Button title={t('lists.delete')} variant="danger" onPress={deleteThis} />}
+          {!builtIn && <Button title={t('shops.delete')} variant="danger" onPress={deleteThis} />}
         </Animated.ScrollView>
       </KeyboardAvoid>
     </SafeAreaView>

@@ -39,7 +39,7 @@ const easProjectId = process.env.EAS_PROJECT_ID;
 /** Shared recipes and invitations open the app right away. The other addresses stay with the browser. */
 function appLinks(projectId: string | undefined) {
   const own = (projectId && (hosts as Record<string, string[]>)[projectId]) || [];
-  return own.flatMap((host) => ['/r/', '/join/'].map((pathPrefix) => ({ scheme: 'https', host, pathPrefix })));
+  return own.flatMap((host) => ['/r/', '/join/', '/l/', '/lists/'].map((pathPrefix) => ({ scheme: 'https', host, pathPrefix })));
 }
 
 const services = readGoogleServices(googleServicesFile);

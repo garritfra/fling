@@ -1,12 +1,11 @@
 import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
-import type { ShoppingItem, WithId } from '../../../schema';
 import { useDeviceValue } from '../../core/deviceStorage';
-import { markSeen, unreadEntries } from '../../lib/unread';
+import { markSeen, unreadEntries, type Entry } from '../../lib/unread';
 
 /** Always the same object, so that the list does not render again while there is nothing new. */
-const none: Set<string> = new Set();
+const none: never[] = [];
 
 /** Whether the screen is visible: its tab is selected and the app is in the foreground. */
 function useVisible(): boolean {
@@ -20,16 +19,16 @@ function useVisible(): boolean {
 }
 
 /**
- * The items others have added since the last visit. They stay marked until the user leaves the list.
+ * The entries others have added since the last visit. They stay marked until the user leaves the list.
  * `confirmed`: the entries come from the server. The cache may not know the new ones yet.
  */
-export function useUnread(
+export function useUnread<T extends Entry>(
   storageKey: string,
-  items: WithId<ShoppingItem>[],
+  items: T[],
   confirmed: boolean,
   shownIds: Set<string>,
   personId: string,
-): Set<string> {
+): T[] {
   const visible = useVisible();
   const [stored, setStored] = useDeviceValue(storageKey);
   /** What had been seen when this visit began. */
@@ -47,6 +46,6 @@ export function useUnread(
 
   return useMemo(() => {
     const unread = unreadEntries(items, visit?.seen ?? null, personId);
-    return unread.length > 0 ? new Set(unread.map((item) => item.ingredientId)) : none;
+    return unread.length > 0 ? unread : none;
   }, [items, visit, personId]);
 }

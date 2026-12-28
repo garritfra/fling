@@ -1,10 +1,13 @@
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   EmailAuthProvider,
   GoogleAuthProvider,
+  linkWithCredential,
   reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInAnonymously,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   updateProfile,
@@ -31,9 +34,30 @@ export async function sendVerificationEmail(user: User): Promise<void> {
 /** The account exists, but the confirmation email did not go out. The user can request it again. */
 export class VerificationEmailError extends Error {}
 
-/** Creates an account and signs in. The name is used for the person in the first household. */
+/** For whoever only has a name: enough to use a shared list. Returns the uid, also of someone who is signed in already. */
+export async function signInAsGuest(): Promise<string> {
+  return (auth.currentUser ?? (await signInAnonymously(auth)).user).uid;
+}
+
+/** A guest without a list anymore. Nobody could sign in to what is left of them, so it is deleted. */
+export async function forgetGuest(): Promise<void> {
+  try {
+    if (auth.currentUser?.isAnonymous) await deleteUser(auth.currentUser);
+  } catch (error) {
+    console.warn('Could not delete the guest', error);
+    await firebaseSignOut(auth);
+  }
+}
+
+/**
+ * Creates an account and signs in. The name is used for the person in the first household. Guests of a list keep their
+ * uid, and with it their access.
+ */
 export async function registerWithEmail(name: string, email: string, password: string): Promise<void> {
-  const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const guest = auth.currentUser?.isAnonymous ? auth.currentUser : null;
+  const { user } = guest
+    ? await linkWithCredential(guest, EmailAuthProvider.credential(email.trim(), password))
+    : await createUserWithEmailAndPassword(auth, email.trim(), password);
   try {
     await updateProfile(user, { displayName: name.trim() });
     await sendVerificationEmail(user);
