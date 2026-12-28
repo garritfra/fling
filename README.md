@@ -51,6 +51,13 @@ several recipes need, and keeps working when the supermarket has no reception.
 - Scale the servings and put the ingredients on the shopping list. What you always have at home is left out.
 - Cooking mode shows one step at a time in large type and keeps the screen on.
 
+**Savings**
+
+- See how far each goal is, how much money in your accounts is still free, and which planned payments are covered.
+- Save for a goal together in any ratio, and see what everybody still has to add this month.
+- Type in new balances once a month and share out what is new. Change any amount later, like in a spreadsheet.
+- Turned off until your household wants it.
+
 **Household**
 
 - Invite others with a link or QR code, or add people who don’t use the app.

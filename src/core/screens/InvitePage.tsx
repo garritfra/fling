@@ -58,6 +58,7 @@ export function InvitePage({
           </>
         )}
         <Text style={styles.valid}>{t('invite.validUntil', { date: validUntil })}</Text>
+        {household.activeModules.includes('savings') && <Text style={styles.valid}>{t('invite.seesSavings')}</Text>}
       </View>
       <ActionRows
         actions={[

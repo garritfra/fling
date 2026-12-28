@@ -247,6 +247,8 @@ export function Row({
     <Pressable
       accessibilityRole={accessibilityRole}
       accessibilityState={{ disabled: disabled || loading, checked }}
+      // Browsers do not get `accessibilityState`.
+      aria-checked={checked}
       disabled={disabled || loading}
       onPress={onPress}
       style={({ pressed }) => [styles.row, (pressed || disabled) && styles.rowFaded]}

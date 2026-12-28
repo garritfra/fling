@@ -284,6 +284,98 @@ export type ListLink = z.infer<typeof ListLink>;
 export type WithId<T> = T & { id: string };
 
 // ---------------------------------------------------------------------------
+// Module: savings
+//
+// Which money is meant for what, see `docs/savings.md`. All amounts are in cents. Only what happened is stored:
+// balances, what is in a goal and what is free are computed from the entries.
+// ---------------------------------------------------------------------------
+
+/** Where money is: a bank account, cash, shares. */
+export const SavingsAccount = stored(
+  z.object({
+    name: z.string(),
+    /** Missing: belongs to everyone. */
+    personId: z.string().optional(),
+    note: z.string().optional(),
+    /** Closed accounts no longer count. Only possible once no goal has money in it. */
+    closedAt: timestamp.optional(),
+    createdAt: timestamp,
+  }),
+);
+export type SavingsAccount = z.infer<typeof SavingsAccount>;
+
+/** A bill that a goal will have to pay. */
+export const PlannedPayment = stored(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    amount: z.number(),
+    /** 'YYYY-MM' */
+    due: z.string().optional(),
+  }),
+);
+export type PlannedPayment = z.infer<typeof PlannedPayment>;
+
+/** What money is for. */
+export const SavingsGoal = stored(
+  z.object({
+    name: z.string(),
+    /** Missing: for everyone. */
+    personId: z.string().optional(),
+    /** personId -> how many parts of it that person saves, e.g. 1 and 2 for a third and two thirds. Only without `personId`. */
+    shares: z.record(z.string(), z.number()).optional(),
+    /** One of `GOAL_ICONS` in the app. Missing: chosen by name. */
+    icon: z.string().optional(),
+    /** Missing: the sum of the payments, or open-ended. */
+    target: z.number().optional(),
+    /** 'YYYY-MM' */
+    due: z.string().optional(),
+    /** Set by hand instead of computed from the date. */
+    monthly: z.number().optional(),
+    /** Filled up again after using it, e.g. an emergency fund: taking money out is not progress. */
+    reserve: z.boolean().optional(),
+    payments: z.array(PlannedPayment).optional(),
+    note: z.string().optional(),
+    closedAt: timestamp.optional(),
+    createdAt: timestamp,
+  }),
+);
+export type SavingsGoal = z.infer<typeof SavingsGoal>;
+
+/** Changes how much of an account is meant for a goal. The rest of the account is free. */
+export const SavingsLine = stored(
+  z.object({
+    accountId: z.string(),
+    goalId: z.string(),
+    /** Positive: into the goal, negative: out of it. */
+    amount: z.number(),
+    /** The money also came into the account or left it. Otherwise, it was free before or is free now. */
+    external: z.boolean().optional(),
+    /** Spent on the goal: still counts as progress. */
+    paid: z.boolean().optional(),
+    /** The `PlannedPayment` this settles. */
+    paymentId: z.string().optional(),
+    /** Whose part of a split goal this counts for, if that is not the person the account belongs to. */
+    personId: z.string().optional(),
+  }),
+);
+export type SavingsLine = z.infer<typeof SavingsLine>;
+
+/** One thing that happened. One document, so that it is saved as a whole or not at all, also offline. */
+export const SavingsEntry = stored(
+  z.object({
+    lines: z.array(SavingsLine),
+    /** accountId -> what it contains, as typed in. Applies after the lines. */
+    balances: z.record(z.string(), z.number()).optional(),
+    note: z.string().optional(),
+    at: timestamp,
+    /** personId */
+    createdBy: z.string(),
+  }),
+);
+export type SavingsEntry = z.infer<typeof SavingsEntry>;
+
+// ---------------------------------------------------------------------------
 // Module: recipes
 //
 // Contract: every source (URL import, later n8n) delivers a schema.org/Recipe as JSON-LD.

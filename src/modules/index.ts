@@ -13,10 +13,13 @@ export interface ModuleDefinition {
   route: string;
   titleKey: TranslationKey;
   icon: ComponentProps<typeof Ionicons>['name'];
+  /** What the switch says, if showing the tab is not all there is to know. */
+  textKey?: TranslationKey;
 }
 
 /** The tab of the shopping list also has the household's other lists (src/modules/checklists). It is always active. */
 export const modules: ModuleDefinition[] = [
   { id: 'shopping', route: '(lists)', titleKey: 'module.lists', icon: 'list-outline' },
   { id: 'recipes', route: 'recipes', titleKey: 'module.recipes', icon: 'restaurant-outline' },
+  { id: 'savings', route: 'savings', titleKey: 'module.savings', icon: 'wallet-outline', textKey: 'savings.moduleText' },
 ];

@@ -8,6 +8,8 @@ import { useColors } from '../../ui/theme';
 
 /** The module with the lists, see `modules`. */
 const LISTS = 'shopping';
+/** Shows goals and accounts next to each other if there is room. */
+const SAVINGS = 'savings';
 
 export default function TabsLayout() {
   const colors = useColors();
@@ -40,6 +42,7 @@ export default function TabsLayout() {
             options={{
               title: t(m.titleKey),
               href: guest || household?.activeModules.includes(m.id) ? undefined : null,
+              ...(split && m.id === SAVINGS && { sceneStyle: { backgroundColor: colors.background } }),
               tabBarIcon: ({ color, size }) => <Ionicons name={m.icon} color={color as string} size={size} />,
             }}
           />
