@@ -18,7 +18,7 @@ logo.
 | --- | --- |
 | [`logo/`](logo) | Logo, mark and lettering as SVG, and as PNG with a transparent background in `logo/png/` |
 | [`font/`](font) | Fredoka Medium and SemiBold (SIL Open Font License) |
-| [`store/`](store) | Icon, feature graphics and screenshots for Google Play in English and German, and the [texts](store/listing.md) |
+| [`store/`](store) | Icon for Google Play, and what its screenshots and feature graphics are made from, see [Google Play](#google-play) |
 | [`social/`](social) | Preview image for GitHub and links (1280 × 640), and a profile picture |
 
 The app icons are in [`assets/icon-src/`](../assets/icon-src), see [`docs/releasing.md`](../docs/releasing.md).
@@ -93,3 +93,26 @@ Pudding speaks like someone you live with: friendly, short and to the point. Ger
 | Say what it does | “Add to list” / „Auf die Liste“ | “Submit” / „Absenden“ |
 | Say what went wrong and what helps | “Pudding cannot reach the server. Check your internet connection and try again.” / „Pudding erreicht den Server nicht. Prüfe deine Internetverbindung und versuche es noch einmal.“ | “Oops! Something went wrong.” / „Ups! Da ist etwas schiefgelaufen.“ |
 | Leave the jokes to the logo | “Your recipes in one place” / „Eure Rezepte an einem Ort“ | “Sweeten up your cooking!” / „Versüß dir das Kochen!“ |
+
+## Google Play
+
+The listing is in [`fastlane/metadata/android/`](../fastlane/metadata/android), in English (`en-US`) and German
+(`de-DE`): title (at most 30 characters), short description (80), full description (4000), icon, feature graphic and
+seven screenshots. The text files have no line break at the end, because Google Play would count it.
+
+The pictures are generated, so change their sources and not the pictures. [`store/render.mjs`](store/render.mjs) puts
+each capture in `store/captures/` into a phone, writes a headline and one line above it, and copies `store/icon.png`:
+
+```sh
+npm install --no-save playwright && npx playwright install chromium   # once
+node brand/store/render.mjs
+```
+
+- **Headlines** are in `render.mjs`, in both languages. One thing per picture, said the way the app says it.
+- **Captures** come from a phone with 1080 × 2400 pixels, as JPEG, with a household that looks lived in: real names, a few
+  checked entries, recipes with photos. The photos must be free to use without credit (CC0 or public domain). The status
+  bar is empty in a capture, because `render.mjs` draws the same time and icons on each.
+- **Order:** the first three pictures are what people see in the search results, so they show the shopping list, the
+  other lists and the recipes.
+
+[`docs/releasing.md`](../docs/releasing.md) says how the listing gets to Google Play.
