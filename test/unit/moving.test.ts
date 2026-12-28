@@ -190,6 +190,14 @@ describe('From another list to the shopping list', () => {
 });
 
 describe('Between two lists', () => {
+  it('takes the due date along, which the shopping list does not have', () => {
+    const source = { type: 'checklist' as const, checklist: party, entries: [entry('a', 'Milk', { dueOn: '2027-01-08' })] };
+    move({ source, to: 'trip' });
+    expect(all('checklistItems')).toMatchObject([{ checklistId: 'trip', dueOn: '2027-01-08' }]);
+    move({ source, to: null });
+    expect(all('shoppingItems')[0]).not.toHaveProperty('dueOn');
+  });
+
   it('keeps text and order, and arrives above what is there', () => {
     const entries = [entry('a', '2 l milk'), entry('b', 'Speaker', { note: 'with cable' })];
     put('checklistItems', [...entries, entry('c', 'Tent', { checklistId: 'trip' })]);

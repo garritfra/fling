@@ -35,6 +35,8 @@ export const CheckRow = memo(function CheckRow({
   id,
   selectionKey,
   name,
+  detail,
+  detailTone,
   amount = '',
   note = '',
   done,
@@ -49,6 +51,9 @@ export const CheckRow = memo(function CheckRow({
   /** The key of the row in the selection. */
   selectionKey: string;
   name: string;
+  /** Below the name and the note. */
+  detail?: string;
+  detailTone?: 'accent' | 'danger';
   amount?: string;
   /** Below the name. The sheet of the entry shows all of a long one. */
   note?: string;
@@ -71,6 +76,8 @@ export const CheckRow = memo(function CheckRow({
       {note}
     </Text>
   );
+  const detailText = (crossedOut: boolean) =>
+    !!detail && <Text style={[styles.detail, !crossedOut && detailTone && styles[detailTone]]}>{detail}</Text>;
 
   if (selected !== undefined) {
     return (
@@ -87,6 +94,7 @@ export const CheckRow = memo(function CheckRow({
             <Text style={styles.amount}>{amount}</Text>
           </View>
           {noteText}
+          {detailText(done)}
         </View>
       </Pressable>
     );
@@ -123,6 +131,7 @@ export const CheckRow = memo(function CheckRow({
           <Text style={styles.amount}>{amount}</Text>
         </View>
         {noteText}
+        {detailText(checked)}
       </Pressable>
     </View>
   );
@@ -162,6 +171,9 @@ const useStyles = createStyles((colors) => ({
   rowText: { flex: 1, justifyContent: 'center' },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   name: { fontSize: 17, color: colors.text, flexShrink: 1 },
+  detail: { fontSize: 14, color: colors.muted, marginTop: 2 },
+  accent: { color: colors.primary, fontWeight: '600' },
+  danger: { color: colors.danger, fontWeight: '600' },
   doneText: { color: colors.muted, textDecorationLine: 'line-through' },
   // Pushes the amount to the end of the row.
   new: {

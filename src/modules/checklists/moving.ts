@@ -10,7 +10,8 @@ import { addChecklistItems, deleteChecklistItems, type NewChecklistItem } from '
 
 /**
  * Moving and copying entries between the lists of a household. An entry arrives as if it had been typed there: as
- * text on a list, as an item with an amount on the shopping list. Notes come along, and what is done stays done.
+ * text on a list, as an item with an amount on the shopping list. Notes come along, and what is done stays done. Due
+ * dates only exist on the lists that are not for shopping.
  */
 
 /** Entries of one list, which is where they are moved from. */
@@ -21,7 +22,7 @@ export type Movable =
 /** One per row of the list. */
 export function movedLines(source: Movable, ingredients: WithId<Ingredient>[]): NewChecklistItem[] {
   if (source.type === 'checklist') {
-    return source.entries.map(({ text, note, checkedAt, checkedBy }) => ({ text, note, checkedAt, checkedBy }));
+    return source.entries.map(({ text, note, dueOn, checkedAt, checkedBy }) => ({ text, note, dueOn, checkedAt, checkedBy }));
   }
   const catalog = new Map(ingredients.map((ingredient) => [ingredient.id, ingredient]));
   // Open and done entries for the same item are two rows.

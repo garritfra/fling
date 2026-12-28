@@ -68,13 +68,26 @@ export function deleteChecklist(householdId: string, checklist: WithId<Checklist
 }
 
 /** `id`: only if the entry already has one, see `src/widget/actions.ts`. */
-export function addChecklistItem(householdId: string, checklistId: string, text: string, createdBy: string, id?: string): void {
-  const item: ChecklistItem = { checklistId, text, createdAt: Timestamp.now(), createdBy, checkedAt: null };
+export function addChecklistItem(
+  householdId: string,
+  checklistId: string,
+  text: string,
+  createdBy: string,
+  { id, dueOn }: { id?: string; dueOn?: string } = {},
+): void {
+  const item: ChecklistItem = {
+    checklistId,
+    text,
+    ...(dueOn && { dueOn }),
+    createdAt: Timestamp.now(),
+    createdBy,
+    checkedAt: null,
+  };
   const col = itemsCollection(householdId);
   fireAndForget(setDoc(id ? doc(col, id) : doc(col), item));
 }
 
-export type NewChecklistItem = Pick<ChecklistItem, 'text' | 'note' | 'checkedAt' | 'checkedBy'>;
+export type NewChecklistItem = Pick<ChecklistItem, 'text' | 'note' | 'dueOn' | 'checkedAt' | 'checkedBy'>;
 
 /** Several at once, e.g. from another list. They keep their order, and what is done stays done. */
 export function addChecklistItems(householdId: string, checklistId: string, items: NewChecklistItem[], createdBy: string): Undo {
@@ -95,6 +108,11 @@ export function setChecklistItemText(householdId: string, itemId: string, text: 
   fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { text }));
 }
 
+/** `undefined` removes the due date. */
+export function setChecklistItemDue(householdId: string, itemId: string, dueOn: string | undefined): void {
+  fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { dueOn: dueOn ?? deleteField() }));
+}
+
 /** Empty text removes the note. */
 export function setChecklistItemNote(householdId: string, itemId: string, note: string): void {
   fireAndForget(updateDoc(doc(itemsCollection(householdId), itemId), { note: note || deleteField() }));
@@ -110,6 +128,24 @@ export function setItemsChecked(householdId: string, items: WithId<ChecklistItem
       );
     }),
   );
+}
+
+/** To use a list again: done entries become open. Without their due dates, which are over by then. */
+export function putItemsBack(householdId: string, items: WithId<ChecklistItem>[], personId: string): Undo {
+  const col = itemsCollection(householdId);
+  writeAll(
+    items.map((item) => (batch) => {
+      batch.update(doc(col, item.id), { checkedAt: null, ...(item.dueOn && { dueOn: deleteField() }) });
+    }),
+  );
+  return () => {
+    const now = Timestamp.now();
+    writeAll(
+      items.map(({ id, dueOn }) => (batch) => {
+        batch.update(doc(col, id), { checkedAt: now, checkedBy: personId, ...(dueOn && { dueOn }) });
+      }),
+    );
+  };
 }
 
 export function deleteChecklistItems(householdId: string, items: WithId<ChecklistItem>[]): Undo {

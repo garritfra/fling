@@ -39,6 +39,7 @@ several recipes need, and keeps working when the supermarket has no reception.
 
 - Keep to-dos, packing lists and anything else next to the shopping list, shared with your household.
 - Check things off together, and put everything back on the list to use it again.
+- Give an entry a due date. Everyone who uses the list is reminded that morning, in the Android app.
 - Move entries between lists, e.g. from the shopping list to one you share with friends.
 - Put a list on your Android home screen as a widget, to check things off and add new ones right there.
 - Share a single list with anyone by link, e.g. for a party. They only need a name, no account and no app.
