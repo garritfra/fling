@@ -22,7 +22,7 @@ describe('days', () => {
     expect(january).toHaveLength(5);
     // Starts on a Friday.
     expect(january[0]).toEqual([undefined, undefined, undefined, undefined, '2027-01-01', '2027-01-02', '2027-01-03']);
-    expect(january[4]).toEqual([...Array.from({ length: 7 }, (_, i) => `2027-01-${25 + i}`)]);
+    expect(january[4]).toEqual(Array.from({ length: 7 }, (_, i) => `2027-01-${25 + i}`));
     expect(weeksOf('2027-02-01').flat()).toHaveLength(28);
     expect(weeksOf('2027-05-01')).toHaveLength(6);
   });
