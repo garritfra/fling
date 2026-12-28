@@ -50,7 +50,7 @@ export async function reminders(db: Firestore, now: Date): Promise<TokenMessage[
   for (const entry of due.docs) {
     const household = entry.ref.parent.parent;
     if (!household || entry.get('checkedAt')) continue;
-    const path = household.collection('checklists').doc(entry.get('checklistId')).path;
+    const { path } = household.collection('checklists').doc(entry.get('checklistId'));
     byList.set(path, [...(byList.get(path) ?? []), entry]);
   }
 
