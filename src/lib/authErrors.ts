@@ -27,7 +27,7 @@ export function authErrorKey(error: unknown): TranslationKey | undefined {
   return typeof code === 'string' && Object.hasOwn(messages, code) ? messages[code] : undefined;
 }
 
-/** The Google account or its address already belongs to an account in Fling, so a guest cannot be turned into it. */
+/** The Google account or its address already belongs to an account in Pudding, so a guest cannot be turned into it. */
 export function isTaken(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use';

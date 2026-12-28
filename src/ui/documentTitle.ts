@@ -8,7 +8,7 @@ export function useDocumentTitle(title: string): void {
     useCallback(() => {
       if (Platform.OS !== 'web') return;
       const before = document.title;
-      document.title = `${title} – Fling`;
+      document.title = `${title} – Pudding`;
       return () => {
         document.title = before;
       };

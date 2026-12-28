@@ -144,7 +144,7 @@ const useStyles = createStyles((colors) => ({
   progressTrack: { height: 4, backgroundColor: colors.border },
   progressBar: { height: 4, backgroundColor: colors.primary },
   page: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: spacing.xl, gap: spacing.xl },
-  ingredients: { backgroundColor: colors.surface, borderRadius: 12, padding: spacing.l, gap: spacing.s },
+  ingredients: { backgroundColor: colors.surface, borderRadius: 16, padding: spacing.l, gap: spacing.s },
   ingredient: { fontSize: 19, color: colors.text },
   amount: { fontWeight: '700' },
   stepText: { fontSize: 26, lineHeight: 37, color: colors.text },

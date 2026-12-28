@@ -124,7 +124,7 @@ describe('what the widget shows', () => {
     const many = Array.from({ length: 103 }, (_, i) => ({ ...data.checklistItems[0], id: `${i}` }));
     const [, todos] = widgetData(source({ checklistItems: many as never })).lists;
     expect(todos.entries).toHaveLength(100);
-    expect(todos.note).toBe('3 more in Fling');
+    expect(todos.note).toBe('3 more in Pudding');
   });
 
   it('names the household when adding if there are several', () => {

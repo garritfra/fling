@@ -18,6 +18,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Fling is now called Pudding, with a new logo and icon, warm colors in the light and the dark theme, and rounder corners. Your households, lists, recipes and links stay as they are
 - “Put all back” removes the due dates, so that a list you use again is not overdue right away. Undo brings them back
 
 ### Fixed

@@ -73,7 +73,7 @@ function signedInUser(): Promise<User | null> {
 /** `householdId`: another household of the user, as long as they still belong to it. */
 export async function openActiveHousehold(moduleId: 'shopping' | 'recipes', householdId?: string): Promise<AssistantHousehold> {
   const user = await signedInUser();
-  if (!user) throw new AssistantError('notReady', 'Nobody is signed in to Fling. The user has to open the app and sign in.');
+  if (!user) throw new AssistantError('notReady', 'Nobody is signed in to Pudding. The user has to open the app and sign in.');
 
   const read = createReader();
   const [households, storedId] = await Promise.all([
@@ -85,7 +85,7 @@ export async function openActiveHousehold(moduleId: 'shopping' | 'recipes', hous
   const people = household ? await read(householdCollection(household.id, 'people'), Person) : [];
   const me = people.find((person) => person.uid === user.uid);
   if (!household || !me) {
-    throw new AssistantError('notReady', 'Fling is not set up yet. The user has to open the app once while online.');
+    throw new AssistantError('notReady', 'Pudding is not set up yet. The user has to open the app once while online.');
   }
   if (!household.activeModules.includes(moduleId)) {
     throw new AssistantError('notReady', `The ${moduleId} module is turned off for the household "${household.name}".`);

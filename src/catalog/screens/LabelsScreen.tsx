@@ -221,7 +221,7 @@ const useStyles = createStyles((colors) => ({
     gap: spacing.m,
     minHeight: 48,
     paddingHorizontal: spacing.m,
-    borderRadius: 10,
+    borderRadius: 16,
     backgroundColor: colors.surface,
   },
   pressed: { opacity: 0.6 },

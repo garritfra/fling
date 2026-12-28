@@ -102,7 +102,7 @@ export function SettingsScreen() {
         </Card>
 
         <Text style={styles.footer}>
-          Fling {Constants.expoConfig?.version} · {String(Constants.expoConfig?.extra?.variant)}
+          Pudding {Constants.expoConfig?.version} · {String(Constants.expoConfig?.extra?.variant)}
         </Text>
       </ScrollView>
 

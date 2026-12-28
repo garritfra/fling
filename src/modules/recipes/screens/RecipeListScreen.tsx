@@ -354,7 +354,7 @@ const useStyles = createStyles((colors) => ({
     alignItems: 'center',
     gap: spacing.m,
     backgroundColor: colors.surface,
-    borderRadius: 10,
+    borderRadius: 16,
     marginBottom: spacing.xs,
     padding: spacing.s,
   },

@@ -28,8 +28,8 @@ internal class WidgetViews(private val context: Context, store: WidgetStore) {
     views.setViewVisibility(R.id.fling_widget_add, if (signedIn) View.VISIBLE else View.GONE)
     if (data == null) {
       val openApp = activity(widgetId, appIntent(context, "/"))
-      views.setTextViewText(R.id.fling_widget_title, "Fling")
-      views.setContentDescription(R.id.fling_widget_header, "Fling")
+      views.setTextViewText(R.id.fling_widget_title, "Pudding")
+      views.setContentDescription(R.id.fling_widget_header, "Pudding")
       views.setOnClickPendingIntent(R.id.fling_widget_header, openApp)
       views.setTextViewText(R.id.fling_widget_empty, context.getString(R.string.fling_widget_open_app))
       views.setViewVisibility(R.id.fling_widget_empty, View.VISIBLE)

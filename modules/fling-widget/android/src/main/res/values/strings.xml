@@ -2,7 +2,7 @@
 <resources>
   <string name="fling_widget_name">List</string>
   <string name="fling_widget_description">Check off and add to your shopping list or another list, right from the home screen</string>
-  <string name="fling_widget_open_app">Open Fling to see your lists here</string>
+  <string name="fling_widget_open_app">Open Pudding to see your lists here</string>
   <!-- The preview when choosing a widget. -->
   <string name="fling_widget_preview_title">Shopping list</string>
   <string name="fling_widget_preview_1">Bananas</string>

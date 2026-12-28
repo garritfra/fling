@@ -31,7 +31,7 @@ function appText(info: FeedbackInfo): string {
   const update = info.updateId
     ? `Update ${info.updateId.slice(0, 8)}${info.updateCreatedAt ? ` from ${info.updateCreatedAt.toISOString().slice(0, 10)}` : ''}`
     : 'embedded build';
-  return `Fling ${info.version} (${info.variant}), ${update}`;
+  return `Pudding ${info.version} (${info.variant}), ${update}`;
 }
 
 const deviceText = (info: FeedbackInfo) => `${info.device}, ${info.system}`;

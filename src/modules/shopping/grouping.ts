@@ -39,7 +39,7 @@ export function formatTotals(
   return totals.map(({ amount, unit }) => formatAmount(amount, unit, language)).join(' + ');
 }
 
-/** For a message: one line per item, "2 l Milk (lactose-free)". Fling can read the lines again. */
+/** For a message: one line per item, "2 l Milk (lactose-free)". Pudding can read the lines again. */
 export function groupsAsText(groups: ShoppingGroup[], language: Language = currentLanguage()): string {
   return groups.map(({ name, totals, notes }) => withNote(`${formatTotals(totals, language)} ${name}`.trim(), notes.join(', '))).join('\n');
 }

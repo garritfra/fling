@@ -1,9 +1,9 @@
 <resources>
   <!-- The colors of the app, see src/ui/theme.ts. -->
-  <color name="fling_widget_background">#1A1A1B</color>
-  <color name="fling_widget_text">#F2F2F0</color>
-  <color name="fling_widget_muted">#A1A1A6</color>
-  <color name="fling_widget_accent">#6CC68E</color>
-  <color name="fling_widget_button">#6CC68E</color>
-  <color name="fling_widget_on_button">#0D2417</color>
+  <color name="fling_widget_background">#241A13</color>
+  <color name="fling_widget_text">#F8EFE2</color>
+  <color name="fling_widget_muted">#B8A796</color>
+  <color name="fling_widget_accent">#FFD66B</color>
+  <color name="fling_widget_button">#FFD66B</color>
+  <color name="fling_widget_on_button">#3A2008</color>
 </resources>

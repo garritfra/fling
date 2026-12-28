@@ -237,7 +237,7 @@ const useStyles = createStyles((colors) => ({
   intro: { color: colors.muted, lineHeight: 20, marginBottom: spacing.l },
   rows: { gap: spacing.xs, marginBottom: spacing.l },
   toolbar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: spacing.l },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderRadius: 16 },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.m, padding: spacing.m },
   pressed: { opacity: 0.6 },
   rowText: { flex: 1 },

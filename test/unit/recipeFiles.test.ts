@@ -58,7 +58,7 @@ describe('RecipeMD', () => {
     expect(leftOut.headings).toEqual(['Dough', 'Sauce', 'Dough']);
   });
 
-  it('keeps everything Fling stores when a recipe is exported and imported again', () => {
+  it('keeps everything Pudding stores when a recipe is exported and imported again', () => {
     const md = toRecipeMd(curry, labels);
     expect(md).toContain('- *200 g* red lentils');
     const { name, description, totalTime, recipeIngredient, recipeInstructions, isBasedOn } = curry;

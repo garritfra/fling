@@ -228,7 +228,7 @@ const useStyles = createStyles((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: spacing.m,
     paddingVertical: spacing.xs,
-    borderRadius: 10,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,

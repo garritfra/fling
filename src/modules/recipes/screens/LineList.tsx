@@ -193,7 +193,7 @@ function StepNumber({ number, next }: { number: number; next?: boolean }) {
 }
 
 const useStyles = createStyles((colors) => ({
-  card: { backgroundColor: colors.surface, borderRadius: 12, overflow: 'hidden' },
+  card: { backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden' },
   line: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: colors.surface },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
   body: { flex: 1 },

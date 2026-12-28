@@ -265,7 +265,7 @@ const useStyles = createStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 10,
+    borderRadius: 16,
     minHeight: 48,
   },
   otherRow: { paddingLeft: spacing.m },

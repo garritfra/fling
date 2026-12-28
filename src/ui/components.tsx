@@ -381,7 +381,7 @@ const useStyles = createStyles((colors) => ({
   button: {
     paddingVertical: spacing.m,
     paddingHorizontal: spacing.l,
-    borderRadius: 10,
+    borderRadius: 16,
     alignItems: 'center',
   },
   buttonPrimary: { backgroundColor: colors.primary },
@@ -391,7 +391,7 @@ const useStyles = createStyles((colors) => ({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: 16,
     paddingHorizontal: spacing.m,
     paddingVertical: spacing.m,
     fontSize: 16,
@@ -399,7 +399,7 @@ const useStyles = createStyles((colors) => ({
   },
   section: { marginBottom: spacing.xl, gap: spacing.s },
   sectionTitle: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase' },
-  card: { backgroundColor: colors.surface, borderRadius: 12, overflow: 'hidden' },
+  card: { backgroundColor: colors.surface, borderRadius: 16, overflow: 'hidden' },
   cardLine: { height: StyleSheet.hairlineWidth, marginLeft: spacing.l, backgroundColor: colors.border },
   row: {
     flexDirection: 'row',

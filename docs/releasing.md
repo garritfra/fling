@@ -35,8 +35,10 @@ downloaded again.
 Links to shared recipes and invitations only open in the app if the SHA-256 of the Play app signing key is registered
 there as well, see “Links and public pages” in [`development.md`](development.md).
 
-The app icon is stored as SVG in `assets/icon-src/`; the PNGs in `assets/images/` are generated from it
-with `rsvg-convert -w 1024 -h 1024`.
+The icons are stored as SVG in `assets/icon-src/`. The PNGs of the same name in `assets/images/` are generated from them
+with `rsvg-convert -w 1024 -h 1024`, except for the notification icon with 560 px. `icon.svg` is also the source of
+`public/icon-192.png` and `public/icon-512.png`. The logo and the graphics for Google Play are in the
+[brand kit](../brand/README.md).
 
 Security rules, indexes, Cloud Functions and the web app are deployed by GitHub Actions only, on every push to
 `main`. Stages, sign-in and the one-time

@@ -89,7 +89,7 @@ export function ImportSheet({
       deliver({ fromFile: false, recipes, unreadable: [] });
     });
 
-  // Whoever shares something with Fling has already decided to import it.
+  // Whoever shares something with Pudding has already decided to import it.
   const started = useRef(false);
   useEffect(() => {
     if (!initialText || started.current) return;

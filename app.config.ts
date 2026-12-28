@@ -46,7 +46,7 @@ const services = readGoogleServices(googleServicesFile);
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: isProd ? 'Fling' : 'Fling (dev)',
+  name: isProd ? 'Pudding' : 'Pudding (dev)',
   slug: 'fling',
   scheme: 'fling',
   version,
@@ -74,7 +74,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       ...(isProd ? ['android.permission.SYSTEM_ALERT_WINDOW'] : []),
     ],
     adaptiveIcon: {
-      backgroundColor: '#EFD0CB',
+      backgroundColor: '#F8BFC0',
       foregroundImage: './assets/images/android-icon-foreground.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
@@ -86,7 +86,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     '@react-native-firebase/auth',
     '@react-native-firebase/crashlytics',
     '@react-native-google-signin/google-signin',
-    ['expo-notifications', { icon: './assets/images/notification-icon.png', color: '#2F7D4F' }],
+    ['expo-notifications', { icon: './assets/images/notification-icon.png', color: '#9A4E15' }],
     // Receives links and text that other apps share, to import a recipe.
     ['expo-sharing', { android: { enabled: true, singleShareMimeTypes: ['text/plain'] } }],
   ],
