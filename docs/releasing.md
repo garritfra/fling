@@ -47,6 +47,20 @@ setup are described in [`deployment.md`](deployment.md).
 EAS is not set up; `eas.json` only contains a profile for development builds. EAS Update
 (hotfixes without the Play Store) is enabled in `app.config.ts` as soon as `EAS_PROJECT_ID` is set.
 
+## Store listing (Google Play)
+
+The texts, icon, feature graphic and screenshots are in `fastlane/metadata/android/`. The
+[brand kit](../brand/README.md#google-play) says how the pictures are made. A release leaves the listing as it is. To
+publish a change, get it to `main` and run:
+
+```sh
+gh workflow run release-android.yml -f lane=listing
+```
+
+- It replaces the listing in English (`en-US`) and German (`de-DE`). Google reviews the change before it is visible.
+- It needs exactly one release on the production track, and fails while a release is rolled out in stages.
+- If the listing names something new, publish it when the version with it is in production, not before.
+
 ## Cloud Functions
 
 The Cloud Functions in `functions/` report additions to the shopping list, tell the maintainers about new feedback,

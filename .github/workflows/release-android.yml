@@ -1,7 +1,7 @@
 name: Deploy to Play Store
 
-# Uploads every version tag to the beta track. Promoting to production is started by hand. The rules and functions the app
-# needs are deployed before, when its commit gets to main.
+# Uploads every version tag to the beta track. Promoting to production and updating the store listing are started by hand.
+# The rules and functions the app needs are deployed before, when its commit gets to main.
 on:
   push:
     tags: ['v*']
@@ -15,6 +15,7 @@ on:
         options:
           - beta
           - promote_to_production
+          - listing
 
 permissions:
   contents: read
@@ -34,7 +35,8 @@ jobs:
           ruby-version: '3.4'
           bundler-cache: true
 
-      # Promoting only moves the release from the beta track, nothing is built for it.
+      # Promoting only moves the release from the beta track, and the listing is texts and pictures: nothing is built for
+      # either.
       - if: env.LANE == 'beta'
         uses: actions/setup-node@v7
         with:

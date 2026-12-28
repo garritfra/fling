@@ -3,6 +3,10 @@
 
 default_platform(:android)
 
+# The listing in fastlane/metadata/android only goes to Google Play with the lane `listing`. Without this, every upload of
+# a release would replace the texts and pictures as well.
+KEEP_LISTING = { skip_upload_metadata: true, skip_upload_images: true, skip_upload_screenshots: true }.freeze
+
 platform :android do
   private_lane :signed_build do |options|
     gradle(
@@ -37,6 +41,7 @@ platform :android do
       track: "beta",
       aab: "android/app/build/outputs/bundle/release/app-release.aab",
       json_key_data: ENV.fetch("PLAY_STORE_CONFIG_JSON"),
+      **KEEP_LISTING,
     )
   end
 
@@ -46,6 +51,19 @@ platform :android do
       track: "beta",
       track_promote_to: "production",
       skip_upload_changelogs: true,
+      json_key_data: ENV.fetch("PLAY_STORE_CONFIG_JSON"),
+      **KEEP_LISTING,
+    )
+  end
+
+  desc "Replaces the texts, icon, feature graphic and screenshots on Google Play with those in fastlane/metadata/android"
+  lane :listing do
+    upload_to_play_store(
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_changelogs: true,
+      # Only uploads the pictures that differ from those on Google Play.
+      sync_image_upload: true,
       json_key_data: ENV.fetch("PLAY_STORE_CONFIG_JSON"),
     )
   end
