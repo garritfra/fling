@@ -23,8 +23,9 @@ abstract class BaseAssistantService : AppFunctionService() {
    * Adds one or more items to the household's shopping list. Items that are already on the list are
    * added again and their amounts are summed up.
    *
-   * @param items The items, one per entry, each with an optional amount in front of the name, for
-   *   example "Milk", "2 l milk", "500 g flour" or "3 eggs". At least one is required.
+   * @param items The items, one per entry, each with an optional amount in front of the name and an
+   *   optional note in parentheses after it, for example "Milk", "2 l milk", "3 eggs" or
+   *   "2 avocados (ripe)". At least one is required.
    * @return The added items.
    */
   @AppFunctionDeclaration(isDescribedByKDoc = true)
@@ -119,6 +120,7 @@ private fun JSONArray.toEntries(): List<ShoppingEntry> = objects().map {
     id = it.getString("id"),
     name = it.getString("name"),
     amount = it.stringOrNull("amount"),
+    note = it.stringOrNull("note"),
     labels = it.getJSONArray("labels").strings(),
   )
 }

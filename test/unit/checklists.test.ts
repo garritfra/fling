@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Checklist, ChecklistItem, WithId } from '../../schema';
-import { addChecklistItem, createChecklist, deleteChecklist, setItemsChecked } from '../../src/modules/checklists/api';
-import { entryText, openCounts, sortLists, splitEntries } from '../../src/modules/checklists/entries';
+import { ChecklistItem as ChecklistItemSchema } from '../../schema';
+import {
+  addChecklistItem,
+  createChecklist,
+  deleteChecklist,
+  putItemsBack,
+  setChecklistItemDue,
+  setItemsChecked,
+} from '../../src/modules/checklists/api';
+import { entryText, isDue, openCounts, sortLists, splitEntries } from '../../src/modules/checklists/entries';
 
 const written = new Map<string, object>();
 let nextId = 0;
@@ -10,6 +18,8 @@ vi.mock('@react-native-firebase/firestore', () => ({
   collection: (_db: unknown, ...path: string[]) => path.join('/'),
   doc: (parent: string, id = `new${++nextId}`) => ({ path: `${parent}/${id}`, id }),
   setDoc: async (ref: { path: string }, data: object) => void written.set(ref.path, data),
+  updateDoc: async (ref: { path: string }, data: object) => void written.set(ref.path, { ...written.get(ref.path), ...data }),
+  deleteField: () => 'deleted',
 }));
 vi.mock('../../src/core/firebase', () => ({
   db: {},
@@ -58,6 +68,32 @@ describe('Entries of a list', () => {
     expect(ids(done)).toEqual(['doneLast', 'doneFirst']);
   });
 
+  it('with a due date come first, the earliest at the top', () => {
+    const items = [
+      item('old', { createdAt: at(1) }),
+      item('new', { createdAt: at(9) }),
+      item('friday', { createdAt: at(2), dueOn: '2027-01-08' }),
+      item('overdue', { createdAt: at(3), dueOn: '2026-12-31' }),
+      item('alsoFriday', { createdAt: at(4), dueOn: '2027-01-08' }),
+    ];
+    expect(ids(splitEntries(items, 'todo').open)).toEqual(['overdue', 'alsoFriday', 'friday', 'new', 'old']);
+  });
+
+  it('are due from their day on, until they are done', () => {
+    const due = (more: Partial<ChecklistItem>) => isDue(item('a', more), '2027-01-08');
+    expect(due({ dueOn: '2027-01-08' })).toBe(true);
+    expect(due({ dueOn: '2026-12-31' })).toBe(true);
+    expect(due({ dueOn: '2027-01-09' })).toBe(false);
+    expect(due({ dueOn: '2027-01-08', checkedAt: at(1) })).toBe(false);
+    expect(due({})).toBe(false);
+  });
+
+  it('only accept days that can be shown', () => {
+    const valid = (dueOn: string) => ChecklistItemSchema.safeParse({ ...item('a'), dueOn }).success;
+    expect(valid('2027-01-08')).toBe(true);
+    for (const day of ['2027-13-01', '2027-01-32', '2027-1-8', 'tomorrow', '2027-01-08T08:00']) expect(valid(day)).toBe(false);
+  });
+
   it('are counted while they are open', () => {
     const items = [item('a'), item('b'), item('c', { checkedAt: at(1) }), item('d', { checklistId: 'packing', checkedAt: at(1) })];
     expect([...openCounts(items)]).toEqual([['todo', 2]]);
@@ -78,6 +114,28 @@ describe('Lists', () => {
     addChecklistItem('h1', id, '2 l milk', 'garrit');
     const [path] = [...written.keys()].filter((key) => key.includes('checklistItems'));
     expect(written.get(path)).toMatchObject({ checklistId: id, text: '2 l milk', createdBy: 'garrit', checkedAt: null });
+  });
+
+  it('keep the due date of an entry, if it has one', () => {
+    addChecklistItem('h1', 'todo', 'Return the parcel', 'garrit', { id: 'a', dueOn: '2027-01-08' });
+    addChecklistItem('h1', 'todo', 'Oil the doors', 'garrit', { id: 'b' });
+    expect(written.get('households/h1/checklistItems/a')).toMatchObject({ dueOn: '2027-01-08' });
+    // The security rules check the fields of guests' entries.
+    expect(written.get('households/h1/checklistItems/b')).not.toHaveProperty('dueOn');
+    setChecklistItemDue('h1', 'a', '2027-01-09');
+    expect(written.get('households/h1/checklistItems/a')).toMatchObject({ dueOn: '2027-01-09' });
+    setChecklistItemDue('h1', 'a', undefined);
+    expect(written.get('households/h1/checklistItems/a')).toMatchObject({ dueOn: 'deleted' });
+  });
+
+  it('lose their due dates when all entries are put back, but not with undo', () => {
+    const items = [item('a', { checkedAt: at(1), dueOn: '2027-01-08' }), item('b', { checkedAt: at(1) })];
+    const undo = putItemsBack('h1', items, 'garrit');
+    expect(written.get('households/h1/checklistItems/a')).toEqual({ checkedAt: null, dueOn: 'deleted' });
+    expect(written.get('households/h1/checklistItems/b')).toEqual({ checkedAt: null });
+    undo();
+    expect(written.get('households/h1/checklistItems/a')).toMatchObject({ checkedBy: 'garrit', dueOn: '2027-01-08' });
+    expect(written.get('households/h1/checklistItems/b')).not.toHaveProperty('dueOn');
   });
 
   it('are deleted with their entries, and come back with undo', () => {

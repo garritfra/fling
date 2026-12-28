@@ -1,0 +1,3 @@
+<resources>
+  <style name="FlingWidgetSheetBase" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
+</resources>

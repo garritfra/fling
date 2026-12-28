@@ -72,7 +72,8 @@ In the app:
 | `onInverse` | `#FFD66B` | `#9A4E15` |
 
 [`src/ui/theme.ts`](../src/ui/theme.ts) is the source of these. The public pages repeat them in
-[`functions/src/pages/style.ts`](../functions/src/pages/style.ts). Text has a contrast of at least 4.5 : 1. Never write in
+[`functions/src/pages/style.ts`](../functions/src/pages/style.ts), and the Android widget in the `colors.xml` of
+[`modules/fling-widget/`](../modules/fling-widget), for Android before version 12. Text has a contrast of at least 4.5 : 1. Never write in
 custard on a light background or in caramel on a dark one.
 
 ## Type and shape

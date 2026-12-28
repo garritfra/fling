@@ -1,14 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
+import type { ChecklistItem } from '../../../../schema';
 import { useReadySession, useSession } from '../../../core/session';
+import { useToday } from '../../../core/useToday';
 import { useI18n } from '../../../i18n';
 import { Card, Row, Section } from '../../../ui/components';
 import { NamePage, SheetFrame, SheetPage } from '../../../ui/sheets';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
 import { useShoppingItems } from '../../shopping/api';
 import { createChecklist, useChecklistItems, useChecklists } from '../api';
-import { openCounts, sortLists } from '../entries';
+import { isDue, openCounts, sortLists } from '../entries';
 import { useSharedLists } from '../shareApi';
 import { enumerate, guestsOf, isShared, type SharedList } from '../sharing';
 import { openList } from './openList';
@@ -61,18 +63,25 @@ export function ListsSheet({ currentId, onClose }: { currentId: string | null; o
   );
 }
 
-function HouseholdLists({
+/** `choosing`: to pick another list than the current one, which is left out, e.g. to move entries there. */
+export function HouseholdLists({
   currentId,
+  choosing = false,
+  disabled,
   onOpen,
   onCreate,
 }: {
   currentId: string | null;
-  onOpen: (id: string | null) => void;
+  choosing?: boolean;
+  disabled?: boolean;
+  onOpen: (id: string | null, name: string) => void;
   onCreate: () => void;
 }) {
   const { t } = useI18n();
   const { household } = useReadySession();
-  const lists = useChecklists(household.id).data;
+  const all = useChecklists(household.id).data;
+  const lists = choosing ? all.filter((list) => list.id !== currentId) : all;
+  const row = { role: choosing ? 'button' : 'radio', disabled } as const;
   const shoppingItems = useShoppingItems(household.id);
   const items = useChecklistItems(household.id);
 
@@ -81,23 +90,26 @@ function HouseholdLists({
     () => new Set(shoppingItems.data.filter((item) => !item.checkedAt).map((item) => item.ingredientId)).size,
     [shoppingItems.data],
   );
-  const counts = useMemo(() => openCounts(items.data), [items.data]);
+  const openText = useOpenText(items.data);
 
   return (
     <>
-      <Card>
-        <ListRow
-          name={t('shopping.title')}
-          detail={t('lists.open', { count: toBuy })}
-          icon="cart-outline"
-          current={currentId === null}
-          onPress={() => onOpen(null)}
-        />
-      </Card>
+      {!(choosing && currentId === null) && (
+        <Card>
+          <ListRow
+            {...row}
+            name={t('shopping.title')}
+            detail={t('lists.open', { count: toBuy })}
+            icon="cart-outline"
+            current={currentId === null}
+            onPress={() => onOpen(null, t('shopping.title'))}
+          />
+        </Card>
+      )}
       {lists.length > 0 && (
         <Card>
           {sortLists(lists).map((list) => {
-            const open = t('lists.open', { count: counts.get(list.id) ?? 0 });
+            const open = openText(list.id);
             const guests = isShared(list) ? guestsOf(list.share).map((guest) => guest.name) : [];
             const detail = !isShared(list)
               ? open
@@ -106,29 +118,43 @@ function HouseholdLists({
                 : t('shareList.openLink', { open });
             return (
               <ListRow
+                {...row}
                 key={list.id}
                 name={list.name}
                 detail={detail}
                 icon={isShared(list) ? 'people-outline' : 'list-outline'}
                 current={list.id === currentId}
-                onPress={() => onOpen(list.id)}
+                onPress={() => onOpen(list.id, list.name)}
               />
             );
           })}
         </Card>
       )}
       <Card>
-        <Row title={t('lists.new')} icon="add" tone="accent" chevron onPress={onCreate} />
+        <Row title={t('lists.new')} icon="add" tone="accent" chevron disabled={disabled} onPress={onCreate} />
       </Card>
     </>
   );
+}
+
+/** Says how many entries of a list are open, and how many of them are due. */
+function useOpenText(items: ChecklistItem[]): (listId: string) => string {
+  const { t } = useI18n();
+  const today = useToday();
+  const counts = useMemo(() => openCounts(items), [items]);
+  const due = useMemo(() => openCounts(items.filter((item) => isDue(item, today))), [items, today]);
+  return (listId) => {
+    const open = t('lists.open', { count: counts.get(listId) ?? 0 });
+    const count = due.get(listId);
+    return count ? t('due.open', { open, count }) : open;
+  };
 }
 
 /** Loads the entries of the list itself, because they are in a household the user does not belong to. */
 function SharedListRow({ list, current, onPress }: { list: SharedList; current: boolean; onPress: () => void }) {
   const { t } = useI18n();
   const items = useChecklistItems(list.share.householdId, list.id);
-  const open = t('lists.open', { count: openCounts(items.data).get(list.id) ?? 0 });
+  const open = useOpenText(items.data)(list.id);
   // Whoever shared it may have left the household.
   const name = list.share.members[list.share.sharedBy] ?? Object.values(list.share.members)[0];
   return (
@@ -147,12 +173,17 @@ function ListRow({
   detail,
   icon,
   current,
+  role = 'radio',
+  disabled,
   onPress,
 }: {
   name: string;
   detail: string;
   icon: ComponentProps<typeof Ionicons>['name'];
   current: boolean;
+  /** `button` if the tap does something with the list instead of switching to it. */
+  role?: 'radio' | 'button';
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const colors = useColors();
@@ -162,8 +193,9 @@ function ListRow({
       detail={detail}
       icon={icon}
       trailing={current ? <Ionicons name="checkmark" size={22} color={colors.primary} /> : undefined}
-      accessibilityRole="radio"
-      checked={current}
+      accessibilityRole={role}
+      checked={role === 'radio' ? current : undefined}
+      disabled={disabled}
       onPress={onPress}
     />
   );

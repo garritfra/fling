@@ -88,6 +88,7 @@ export const GroupList = memo(function GroupList({
           selectionKey={rowKey(group.ingredientId, section.kind === 'done')}
           name={group.name}
           amount={formatTotals(group.totals, language)}
+          note={group.notes.join(' · ')}
           done={section.kind === 'done'}
           unread={section.kind !== 'done' && unread.has(group.ingredientId)}
           onCheck={onCheck}

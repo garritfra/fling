@@ -1,0 +1,31 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="horizontal">
+  <!-- The whole start of the row reacts, as in the app. Before Android 12, widgets have no checkboxes. -->
+  <ImageView
+    android:id="@+id/fling_widget_check"
+    android:layout_width="52dp"
+    android:layout_height="48dp"
+    android:paddingStart="4dp"
+    android:scaleType="center"
+    android:src="@drawable/fling_widget_unchecked" />
+  <LinearLayout
+    android:id="@+id/fling_widget_open"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:background="?android:attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="48dp"
+    android:orientation="horizontal"
+    android:paddingStart="4dp"
+    android:paddingEnd="16dp">
+    <TextView
+      android:id="@+id/fling_widget_text"
+      style="@style/FlingWidgetText" />
+    <TextView
+      android:id="@+id/fling_widget_amount"
+      style="@style/FlingWidgetAmount" />
+  </LinearLayout>
+</LinearLayout>

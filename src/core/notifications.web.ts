@@ -5,6 +5,8 @@ export function useNotificationPermission() {
   return { allowed: false, change: async () => {} };
 }
 
+export async function askForReminders(): Promise<void> {}
+
 export function NotificationSetup() {
   return null;
 }

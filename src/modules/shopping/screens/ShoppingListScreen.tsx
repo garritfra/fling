@@ -12,10 +12,10 @@ import { useDeviceValue } from '../../../core/deviceStorage';
 import { useReadySession } from '../../../core/session';
 import { useHandler } from '../../../core/useHandler';
 import { useI18n } from '../../../i18n';
-import { findIngredient } from '../../../lib/catalog';
+import { findIngredient, newIngredient } from '../../../lib/catalog';
 import { ALL_LIST_ID, customLists, listLabelIds, placement } from '../../../lib/lists';
 import { parseIngredientLine } from '../../../lib/parseIngredientLine';
-import { offerUndo } from '../../../lib/undo';
+import { offerUndo, offerUndoTogether } from '../../../lib/undo';
 import { Chip } from '../../../ui/components';
 import { showToast } from '../../../ui/messages';
 import {
@@ -27,16 +27,19 @@ import {
 } from '../../../ui/selection';
 import { shareText } from '../../../ui/share';
 import { createStyles, spacing, useColors } from '../../../ui/theme';
+import { MoveSheet } from '../../checklists/screens/MoveSheet';
 import { addShoppingItems, deleteShoppingItems, setChecked, useShoppingItems } from '../api';
+import { describeAddition } from '../addition';
+import { useOnList } from '../useOnList';
 import { useUnread } from '../useUnread';
-import { buildListView, groupByIngredient, groupsAsText } from '../grouping';
+import { buildListView, formatTotals, groupByIngredient, groupsAsText } from '../grouping';
 import { AddInput } from './AddInput';
 import { GroupList, rowKey, type Section } from './GroupList';
 import { ListHeader } from './ListHeader';
 
-/** `onSwitchList` opens the other lists, which have nothing to do with the shopping list. */
-export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void }) {
-  const { t } = useI18n();
+/** `onSwitchList` opens the other lists, which have nothing to do with the shopping list. `dueElsewhere`: what is due there. */
+export function ShoppingListScreen({ dueElsewhere, onSwitchList }: { dueElsewhere: number; onSwitchList: () => void }) {
+  const { t, language } = useI18n();
   const colors = useColors();
   const styles = useStyles();
   const { user, household, me } = useReadySession();
@@ -45,6 +48,7 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
   const labels = useLabels(hid);
   const lists = useLists(hid);
   const items = useShoppingItems(hid);
+  const onList = useOnList(hid);
 
   // The device remembers which list is selected, the lists themselves belong to the household.
   const [storedListId, setListId] = useDeviceValue(`fling:list:${hid}`);
@@ -114,6 +118,11 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
   const check = useHandler((ingredientId: string, checked: boolean) => {
     const group = items.data.filter((item) => item.ingredientId === ingredientId && !item.checkedAt === checked);
     setChecked(hid, group, checked, me.id);
+    offerUndoTogether(
+      `${hid}:${checked}`,
+      (count) => t(checked ? 'shopping.checked' : 'shopping.unchecked', { count }),
+      () => setChecked(hid, group, !checked, me.id),
+    );
   });
   const open = useCallback((ingredientId: string, done: boolean) => setOpened({ ingredientId, done }), []);
   const remove = useCallback(
@@ -127,21 +136,36 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
 
   const showAll = useCallback(() => setListId(ALL_LIST_ID), [setListId]);
 
-  /** `picked` is the suggestion that was tapped. Returns `false` if there is nothing to add. */
-  function add(text: string, picked?: WithId<Ingredient>): boolean {
+  /** `picked` is the suggestion that was tapped. Returns what to say about it, or `false` if there is nothing to add. */
+  function add(text: string, picked?: WithId<Ingredient>): string | false {
     const parsed = parseIngredientLine(text);
     if (!parsed.name) return false;
     const match = picked ?? findIngredient(parsed.name, ingredients.data);
     // New items are created without asking and without a label, so they appear under "No label".
     const ingredientId = match?.id ?? createIngredient(hid, parsed.name);
-    addShoppingItems(hid, [{ ingredientId, amount: parsed.amount, unit: parsed.unit }], { type: 'manual' }, me.id);
+    const open = items.data.filter((item) => item.ingredientId === ingredientId && !item.checkedAt);
+    addShoppingItems(hid, [{ ingredientId, amount: parsed.amount, unit: parsed.unit, note: parsed.note }], { type: 'manual' }, me.id);
 
     // If the item only has labels of other lists, it does not appear here. Nobody should have to search for it.
     const existing = new Set(labels.data.map((label) => label.id));
     if (match && placement(match.labelIds, orderedLabelIds, existing).type === 'hidden') {
       showToast(t('shopping.addedElsewhere', { name: match.name }));
+      return '';
     }
-    return true;
+
+    // The entry is often further down, so the input says what has happened.
+    const name = match?.name ?? newIngredient(parsed.name).name;
+    const addition = describeAddition(!match, open, parsed);
+    switch (addition.type) {
+      case 'newItem':
+        return t('shopping.addedNew', { name });
+      case 'added':
+        return t('shopping.added', { name });
+      case 'alreadyThere':
+        return t('shopping.alreadyThere', { name });
+      case 'total':
+        return t('shopping.addedTotal', { name, amount: formatTotals(addition.totals, language) });
+    }
   }
 
   return (
@@ -151,18 +175,22 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
         selection={selection}
         visible={visibleKeys}
         canSelect={items.data.length > 0}
+        dueElsewhere={dueElsewhere}
         onSwitchList={onSwitchList}
       />
 
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t('nav.shops')}
         style={styles.listBar}
         contentContainerStyle={styles.listBarContent}
         keyboardShouldPersistTaps="handled"
       >
         {/* A long press opens the list for editing. */}
         <Chip
+          radio
           label={t('list.all')}
           selected={listId === ALL_LIST_ID}
           onPress={() => setListId(ALL_LIST_ID)}
@@ -171,6 +199,7 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
         {ownLists.map((list) => (
           <Chip
             key={list.id}
+            radio
             label={list.name}
             selected={list.id === listId}
             onPress={() => setListId(list.id)}
@@ -189,7 +218,7 @@ export function ShoppingListScreen({ onSwitchList }: { onSwitchList: () => void 
       </ScrollView>
 
       <Inert when={selection.active} style={styles.inputRow}>
-        <AddInput catalog={ingredients.data} onAdd={add} />
+        <AddInput catalog={ingredients.data} onList={onList} onAdd={add} />
       </Inert>
 
       {/* Only show once the remembered list is known, otherwise the view jumps on start. */}
@@ -242,6 +271,7 @@ function EntrySelection({
   const { household, me } = useReadySession();
   const hid = household.id;
   const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
   const selectedIngredients = ingredients.filter((i) => items.some((item) => item.ingredientId === i.id));
   const allDone = items.length > 0 && items.every((item) => item.checkedAt);
 
@@ -264,6 +294,12 @@ function EntrySelection({
               icon: allDone ? 'arrow-undo-outline' : 'checkmark-circle-outline',
               disabled: items.length === 0,
               onPress: checkSelected,
+            },
+            {
+              title: t('move.action'),
+              icon: 'arrow-forward-circle-outline',
+              disabled: items.length === 0,
+              onPress: () => setMoving(true),
             },
             {
               title: t('shopping.send'),
@@ -294,6 +330,16 @@ function EntrySelection({
           ]}
         />
       )}
+      {moving && (
+        <MoveSheet
+          source={{ type: 'shopping', items }}
+          onMoved={() => {
+            setMoving(false);
+            selection.stop();
+          }}
+          onClose={() => setMoving(false)}
+        />
+      )}
       {editing && (
         <BulkEditSheet
           householdId={hid}
@@ -322,5 +368,6 @@ const useStyles = createStyles((colors) => ({
     paddingHorizontal: spacing.s,
   },
   editListsText: { color: colors.primary, fontWeight: '600' },
-  inputRow: { padding: spacing.l },
+  // The input has its own space at the bottom.
+  inputRow: { paddingTop: spacing.l, paddingHorizontal: spacing.l },
 }));

@@ -5,6 +5,7 @@ import {
   getPermissionsAsync,
   requestPermissionsAsync,
   setNotificationChannelAsync,
+  setNotificationHandler,
   useLastNotificationResponse,
 } from 'expo-notifications';
 import { router } from 'expo-router';
@@ -12,18 +13,29 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { useI18n } from '../i18n';
 import { registerDevice } from './devices';
+import { rememberLink } from './pendingLink';
 import { useSession } from './session';
 
 /**
- * Push notifications about additions to the shopping list. The Cloud Functions in functions/ send
- * them to every device registered under users/{uid}/devices/{token}.
+ * Push notifications about additions to the shopping list, and reminders of due entries on the other lists. The Cloud
+ * Functions in functions/ send them to every device registered under users/{uid}/devices/{token}.
  *
- * They are only shown while the app is in the background.
+ * Additions are only shown while the app is in the background, reminders always.
  */
 
 /** Same ID as in functions/src/index.ts. */
 const CHANNEL_ID = 'shopping';
+/** Same ID as in functions/src/reminders.ts. */
+const REMINDER_CHANNEL_ID = 'due';
 const ASKED_KEY = 'fling:notifications:asked';
+const ASKED_FOR_REMINDERS_KEY = 'fling:notifications:askedForReminders';
+
+setNotificationHandler({
+  handleNotification: async ({ request }) => {
+    const isReminder = typeof request.content.data?.checklistId === 'string';
+    return { shouldShowBanner: isReminder, shouldShowList: isReminder, shouldPlaySound: isReminder, shouldSetBadge: false };
+  },
+});
 
 export const hasNotifications = true;
 
@@ -52,7 +64,18 @@ export function useNotificationPermission() {
   return { allowed, change };
 }
 
-/** Registers this device and opens the right household when a notification is tapped. Renders nothing. */
+/**
+ * Asks for permission when someone sets a due date, once: they want to be reminded, even if they have said no to
+ * notifications about the shopping list or have never been asked, because nobody else is in their household.
+ */
+export async function askForReminders(): Promise<void> {
+  const { granted, canAskAgain } = await getPermissionsAsync();
+  if (granted || !canAskAgain || (await AsyncStorage.getItem(ASKED_FOR_REMINDERS_KEY))) return;
+  await AsyncStorage.setItem(ASKED_FOR_REMINDERS_KEY, 'true');
+  await requestPermissionsAsync();
+}
+
+/** Registers this device and opens the right household or list when a notification is tapped. Renders nothing. */
 export function NotificationSetup() {
   const { status, user, households, setActiveHousehold } = useSession();
   const { t, language } = useI18n();
@@ -60,6 +83,15 @@ export function NotificationSetup() {
   const response = useLastNotificationResponse();
   const uid = status === 'ready' ? user?.uid : undefined;
   const isShared = households.some((h) => h.memberUids.length > 1);
+
+  const reminderChannelName = t('notifications.reminderChannel');
+  useEffect(() => {
+    if (!uid || Platform.OS !== 'android') return;
+    setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
+      name: reminderChannelName,
+      importance: AndroidImportance.DEFAULT,
+    }).catch((error) => console.warn('Could not set up reminders', error));
+  }, [uid, reminderChannelName]);
 
   const channelName = t('notifications.channel');
   useEffect(() => {
@@ -87,8 +119,10 @@ export function NotificationSetup() {
 
   useEffect(() => {
     if (!uid || !response) return;
-    const householdId = response.notification.request.content.data?.householdId;
+    const { householdId, checklistId } = response.notification.request.content.data ?? {};
     clearLastNotificationResponse();
+    // Its address finds the household. For guests, the list is in none of theirs.
+    if (typeof checklistId === 'string') return rememberLink({ type: 'list', id: checklistId });
     if (typeof householdId !== 'string' || !households.some((h) => h.id === householdId)) return;
     setActiveHousehold(householdId);
     // The shopping list, even if another list was open.

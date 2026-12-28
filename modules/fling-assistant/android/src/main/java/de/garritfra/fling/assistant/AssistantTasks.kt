@@ -23,9 +23,9 @@ import kotlin.coroutines.resume
 
 /**
  * Runs an action from `src/assistant/actions.ts` as a headless JS task and waits for its result.
- * This also works while the app is closed: React Native is then started without a UI.
+ * This also works while the app is closed: React Native is then started without a UI. The widget uses it as well.
  */
-internal object AssistantTasks {
+object AssistantTasks {
   /** Same key as in `src/assistant/register.ts`. */
   private const val TASK_KEY = "FlingAssistant"
   private const val TIMEOUT_MS = 25_000L

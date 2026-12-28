@@ -54,7 +54,7 @@ serve the public pages of shared recipes and invitations, and delete households 
 [`deployment.md`](deployment.md).
 
 They are a codebase of their own (`notifications`), so deploying them leaves the functions of the old app
-alone. They need the Blaze plan and the Cloud Tasks API.
+alone. They need the Blaze plan, the Cloud Tasks API and the Cloud Scheduler API.
 
 Households that were left before the functions could delete them need a one-time cleanup, after deploying. It
 signs in with `gcloud auth application-default login`. The first command only lists the households, the second

@@ -75,6 +75,12 @@ describe('addShoppingItems', () => {
     expect(result).toEqual({ household: 'Home', items: [{ id: 'milk', name: 'Milk', amount: '2 l', labels: ['Dairy'] }] });
   });
 
+  it('keeps notes', async () => {
+    const result = await actions.addShoppingItems({ items: ['milk (lactose-free)'] });
+    expect(vi.mocked(addShoppingItems).mock.calls[0][1]).toMatchObject([{ ingredientId: 'milk', note: 'lactose-free' }]);
+    expect(result.items).toEqual([{ id: 'milk', name: 'Milk', note: 'lactose-free', labels: ['Dairy'] }]);
+  });
+
   it('creates an unknown item once', async () => {
     await actions.addShoppingItems({ items: ['Bread', '2 bread'] });
     expect(createIngredient).toHaveBeenCalledTimes(1);
@@ -92,6 +98,11 @@ describe('shopping list', () => {
     expect((await actions.getShoppingList()).items).toEqual([
       { id: 'milk', name: 'Milk', amount: '1.5 l', labels: ['Dairy'] },
     ]);
+  });
+
+  it('returns notes', async () => {
+    Object.assign(data.shoppingItems[1], { note: 'lactose-free' });
+    expect((await actions.getShoppingList()).items).toMatchObject([{ id: 'milk', note: 'lactose-free' }]);
   });
 
   it('checks off all open entries of an item', async () => {

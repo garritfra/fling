@@ -1,0 +1,11 @@
+<resources>
+  <string name="fling_widget_name">Liste</string>
+  <string name="fling_widget_description">Einkaufsliste oder andere Liste direkt auf dem Startbildschirm abhaken und ergänzen</string>
+  <string name="fling_widget_open_app">Öffne Pudding, um deine Listen hier zu sehen</string>
+  <string name="fling_widget_preview_title">Einkaufsliste</string>
+  <string name="fling_widget_preview_1">Bananen</string>
+  <string name="fling_widget_preview_2">Brot</string>
+  <string name="fling_widget_preview_3">Milch</string>
+  <string name="fling_widget_preview_3_amount">2 l</string>
+  <string name="fling_widget_preview_4">Nudeln</string>
+</resources>

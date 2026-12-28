@@ -1,6 +1,7 @@
 import type { Ingredient, Label, ShoppingItem, Unit, WithId } from '../../../schema';
 import { compareText, currentLanguage, type Language } from '../../i18n/core';
 import { placement } from '../../lib/lists';
+import { withNote } from '../../lib/note';
 import { formatAmount, toBaseUnit, unitSortIndex } from '../../lib/units';
 
 /**
@@ -13,6 +14,8 @@ export interface ShoppingGroup {
   items: WithId<ShoppingItem>[];
   /** Sum per dimension, e.g. [{200, 'g'}, {1, 'bund'}] */
   totals: { amount: number; unit: Unit }[];
+  /** Of all entries, each one once. */
+  notes: string[];
 }
 
 /** Sums per dimension. Units that cannot be converted stay separate. */
@@ -36,9 +39,9 @@ export function formatTotals(
   return totals.map(({ amount, unit }) => formatAmount(amount, unit, language)).join(' + ');
 }
 
-/** For a message: one line per item, "2 l Milk". Pudding can read the lines again. */
+/** For a message: one line per item, "2 l Milk (lactose-free)". Pudding can read the lines again. */
 export function groupsAsText(groups: ShoppingGroup[], language: Language = currentLanguage()): string {
-  return groups.map(({ name, totals }) => `${formatTotals(totals, language)} ${name}`.trim()).join('\n');
+  return groups.map(({ name, totals, notes }) => withNote(`${formatTotals(totals, language)} ${name}`.trim(), notes.join(', '))).join('\n');
 }
 
 /** One group per item, alphabetically. */
@@ -58,6 +61,7 @@ export function groupByIngredient(items: WithId<ShoppingItem>[], catalog: Map<st
         name: ingredient?.name ?? '…',
         items: groupItems.sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis()),
         totals: sumAmounts(groupItems),
+        notes: [...new Set(groupItems.flatMap((item) => item.note ?? []))],
       };
     })
     .sort((a, b) => compareText(a.name, b.name));

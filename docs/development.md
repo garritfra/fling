@@ -4,7 +4,7 @@ The quickest way to run Pudding is described in the [readme](../README.md#develo
 How it is meant to work is in the [specification](specification.md), how it looks and speaks in the
 [brand kit](../brand/README.md).
 
-Pudding was called Fling up to version 1.4.0. The old name stays in everything that installed apps, links and servers
+Pudding was called Fling up to version 1.5.0. The old name stays in everything that installed apps, links and servers
 depend on: the package `de.garritfra.fling`, the scheme `fling://`, the storage keys `fling:*`, the Firebase projects and
 the web address.
 
@@ -24,7 +24,7 @@ npm run test:functions  # Cloud Functions in the emulator, needs `npm --prefix f
 ## Structure
 
 ```
-index.ts                 Entry point: router and assistant functions
+index.ts                 Entry point: router, assistant functions and widget
 schema/                  Zod data model (single source of truth)
 firestore.rules          Security rules
 src/app/                 Routes (Expo Router), only thin re-exports
@@ -37,9 +37,11 @@ src/modules/checklists/  Lists that are not for shopping, sharing them by link, 
 src/modules/recipes/     Recipes module: import and export, form, scaling, cooking mode, adding to the shopping list
 functions/src/pages/     Public pages of shared recipes, invitations and lists, served by a Cloud Function
 src/assistant/           What assistants such as Gemini can do in the app (runs without the UI)
+src/widget/              What the widget on the home screen shows and does (runs with and without the UI)
 src/legacy/              Welcome and import of lists and templates from the Flutter app
 src/modules/index.ts     Module registry (one tab per module, controlled by household.activeModules)
 modules/fling-assistant/ Native Android module: offers src/assistant/ to the system as AppFunctions
+modules/fling-widget/    Native Android module: draws the widget and collects what is done in it
 test/unit/               Unit tests (vitest)
 test/rules/              Security rules tests against the Firestore emulator
 ```
@@ -152,6 +154,20 @@ adb shell "cmd app_function execute-app-function --package de.garritfra.fling.de
   --function 'de.garritfra.fling.assistant.BaseAssistantService#addShoppingItems' \
   --parameters '{\"items\":[\"2 l milk\"]}'"
 ```
+
+## Widget
+
+The widget is drawn natively from a copy of the lists, so it is there without starting JavaScript. What it shows and what
+a tap does is decided in `src/widget/`:
+
+- `data.ts` creates the copy, with all texts in the language of the app. While the app runs, `WidgetSync.tsx` passes it on
+  with every change.
+- What is done in the widget is stored on the device first. `SyncWorker.kt` then hands it over to `actions.ts` as a headless
+  JS task, the same way as the assistant functions, and gets a new copy back. It also does so every 30 minutes without
+  changes. To keep the number of reads in Firestore low, `actions.ts` only asks the server for open entries.
+
+Changes to the Kotlin part and the layouts need a new build. The development build only syncs the widget while Metro is
+running. To try it out without Metro, use `npx expo run:android --variant release`. Logs: `adb logcat -s FlingWidget`.
 
 ## Pull request previews
 

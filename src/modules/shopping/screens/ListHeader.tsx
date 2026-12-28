@@ -12,6 +12,7 @@ export function ListHeader({
   selection,
   visible,
   canSelect,
+  dueElsewhere = 0,
   onSwitchList,
   sharing,
   action,
@@ -21,6 +22,8 @@ export function ListHeader({
   /** The keys of the rows that are shown. */
   visible: string[];
   canSelect: boolean;
+  /** How many entries on other lists are due. */
+  dueElsewhere?: number;
   /** Missing if there is only this one. */
   onSwitchList?: () => void;
   /** For a shared list, instead of the household's name: who uses it. */
@@ -29,42 +32,66 @@ export function ListHeader({
   action?: ReactNode;
 }) {
   const { t } = useI18n();
-  const colors = useColors();
   const styles = useStyles();
   const { households, household } = useSession();
   const householdName = households.length > 1 && !sharing ? household?.name : undefined;
+  const due = dueElsewhere > 0 ? t('due.elsewhere', { count: dueElsewhere }) : undefined;
   return (
-    <View style={[styles.header, (householdName || sharing) && styles.tall]}>
+    <View style={[styles.header, (householdName || due || sharing) && styles.tall]}>
       {selection.active ? (
         <SelectionHeader selection={selection} visible={visible} />
       ) : (
         <>
           <View style={styles.titles}>
-            <Pressable
-              style={({ pressed }) => pressed && styles.pressed}
-              accessibilityRole={onSwitchList ? 'button' : 'header'}
-              accessibilityLabel={onSwitchList && t('lists.switch', { name: title })}
-              disabled={!onSwitchList}
-              onPress={onSwitchList}
-            >
-              <View style={styles.switcher}>
-                <Text style={styles.title} numberOfLines={1}>
-                  {title}
-                </Text>
-                {onSwitchList && <Ionicons name="chevron-down" size={22} color={colors.muted} />}
-              </View>
-              {householdName && (
-                <Text style={styles.line} numberOfLines={1}>
-                  {householdName}
-                </Text>
-              )}
-            </Pressable>
+            <ListTitle title={title} due={due} householdName={householdName} onSwitchList={onSwitchList} />
             {sharing && <SharingLine {...sharing} />}
           </View>
           {canSelect && <SelectButton onPress={() => selection.start()} />}
           {action}
         </>
       )}
+    </View>
+  );
+}
+
+function ListTitle({
+  title,
+  due,
+  householdName,
+  onSwitchList,
+}: {
+  title: string;
+  due?: string;
+  householdName?: string;
+  onSwitchList?: () => void;
+}) {
+  const { t } = useI18n();
+  const colors = useColors();
+  const styles = useStyles();
+  // Without other lists, the title is no button and the heading itself.
+  return (
+    <View accessibilityRole={onSwitchList && 'header'}>
+      <Pressable
+        style={({ pressed }) => pressed && styles.pressed}
+        accessibilityRole={onSwitchList ? 'button' : 'header'}
+        accessibilityLabel={onSwitchList && [t('lists.switch', { name: title }), due].filter(Boolean).join('. ')}
+        disabled={!onSwitchList}
+        onPress={onSwitchList}
+      >
+        <View style={styles.switcher}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          {onSwitchList && <Ionicons name="chevron-down" size={22} color={colors.muted} />}
+        </View>
+        {(due || householdName) && (
+          <Text style={styles.line} numberOfLines={1}>
+            {due && <Text style={styles.due}>{due}</Text>}
+            {due && householdName && ' · '}
+            {householdName}
+          </Text>
+        )}
+      </Pressable>
     </View>
   );
 }
@@ -96,6 +123,7 @@ const useStyles = createStyles((colors) => ({
   switcher: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { flexShrink: 1, fontSize: 28, fontWeight: '700', color: colors.text },
   line: { fontSize: 15, color: colors.muted },
+  due: { color: colors.primary },
   sharing: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: spacing.xs },
   sharingText: { flexShrink: 1, color: colors.primary },
 }));

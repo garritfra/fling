@@ -1,6 +1,6 @@
 # Household app: specification
 
-As of December 26, 2026
+As of December 27, 2026
 
 ## 1. Goal and scope
 
@@ -27,7 +27,8 @@ Deliberately not part of the project (until further notice):
 - Fixed meal slots (breakfast/lunch/dinner)
 - A global food database
 - Automatic assignment of labels or pantry status (label suggestions are a possible later stage)
-- Due dates, reminders, assigned people and templates for the lists that are not for shopping, lists that only some members can see, and sharing the shopping list outside of the household (see 6.9)
+- Assigned people, recurring entries and templates for the lists that are not for shopping, lists that only some members can see, and sharing the shopping list outside of the household (see 6.9)
+- Due dates on the shopping list (see 6.9)
 - Recipes invented freely by AI
 - A plugin system with dynamically loaded modules
 - Rewards for inviting others, public profiles, ratings or a feed of recipes
@@ -50,6 +51,7 @@ Deliberately not part of the project (until further notice):
 | Recipe format | schema.org/Recipe plus a documented extension | Established standard, recipe sites already provide it |
 | Schema definition | Once in Zod, JSON Schema generated from it | One source of truth for the app, n8n and LLM output |
 | AI/automation | n8n as an optional supplier | The app is fully functional without n8n |
+| Widget | Drawn natively (`RemoteViews`), the logic stays in TypeScript | Android draws widgets in the launcher, where React Native cannot run. A native copy is there right away, and the rules of the lists exist only once |
 | Distribution | Google Play, beta track, then production; built with GitHub Actions and fastlane | Normal installation and automatic updates; the same path and the same keys as for the Flutter app. EAS Update for quick hotfixes is prepared but not set up |
 
 ## 4. Ground rules
@@ -88,7 +90,7 @@ listLinks/{token}                // where the link of a list leads (see 6.9)
 feedback/{id}                    // feedback to the developers (see 6.1)
 stats/{YYYY-MM}                  // how many links were created and used (see 6.8), only for the Cloud Functions
 maintainers/{uid}                // who is notified about feedback, created by hand, only for the Cloud Functions
-users/{uid}/devices/{token}      // devices for push notifications: language, updatedAt
+users/{uid}/devices/{token}      // devices for push notifications: language, timeZone, updatedAt
 shoppingBursts/{householdId}     // additions not reported yet, only for the Cloud Functions
 ```
 
@@ -150,6 +152,7 @@ interface ShoppingItem {
   ingredientId: string;
   amount?: number;             // in the base unit; optional ("bread" without an amount is valid)
   unit?: Unit;
+  note?: string;               // for this entry only, not for the item
   source: ShoppingSource;
   checkedAt?: Timestamp | null;
   checkedBy?: string;          // personId
@@ -186,6 +189,8 @@ interface ListGuest {
 interface ChecklistItem {
   checklistId: string;
   text: string;                // as typed, nothing is recognized in it
+  note?: string;
+  dueOn?: string;              // 'YYYY-MM-DD', a day without a time or time zone
   checkedAt?: Timestamp | null;
   checkedBy?: string;          // personId
   createdAt: Timestamp;
@@ -271,7 +276,7 @@ Joining by invitation: a non-member may only add their own `uid` to `memberUids`
 
 Links contain a random token of about 122 bits, so having it is enough to read an invitation or a shared recipe without an account. A shared recipe can only be read as long as the recipe in the household names this link (`share.id`). Nobody can list them.
 
-The link of a list works the same way: it can be read as long as the list names it (`share.link`). With it, a signed-in user (also an anonymous one) may enter themselves, and only themselves, in `share.guests` and `share.guestUids`. Those in `guestUids` can read this list and its entries, add entries, check off all of them and change or delete their own. Everything else in the household stays closed to them.
+The link of a list works the same way: it can be read as long as the list names it (`share.link`). With it, a signed-in user (also an anonymous one) may enter themselves, and only themselves, in `share.guests` and `share.guestUids`. Those in `guestUids` can read this list and its entries, add entries, check off all of them and change or delete their own. The due date of others' entries only changes together with putting them back (see 6.9). Everything else in the household stays closed to them.
 
 Only admins may remove others from `memberUids` or change `adminUids`. Only the last member leaving may set `deletedAt`.
 
@@ -315,6 +320,19 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - Input is free text, e.g. “2 l milk”. A **shared parser** splits it into amount, unit and name. The same parser is used for the ingredient lines of recipes.
 - The name is looked up in the item catalog via `nameNormalized` and `aliases` (see 6.5). If there is no match, a new item without a label is created without asking.
 - While typing, up to five matching items of the household appear below the input, found by name or alias. Tapping one adds it right away with the amount typed so far (“2 l mi” → “Milk”, 2 l). Submitting the text still adds exactly what was typed.
+  - If nothing matches, items with a similar name appear under “Did you mean” (“spinch” → “Spinach”), found like in the Items tab (see 6.5).
+  - Suggestions say what is already on the list (“already on the list: 200 g”).
+- After adding, a line below the input says what happened for a few seconds, because the entry is often further down: added, added as a new item, the new total, or that it was already there.
+
+![A typing mistake, what was added, and undo after checking off](screenshots/shopping-list-feedback.png)
+
+- **Notes** say what to look out for: “Avocado (but not the expensive one)”. What is in parentheses or after a comma becomes the note, and the item is still recognized. The suggestions show the note, so it is clear that it is kept.
+  - The note is below the name on the list. A long one is cut off after three lines; the item sheet shows all of it. There, each entry has a field for its note.
+  - A note belongs to the entry, not to the item: it applies to this purchase and is gone with the entry. If several entries of an item have notes, the list shows all of them.
+  - Notes of recipe ingredients (“1 onion, finely diced”) are about cooking and do not go on the shopping list.
+
+![A note while typing, on the shopping list, in the item sheet and on another list](screenshots/list-notes.png)
+
 - Tapping an entry opens its item sheet (see 6.5). It also shows the sources of the entry.
 - **One entry is stored per source. Entries are only combined for display:**
   - Grouped by `ingredientId`, with a total per dimension within each group.
@@ -322,12 +340,13 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
   - The item sheet shows the sources of a group (amount, origin, person). There, the amount of each entry can be changed, the entry deleted or moved to another item; the origin “Recipe” leads to the recipe.
 - **New entries:** items that others have added since the last visit are marked “New” until the user leaves the list. Each device remembers the IDs of the entries it has shown. Entries hidden by the selected shop stay new.
 - **Push notifications:** the other members are told when something is added (“Lia added Milk and Eggs”). Additions are collected per household and reported together after two minutes without another one, at the latest after ten minutes. Own additions and entries that are already checked off or removed again are left out. The app asks for permission once, as soon as a household has a second member, and does not show notifications while it is open.
+- Checking off offers “Undo”. Taps in a row share one offer, which takes all of them back. The whole start of the row reacts, not only the circle.
 - Checking off a group sets `checkedAt` on all open entries of the group. Checking off happens in the shared need and therefore in all shops.
 - Checked entries appear under “Done”; a shop only shows those that belong to it. They disappear with “Clear done”. What gets cleared is what the current shop shows.
 - If a recipe needs an item that is already checked off, a new, open entry is created.
 - The shopping list provides functions for other modules, e.g. `addShoppingItems(items, source)`. One that removes the items of a meal plan entry comes with the meal plan. Other modules never write to `shoppingItems` directly.
 
-- Selected entries can be sent as text (“2 l Milk”, one per line), e.g. to someone without Pudding.
+- Selected entries can be sent as text (“2 l Milk (lactose-free)”, one per line), e.g. to someone without Pudding.
 
 #### Shops
 
@@ -428,7 +447,7 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 - **Selecting several:** in the shopping list, the other lists, items, recipes, labels and shops, a long press or “Select” starts a selection. The header shows the number and “Select all” (only what the current search and filter show); the actions are at the bottom. The back button ends the selection.
 - **Undo instead of asking:** what can be brought back is done right away and offers “Undo” for a few seconds. The app asks first when an action affects other things (items in use, labels) or cannot be undone (merging). Undo only restores what the action changed.
 - **Names are unique:** renaming an item or label to a name that is already taken offers to merge the two.
-- **Fields without a save button** (names of items, labels, shops, people and the household, amount or text of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
+- **Fields without a save button** (names of items, labels, shops, people and the household, amount, text or note of an entry) apply the text as soon as the field loses the cursor, the keyboard closes or the screen is left.
 - **Dialogs** all work the same (see [the audit](dialogs.md) for the reasons):
   - The X, a tap outside and Android's back button (Escape in the browser) always close a sheet, and all mean the same. Only while something is being saved, none of them works.
   - A further step in a sheet has a back arrow. The back button leads one step back, the X and a tap outside close the sheet.
@@ -479,7 +498,7 @@ Assistants on the phone, such as Gemini, can use the app through Android AppFunc
 | Function | Effect |
 |---|---|
 | `addShoppingItems` | Adds items, parsed like the input field of the shopping list |
-| `getShoppingList` | Reads the open items |
+| `getShoppingList` | Reads the open items with their notes |
 | `checkOffShoppingItems` | Checks off open items |
 | `searchRecipes`, `getRecipe` | Finds and reads recipes |
 | `addRecipeToShoppingList` | Adds the ingredients of a recipe, optionally for a number of servings |
@@ -526,13 +545,53 @@ To-dos, packing lists, movies to watch: lists with their own entries that have n
 - **Switching:** tapping the title of the shopping list opens a sheet with all lists and how many entries are open in each, like switching households. The shopping list comes first, then the others in the order they were created, then “New list”.
 - **There are no types of lists.** Creating one only asks for its name. Shops (see 6.2) are created in the chip bar, so nobody has to tell the two apart in a form. A list was not made a chip next to the shops, because those filter one list, and “All” would not contain it.
 - The app always starts with the shopping list, so that nobody stands in the shop in front of their to-dos. A tapped notification leads there too. Until the app is closed, the open list stays open.
-- **Entries are only text**, on one line. “2 l milk” stays as typed: no amounts, no items, no labels. A new entry appears at the top, right below the input.
-- Tapping an entry opens it: change the text, check it off, delete it, see who added it.
+- **Entries are only text**, on one line. “2 l milk (fresh)” stays as typed: no amounts, no items, no labels, no notes. A new entry appears at the top, right below the input.
+- Tapping an entry opens it: change the text, add a note, set a due date, check it off, delete it, see who added it.
 - Checking off, “Done” with “Clear done”, the mark “New”, selecting several, sending as text, undo and offline use work as on the shopping list.
-- “Put all back” brings all done entries back at once, e.g. to use a packing list again.
+- “Put all back” brings all done entries back at once, e.g. to use a packing list again. Their due dates are removed, otherwise the list would be overdue right away. Undo brings the dates back.
 - Rename and delete are in the menu “⋮”. Deleting a list deletes its entries, with undo.
+- **Moving entries:** see below.
 - Everyone in the household sees all lists. A single list can also be shared with others, see below. Additions are not reported by push notification: a packing list that grows over an evening would alert the others again and again.
 - The lists are part of the Lists tab and cannot be turned off (no entry in `activeModules`). Assistants (see 6.7) do not know them.
+
+#### Due dates and reminders
+
+![Setting a due date, a list with due dates, an open entry, and the way there from the shopping list](screenshots/due-dates.png)
+
+- **An entry can have a due date.** It is optional, and a list on which nobody uses it looks as before. So there are still no types of lists.
+- **It is a day without a time.** A household plans in days, and the reminder comes in the morning anyway.
+- **Setting it:** while typing a new entry, a calendar icon appears in the input. An existing entry has a row for it. Both open the same page with “Today”, “Tomorrow” and a calendar; one tap sets the day. Past days cannot be chosen. Dates in the text (“by Friday”) are not recognized, entries stay as typed.
+- **Showing it:** a line below the text and the note says “Today”, “Tomorrow” or the date. Overdue ones are red.
+- **Order:** open entries with a due date come first, the earliest at the top. Below, the others are as before, with the latest first.
+- **On the way there:** the app starts with the shopping list, where nobody would see that something else is due. A line below its title therefore says how many entries on the other lists of the household are due or overdue (“2 due on other lists”), and so does each list in the sheet. Without the Android app, this is the only reminder.
+- **Reminder:** on the day itself at 8 in the morning, everyone who uses the list gets a push notification (“To do: Due today: Return the parcel and Call the landlord”).
+  - *Everyone*, because entries are not assigned to anybody. This includes guests with an account, who use the app like members.
+  - *One per list*, so that a tap opens the right list. Its title is the name of the list and not of the household, which guests must not see.
+  - *Only once.* What is overdue stays visible in the app, but does not alert anyone every morning. What is set to today after 8 has no reminder.
+  - Entries that are done by then are left out.
+  - 8 o'clock applies in the time zone of each device. The app stores it with the registration of the device. Devices without one run a version that does not know due dates, and get nothing.
+  - Reminders have their own notification channel, so that they can be turned off or made louder in Android without the ones about the shopping list. They also appear while the app is open.
+  - The app asks for the permission when someone sets a due date for the first time, also in a household with only one member. If notifications are turned off, the page for the due date says so.
+- **Why a Cloud Function sends them** instead of each device scheduling its own: a device only learns about a date that others have set, or an entry they have checked off, while the app is running.
+- **Not on the shopping list.** It answers “what do I get in this aisle?”, not “what is next?”, and sorting by date would destroy the walking order. “By Friday” is also ambiguous there: baguette is needed *on* Friday, candles any day before. And several entries are one row, which could have several dates. For the rare case, a to-do “Get baguette” does it. The meal plan (see 6.4) brings dates of its own.
+- The widget shows due entries first, with their date. It writes out the day instead of “Today”, because it may be drawn hours before it is looked at.
+
+#### Moving entries to another list
+
+Some of what is on the shopping list is for the party list that friends can see, and after the party, the rest goes back.
+
+![Selecting items, choosing the list, moved with undo, and the shared list](screenshots/moving-entries.png)
+
+- **“Move”** is one of the actions for selected entries, on the shopping list and all other lists. For a single entry, it is also in its sheet. It opens the other lists of the household and “New list”. Tapping one moves the entries, says so and offers “Undo”. The current list stays open.
+- **Moving is the default**, because what is on two lists is easily bought twice. “Keep on …” in the same sheet copies instead. It is off again the next time.
+- A shared list says with whom it is shared, as when switching lists. There is no further question.
+- **An entry arrives as if it had been typed there:** at the top (with a due date, where that belongs), added by whoever moved it, and “New” for the others. Only what is done stays done, otherwise “Select all” would bring back what has been bought.
+  - Between two of the other lists, the due date comes along. The shopping list has none, so it is lost there, and undo brings it back.
+  - From the shopping list, each row becomes a line of text, “200 g Salted nuts”, with its note. Labels, shops and the recipe it came from stay behind.
+  - To the shopping list, the line goes through the parser. Unknown items are created without a label, and undo removes them again. What is in parentheses or after a comma becomes part of the note, as when typing. The household is notified as usual.
+- Entries that are already on the other list are not merged there: lists only know text. The shopping list adds up amounts anyway.
+- Guests cannot move entries, and lists of other households are not offered.
+- Drag and drop was left out because two lists are never visible at once, and entries that are on two lists at the same time because it would no longer be clear what checking one off means.
 
 #### Sharing a list
 
@@ -541,7 +600,7 @@ A party, a trip, a present: some lists are for people who have no business in th
 ![Sharing a list, joining with a name, and the list as a guest sees it](screenshots/list-sharing.png)
 
 - **Sharing:** “Share list” in the menu “⋮” sends a link. Everyone who has it can join until it is turned off, so one link in a group chat is enough. It leads to the web app, where a name is all it takes. Those with an account are recognized and find the list under “Shared with you” in the sheet with all lists.
-- **Guests** add entries, check off all of them and put them back, and change or delete their own. Renaming, “Clear done”, deleting the list and everything about sharing is up to the household. Every member can do that, not only the one who shared it.
+- **Guests** add entries, check off all of them and put them back, and change or delete their own, including the due date. Renaming, “Clear done”, deleting the list and everything about sharing is up to the household. Every member can do that, not only the one who shared it.
 - **Who is who:** on a shared list, a name at the end of each row says who added the entry or, once it is done, who checked it off. Nothing is shown for one's own. The line below the title says with whom the list is shared and opens the people.
 - **Guests see** the list and the names of everyone who uses it, which includes the members of the household. They see nothing else of the household, not even its name.
 - **Ending it:** turning off the link keeps those who are in. Turning it on creates a new one. Removing someone also turns off the link, otherwise they could come right back. “Stop sharing” does both for everyone. Removing and stopping can be undone. The entries and their names stay.
@@ -555,6 +614,32 @@ A party, a trip, a present: some lists are for people who have no business in th
 
 - Each list has its own address, `/lists/{id}`. In the browser, reloading stays on the list, and the title of the tab says which one it is. `/` is the shopping list.
 - The address opens the list for those who can use it anyway, also if it is in another one of their households. For everyone else, it only says that they cannot open the list, not whether it exists. Joining takes the link, `/l/{token}`.
+
+### 6.10 Widget
+
+A widget for the Android home screen shows one list: the shopping list or another list of the household. The most frequent
+things work without opening the app.
+
+- **Checking off:** tapping the circle checks an entry off. It stays where it is for five seconds, crossed out, and a second
+  tap takes that back. Each tap starts the time again, so nothing moves under the finger while checking off several entries.
+  Only then is the change stored, and the entries disappear. A widget cannot show the undo bar of the app,
+  and an entry that is gone after a wrong tap would have to be found again in the app.
+- **Adding:** “+” opens a small input above the keyboard, without starting the app. It understands the same as the input of
+  the list, says what was added and stays open for the next entry. Suggestions are only in the app.
+- **Switching lists:** tapping the title offers all lists of the household. Each widget remembers its own list, so there can
+  be several. A new widget shows the shopping list without asking.
+- Tapping an entry opens the list in the app.
+- Notes are in parentheses after the entry.
+- The shopping list is in the walking order of “All”, with totals. Shops cannot be selected.
+- The widget belongs to the household that is active on the device. If its list is not there, it shows the shopping list. With
+  several households, the input names the one it adds to.
+- It works offline. Changes made on this device appear right away, those of others about every 30 minutes, when the app is
+  opened and when switching lists. Android may delay this while the phone is not used.
+- Colors come from the wallpaper (Android 12 and later) or from Pudding, in light and dark mode.
+- After signing out, it shows nothing of the household and leads to the app.
+- Lists that others share by link are not offered, and guests without an account cannot use it.
+
+![Entries that were just checked off, adding from the home screen, switching lists, and dark mode](screenshots/widget.png)
 
 ## 7. Recipe format
 

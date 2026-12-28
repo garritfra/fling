@@ -174,6 +174,8 @@ export const ShoppingItem = stored(
     /** In the base unit (g, ml); optional ("bread" without an amount is valid). */
     amount: z.number().positive().optional(),
     unit: Unit.optional(),
+    /** Only for this entry and not for the item, e.g. "not the expensive one". */
+    note: z.string().optional(),
     source: ShoppingSource,
     checkedAt: timestamp.nullable().optional(),
     /** personId */
@@ -241,11 +243,17 @@ export const Checklist = stored(
 );
 export type Checklist = z.infer<typeof Checklist>;
 
+/** A day such as "2026-12-31", without a time or time zone. The security rules check the same for guests. */
+export const Day = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+
 export const ChecklistItem = stored(
   z.object({
     checklistId: z.string(),
     /** As typed: neither amounts nor items are recognized. */
     text: z.string(),
+    note: z.string().optional(),
+    /** On the morning of this day, functions/src/reminders.ts reminds everyone who uses the list. */
+    dueOn: Day.optional(),
     checkedAt: timestamp.nullable().optional(),
     /** personId, or the id of a `ListGuest` */
     checkedBy: z.string().optional(),

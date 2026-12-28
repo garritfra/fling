@@ -15,7 +15,7 @@ export interface ParsedLine {
   amount?: number;
   unit?: Unit;
   name: string;
-  /** Text in parentheses or after the first comma ("finely chopped"). */
+  /** Text in parentheses, also if they are not closed (yet), or after the first comma ("finely chopped"). */
   note?: string;
 }
 
@@ -136,19 +136,11 @@ function lookupUnit(token: string | undefined): { unit: Unit; factor?: number } 
 }
 
 function splitNote(rest: string): { name: string; note?: string } {
-  const notes: string[] = [];
-  let name = rest.replace(/\(([^)]*)\)/g, (_, inner: string) => {
-    notes.push(inner.trim());
-    return ' ';
-  });
-  const comma = name.indexOf(',');
-  if (comma >= 0) {
-    notes.push(name.slice(comma + 1).trim());
-    name = name.slice(0, comma);
-  }
-  name = name.replace(/\s+/g, ' ').trim();
-  const note = notes.filter(Boolean).join(', ');
-  return note ? { name, note } : { name };
+  // Not the decimal comma in "Milch 3,5 %".
+  const comma = rest.search(/,(?!\d)/);
+  if (comma < 0) return { name: rest.trim() };
+  const note = rest.slice(comma + 1).trim();
+  return { name: rest.slice(0, comma).trim(), ...(note ? { note } : {}) };
 }
 
 function finish(quantity: string, upper: string | undefined, unitToken: string | undefined, rest: string): ParsedLine | undefined {
@@ -164,6 +156,18 @@ function finish(quantity: string, upper: string | undefined, unitToken: string |
 }
 
 export function parseIngredientLine(input: string): ParsedLine {
+  // The parentheses come first, so that the amount is also found in front of them: "milk 2 l (lactose-free)".
+  const notes: string[] = [];
+  const line = input.replace(/\(([^)]*)(?:\)|$)/g, (_, inner: string) => {
+    notes.push(inner.replace(/\s+/g, ' ').trim());
+    return ' ';
+  });
+  const parsed = parseWithoutParentheses(line);
+  const note = [...notes, parsed.note].filter(Boolean).join(', ');
+  return note ? { ...parsed, note } : parsed;
+}
+
+function parseWithoutParentheses(input: string): ParsedLine {
   let line = input.trim().replace(/\s+/g, ' ');
   for (const [symbol, replacement] of Object.entries(unicodeFractions)) {
     line = line.replace(new RegExp(String.raw`(\d)?\s*${symbol}`, 'g'), (_, whole?: string) =>

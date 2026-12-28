@@ -20,6 +20,7 @@ import { useLayout } from '../ui/layout';
 import { MessageHost } from '../ui/messages';
 import { useColors, useIsDark } from '../ui/theme';
 import { UndoBar } from '../ui/UndoBar';
+import { WidgetSync } from '../widget/WidgetSync';
 
 // Opening a screen directly, e.g. by reloading it in the browser, puts the tabs below it to go back to.
 export const unstable_settings = { anchor: '(tabs)' };
@@ -130,6 +131,7 @@ function RootNavigator() {
       <EmulatorBadge />
       <NotificationSetup />
       <LinkOpener />
+      <WidgetSync />
       <MessageHost />
     </ThemeProvider>
   );

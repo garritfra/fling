@@ -5,7 +5,7 @@ Change both languages together. Only headings, paragraphs, lists, **bold** and [
 
 # Privacy policy
 
-Last updated: December 26, 2026
+Last updated: December 27, 2026
 
 Pudding, formerly Fling, is a shared shopping list and recipe book. It stores what you enter so that your household can see it on all of its devices. Pudding has no ads and no usage analytics, and your data is not sold.
 
@@ -19,9 +19,9 @@ Garrit Franke is the developer of Pudding and responsible for your data. For que
 
 - **Account:** your email address and name. If you sign in with Google, Pudding receives them from your Google account, along with the address of your profile picture. If you use a password, only a protected form of it is stored, which nobody can read.
 - **Household:** its name, its members and guests with their names, and invitations. An invitation contains the name of the household and of the person who invites.
-- **Content:** items, labels, shops, the shopping list, other lists such as to-dos, and recipes, including who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page.
+- **Content:** items, labels, shops, the shopping list, other lists such as to-dos, and recipes, including your notes on entries and who added or checked off something and when. If you share a recipe with a link, a copy of it is stored for its public page.
 - **Shared lists:** if you use a list that someone shared with you by link, the name you enter or the one from your account, what you add and check off, and when. Without an account, Pudding creates a random identifier for this instead, which contains no email address.
-- **Notifications:** if you allow them, an identifier of your device and your language, so that messages can reach it.
+- **Notifications:** if you allow them, an identifier of your device, your language and your time zone, so that messages can reach it at the right time.
 - **Feedback:** what you write, the version of the app, and your device and its system or your browser. If you send the link of a recipe page that could not be imported, the link and the error are stored. Your email address and account are only added if you allow a reply.
 - **Reports:** if you report the page of a shared recipe, what you write and, if you enter it, your email address.
 - **Numbers:** how many recipe links are created, recipes saved from a link and invitations used per month, without any reference to people, households or recipes.
@@ -49,7 +49,7 @@ Pudding uses these services from Google:
 
 - **Firebase Authentication** for accounts, signing in and the identifiers of those who use a shared list without an account. It also stores IP addresses for a few weeks to prevent abuse. It runs in the United States.
 - **Cloud Firestore** for everything you enter. The database is in Frankfurt, Germany.
-- **Cloud Functions and Cloud Messaging** for notifications. They contain the name of the household, the name of the person and the items that were added. Cloud Functions also create the pages of shared recipes, invitations and lists.
+- **Cloud Functions and Cloud Messaging** for notifications. They contain the name of the household, the name of the person and the items that were added, or the name of a list and its entries that are due. Cloud Functions also create the pages of shared recipes, invitations and lists.
 - **Firebase Crashlytics** for crash reports.
 - **Firebase Hosting** for the web app and the pages of shared recipes, invitations and lists. It stores IP addresses for a few months to detect abuse.
 
@@ -64,9 +64,9 @@ Google may process data outside of the European Union, in particular in the Unit
 
 ## On your device
 
-Pudding keeps a copy of your data on your device so that it works offline and opens quickly, along with settings such as the language. In the browser, it uses the browser's storage for this and to keep you signed in. Pudding does not use cookies for advertising or tracking. The pages of shared recipes and invitations store nothing on your device.
+Pudding keeps a copy of your data on your device so that it works offline and opens quickly, along with settings such as the language. If you add the widget, anyone who can see your home screen can see the list on it. In the browser, it uses the browser's storage for this and to keep you signed in. Pudding does not use cookies for advertising or tracking. The pages of shared recipes and invitations store nothing on your device.
 
-The copy stays on the device after you sign out. Uninstalling the app or clearing its data removes it, in the browser clearing the data of the website. If you have turned on backups in Android, they can contain this copy.
+The copy stays on the device after you sign out, except for the one in the widget. Uninstalling the app or clearing its data removes it, in the browser clearing the data of the website. If you have turned on backups in Android, they can contain this copy.
 
 ## How your data is protected
 
@@ -98,7 +98,7 @@ If Pudding changes how it handles data, this policy is updated along with it. Al
 
 # Datenschutzerklärung
 
-Zuletzt aktualisiert: 26. Dezember 2026
+Zuletzt aktualisiert: 27. Dezember 2026
 
 Pudding, früher Fling, ist eine gemeinsame Einkaufsliste mit Rezeptbuch. Es speichert, was du eingibst, damit dein Haushalt es auf allen Geräten sehen kann. Pudding enthält keine Werbung und keine Nutzungsanalyse, und deine Daten werden nicht verkauft.
 
@@ -112,9 +112,9 @@ Garrit Franke entwickelt Pudding und ist für deine Daten verantwortlich. Bei Fr
 
 - **Konto:** deine E-Mail-Adresse und dein Name. Wenn du dich mit Google anmeldest, erhält Pudding beides aus deinem Google-Konto, zusammen mit der Adresse deines Profilbilds. Wenn du ein Passwort verwendest, wird es nur in geschützter Form gespeichert, die niemand lesen kann.
 - **Haushalt:** sein Name, Mitglieder und Gäste mit ihren Namen sowie Einladungen. Eine Einladung enthält den Namen des Haushalts und der Person, die einlädt.
-- **Inhalte:** Artikel, Labels, Läden, die Einkaufsliste, andere Listen wie Aufgaben und Rezepte, auch wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert.
+- **Inhalte:** Artikel, Labels, Läden, die Einkaufsliste, andere Listen wie Aufgaben und Rezepte, auch deine Notizen zu Einträgen und wer etwas wann hinzugefügt oder abgehakt hat. Wenn du ein Rezept mit einem Link teilst, wird für die öffentliche Seite eine Kopie davon gespeichert.
 - **Geteilte Listen:** wenn du eine Liste nutzt, die jemand per Link mit dir geteilt hat, der Name, den du eingibst, oder der aus deinem Konto, was du hinzufügst und abhakst, und wann. Ohne Konto erzeugt Pudding dafür stattdessen eine zufällige Kennung, die keine E-Mail-Adresse enthält.
-- **Benachrichtigungen:** wenn du sie erlaubst, eine Kennung deines Geräts und deine Sprache, damit Nachrichten ankommen.
+- **Benachrichtigungen:** wenn du sie erlaubst, eine Kennung deines Geräts, deine Sprache und deine Zeitzone, damit Nachrichten zur richtigen Zeit ankommen.
 - **Feedback:** was du schreibst, die Version der App sowie dein Gerät und dessen System oder dein Browser. Wenn du den Link einer Rezeptseite sendest, die sich nicht importieren ließ, werden der Link und der Fehler gespeichert. Deine E-Mail-Adresse und dein Konto kommen nur dazu, wenn du eine Antwort erlaubst.
 - **Meldungen:** wenn du die Seite eines geteilten Rezepts meldest, was du schreibst und, falls du sie angibst, deine E-Mail-Adresse.
 - **Zahlen:** wie viele Links zu Rezepten erstellt, Rezepte über einen Link gespeichert und Einladungen verwendet werden, pro Monat und ohne Bezug zu Personen, Haushalten oder Rezepten.
@@ -142,7 +142,7 @@ Pudding nutzt diese Dienste von Google:
 
 - **Firebase Authentication** für Konten, die Anmeldung und die Kennungen derer, die eine geteilte Liste ohne Konto nutzen. Zum Schutz vor Missbrauch werden dabei auch IP-Adressen für einige Wochen gespeichert. Der Dienst läuft in den USA.
 - **Cloud Firestore** für alles, was du eingibst. Die Datenbank liegt in Frankfurt am Main.
-- **Cloud Functions und Cloud Messaging** für Benachrichtigungen. Sie enthalten den Namen des Haushalts, den Namen der Person und die hinzugefügten Artikel. Cloud Functions erzeugen auch die Seiten geteilter Rezepte, Einladungen und Listen.
+- **Cloud Functions und Cloud Messaging** für Benachrichtigungen. Sie enthalten den Namen des Haushalts, den Namen der Person und die hinzugefügten Artikel oder den Namen einer Liste und ihre fälligen Einträge. Cloud Functions erzeugen auch die Seiten geteilter Rezepte, Einladungen und Listen.
 - **Firebase Crashlytics** für Absturzberichte.
 - **Firebase Hosting** für die Web-App und die Seiten geteilter Rezepte, Einladungen und Listen. Zur Erkennung von Missbrauch werden IP-Adressen für einige Monate gespeichert.
 
@@ -157,9 +157,9 @@ Google kann Daten außerhalb der Europäischen Union verarbeiten, insbesondere i
 
 ## Auf deinem Gerät
 
-Pudding speichert eine Kopie deiner Daten auf deinem Gerät, damit es offline funktioniert und schnell startet, dazu Einstellungen wie die Sprache. Im Browser nutzt es dafür den Speicher des Browsers, auch damit du angemeldet bleibst. Pudding verwendet keine Cookies für Werbung oder Tracking. Die Seiten geteilter Rezepte und Einladungen speichern nichts auf deinem Gerät.
+Pudding speichert eine Kopie deiner Daten auf deinem Gerät, damit es offline funktioniert und schnell startet, dazu Einstellungen wie die Sprache. Wenn du das Widget hinzufügst, sieht die Liste darauf jeder, der deinen Startbildschirm sieht. Im Browser nutzt es dafür den Speicher des Browsers, auch damit du angemeldet bleibst. Pudding verwendet keine Cookies für Werbung oder Tracking. Die Seiten geteilter Rezepte und Einladungen speichern nichts auf deinem Gerät.
 
-Die Kopie bleibt nach dem Abmelden auf dem Gerät. Sie verschwindet, wenn du die App deinstallierst oder ihre Daten löschst, im Browser, wenn du die Daten der Website löschst. Wenn du in Android Sicherungen eingeschaltet hast, können sie diese Kopie enthalten.
+Die Kopie bleibt nach dem Abmelden auf dem Gerät, außer der im Widget. Sie verschwindet, wenn du die App deinstallierst oder ihre Daten löschst, im Browser, wenn du die Daten der Website löschst. Wenn du in Android Sicherungen eingeschaltet hast, können sie diese Kopie enthalten.
 
 ## Wie deine Daten geschützt sind
 

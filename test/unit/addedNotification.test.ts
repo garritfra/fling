@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_WAIT_MS, QUIET_MS, addToBurst, type Burst } from '../../functions/src/burst';
-import { addedMessage } from '../../functions/src/message';
+import { addedMessage, dueMessage } from '../../functions/src/message';
 
 describe('addToBurst', () => {
   it('waits until nothing was added for a while', () => {
@@ -55,5 +55,18 @@ describe('addedMessage', () => {
 
   it('skips items that no longer exist', () => {
     expect(message(by('p2', 'deleted'))).toBeUndefined();
+  });
+});
+
+describe('dueMessage', () => {
+  it('names the entries', () => {
+    expect(dueMessage(['Return the parcel'], 'en')).toBe('Due today: Return the parcel');
+    expect(dueMessage(['Müll rausbringen', 'Paket abgeben'], 'de')).toBe('Heute fällig: Müll rausbringen und Paket abgeben');
+    expect(dueMessage(['a', 'b', 'c', 'd', 'e'], 'en')).toBe('Due today: a, b, c and 2 more');
+  });
+
+  it('shortens long entries', () => {
+    const message = dueMessage(['x'.repeat(2000), 'b'], 'en');
+    expect(message).toBe(`Due today: ${'x'.repeat(79)}… and b`);
   });
 });

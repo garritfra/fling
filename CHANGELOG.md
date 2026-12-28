@@ -10,23 +10,46 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Entries on the lists that are not for shopping can have a due date. What is due first is at the top, and overdue entries are red. While you type a new entry, tap the calendar icon, or open an existing one
+- The Android app reminds everyone who uses the list at 8 in the morning when something is due. Android's settings have a separate switch for this
+- Below its title, the shopping list says if something is due on the other lists, and so does each list when you switch
+- Notes for entries on all lists. On the shopping list, type them in parentheses or after a comma, e.g. “Avocado (but not the expensive one)”; before, this text was lost. Or tap an entry and add a note there. It appears below the name, in the widget and when you send entries as text
+- Move entries from one list to another, e.g. from the shopping list to a list you share with friends, and back. Select them and tap “Move”, or open a single one. “Keep on …” copies them instead. The name, the amount and the note go along
+
+### Changed
+
+- Fling is now called Pudding, with a new logo and icon, warm colors in the light and the dark theme, and rounder corners. Your households, lists, recipes and links stay as they are
+- “Put all back” removes the due dates, so that a list you use again is not overdue right away. Undo brings them back
+
+### Fixed
+
+- “Milch 3,5 %” is no longer cut off at the decimal comma
+- Long names of actions for selected entries are no longer cut off on small phones
+
+## v1.5.0 (2026-12-27)
+
+### Added
+
+- A widget for the Android home screen shows the shopping list or another list. Check entries off, add new ones and switch lists without opening the app. A second tap takes a check mark back
 - Lists for everything that is not shopping, e.g. to-dos or packing lists. Tap the title “Shopping list” to switch between lists or create one. Entries are plain text, and “Put all back” lets you use a list again
 - Share one of these lists with people outside your household. All they need is the link and a name, no account and no app. They can add entries, check them off and change their own; the rest of your household stays private. You can remove someone, turn off the link or stop sharing at any time
 - Lists that others share with you are next to your own. Whoever starts without an account can create one later and keeps their lists and entries
 - In the browser, each list has its own address: reloading stays on the list, and the tab shows its name
 - New households start with a label “Other” for items that fit nowhere else. In an existing household, create it like any other label and add it to your shops
-- After sorting items into labels, Pudding says how many you have sorted and how many are left
+- After sorting items into labels, Fling says how many you have sorted and how many are left
+- Checking off entries with a tap on the circle can be undone, also several at once. This works on all lists
+- While you type on the shopping list, Fling suggests items also for typing mistakes and says what is already on the list. After adding, it confirms what was added
 
 ### Changed
 
-- Fling is now called Pudding, with a new logo and icon, warm colors in the light and the dark theme, and rounder corners. Your households, lists, recipes and links stay as they are
 - The “Shopping” tab is now called “Lists”, and what used to be lists, such as “Supermarket”, are now called shops. They work as before
 - “Skip” is now called “Later” when sorting items into labels, and the progress bar only counts items you have sorted
-- Error messages say what went wrong: no connection, no access, an overloaded server or an error in Pudding. Before, sharing, inviting and joining always blamed the internet connection
+- Error messages say what went wrong: no connection, no access, an overloaded server or an error in Fling. Before, sharing, inviting and joining always blamed the internet connection
 - All dialogs close the same way: with the X, by tapping outside or with back. “Done” and “Cancel” are gone where they did the same
 - Back in a dialog with several steps goes to the previous step
 - Closing a dialog with unsaved changes asks first
 - Withdrawing an invitation can be undone
+- The circle for checking off is easier to hit: the whole start of the row reacts
 
 ### Fixed
 
@@ -34,6 +57,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - Editing a recipe, or undoing a deletion, no longer loses details that were added with a newer version of the app
 - Joining another household no longer discards your own one if a recipe you imported there is still waiting for its review
 - Closing the export of several recipes without exporting keeps the selection
+- Screen readers say which entry a circle on a list belongs to and, in the browser, whether it is checked off
 - The welcome says where to find the import of old lists later: in the settings
 
 ## v1.4.0 (2026-12-26)

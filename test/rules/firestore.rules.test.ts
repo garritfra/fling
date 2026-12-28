@@ -714,7 +714,9 @@ describe('Lists shared by link', () => {
     await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom')));
     await assertFails(setDoc(doc(db, item('t2')), entry('p1')));
     await assertFails(setDoc(doc(db, item('t2')), entry('tom', { text: 'x'.repeat(2001) })));
-    await assertFails(setDoc(doc(db, item('t2')), entry('tom', { note: 'x' })));
+    await assertFails(setDoc(doc(db, item('t2')), entry('tom', { color: 'x' })));
+    await assertFails(setDoc(doc(db, item('t2')), entry('tom', { note: 'x'.repeat(2001) })));
+    await assertSucceeds(setDoc(doc(db, item('t2')), entry('tom', { note: 'With egg' })));
 
     const check = (checkedBy: string) => updateDoc(doc(db, item('own')), { checkedAt: Timestamp.now(), checkedBy });
     await assertFails(check('p1'));
@@ -724,10 +726,40 @@ describe('Lists shared by link', () => {
 
     await assertSucceeds(updateDoc(doc(db, item('t1')), { text: 'Potato salad' }));
     await assertFails(updateDoc(doc(db, item('t1')), { checklistId: 'private' }));
+    await assertSucceeds(updateDoc(doc(db, item('t1')), { note: 'Without egg' }));
+    await assertFails(updateDoc(doc(db, item('t1')), { note: 5 }));
+    await assertSucceeds(updateDoc(doc(db, item('t1')), { note: deleteField() }));
     await assertFails(updateDoc(doc(db, item('own')), { text: 'Nothing' }));
+    await assertFails(updateDoc(doc(db, item('own')), { note: 'Nothing' }));
     await assertFails(deleteDoc(doc(db, item('own'))));
     await assertSucceeds(deleteDoc(doc(db, item('t1'))));
     await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom', { restored: true, checkedAt: Timestamp.now(), checkedBy: 'p1' })));
+  });
+
+  it('let guests set the due date of their own entries, and only put back those of others', async () => {
+    await assertSucceeds(joinList('tom'));
+    const db = as('tom');
+    const dueOn = '2027-01-08';
+    const change = (id: string, data: object) => updateDoc(doc(db, item(id)), data);
+    const done = { checkedAt: Timestamp.now(), checkedBy: 'tom' };
+    await assertSucceeds(setDoc(doc(db, item('t1')), entry('tom', { dueOn })));
+    for (const wrong of ['2027-13-01', 'tomorrow', `${dueOn}T08:00`, 5, null]) {
+      await assertFails(setDoc(doc(db, item('t2')), entry('tom', { dueOn: wrong })));
+      await assertFails(change('t1', { dueOn: wrong }));
+    }
+    await assertSucceeds(change('t1', { dueOn: '2027-01-09' }));
+    await assertSucceeds(change('t1', { dueOn: deleteField() }));
+
+    await assertFails(change('own', { dueOn }));
+    await assertSucceeds(updateDoc(doc(as('garrit'), item('own')), { dueOn }));
+    await assertFails(change('own', { dueOn: deleteField() }));
+    await assertFails(change('own', { ...done, dueOn: '2027-01-09' }));
+    await assertSucceeds(change('own', done));
+    // "Put all back" and undo.
+    await assertFails(change('own', { checkedAt: null, dueOn: '2027-01-09' }));
+    await assertSucceeds(change('own', { checkedAt: null, dueOn: deleteField() }));
+    await assertFails(change('own', { ...done, dueOn: 'never' }));
+    await assertSucceeds(change('own', { ...done, dueOn }));
   });
 
   it('leave the list itself, its link and its guests to the household', async () => {
