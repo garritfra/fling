@@ -9,7 +9,7 @@ is where a household keeps everything it shares. Shopping and recipes are the st
 logo.
 
 - **Name:** Pudding. Always with a capital P, never “the Pudding app” or “PUDDING”. The same in every language.
-- **Tagline:** “For everything at home”, in German “Für alles zuhause”.
+- **Tagline:** “For everything at home”, in German “Damit zuhause alles läuft”.
 - **Character:** warm, calm and a little silly. The logo is the cute part. The app around it stays plain and quick to use.
 
 ## Files

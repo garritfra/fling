@@ -284,6 +284,8 @@ Only admins may remove others from `memberUids` or change `adminUids`. Only the 
 
 ### 6.1 Household, people, invitation
 
+![The sign-in screen in German, in light and dark mode](screenshots/sign-in-de.png)
+
 - **Creating an account:** With Google, the first sign-in creates it. With email, the sign-in screen leads to a form for first name, email address and password (at least 8 characters). Firebase sends a link to confirm the address, in the app's language.
 - **Confirming the address:** Until the link has been opened, the app only shows a screen that asks for it, where the email can be sent again. The app checks when it is opened again and on request. No household is created before that.
 - Accounts created before December 23, 2026 do not have to confirm their address: they come from the Flutter app, which never asked for it. The app enforces the confirmation, not the security rules, because those cannot tell these accounts apart.

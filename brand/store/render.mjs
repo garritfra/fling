@@ -26,49 +26,49 @@ const screenshots = [
   {
     capture: '1-list',
     theme: 'raspberry',
-    title: { en: 'One list for everyone at home', de: 'Eine Liste für alle zuhause' },
-    text: { en: 'Sorted the way you walk through the shop', de: 'Sortiert, wie ihr durch den Laden geht' },
+    title: { en: 'Your shared shopping list', de: 'Eure gemeinsame Einkaufsliste' },
+    text: { en: 'Sorted the way you walk through the shop', de: 'Sortiert nach eurem Weg durch den Laden' },
   },
   {
     capture: '2-lists',
     theme: 'custard',
-    title: { en: 'Lists for everything else', de: 'Listen für alles andere' },
-    text: { en: 'To-dos and packing lists, with notes and reminders', de: 'To-dos und Packlisten, mit Notizen und Erinnerungen' },
+    title: { en: 'Lists for everything else', de: 'Damit nichts liegen bleibt' },
+    text: { en: 'To-dos and packing lists, with notes and reminders', de: 'To-dos und Packlisten mit Notizen und Erinnerungen' },
   },
   {
     capture: '3-recipes',
     theme: 'cream',
     title: { en: 'Your recipes in one place', de: 'Eure Rezepte an einem Ort' },
-    text: { en: 'Write your own or import them', de: 'Selbst geschrieben oder importiert' },
+    text: { en: 'Write them down or import them from a link', de: 'Selbst aufgeschrieben oder per Link importiert' },
   },
   {
     capture: '4-recipe',
     theme: 'caramel',
     dark: true,
-    title: { en: 'Cook for two or for ten', de: 'Kocht für zwei oder für zehn' },
-    text: { en: 'Change the servings, and all amounts follow', de: 'Ändert die Portionen, und alle Mengen passen sich an' },
+    title: { en: 'Cook for two or for ten', de: 'Ob für zwei oder für zehn' },
+    text: { en: 'Pick the servings, and Pudding adjusts the amounts', de: 'Ihr wählt die Portionen, Pudding rechnet um' },
   },
   {
     capture: '5-add',
     theme: 'raspberry',
-    title: { en: 'From the recipe to the shopping list', de: 'Vom Rezept auf die Einkaufsliste' },
-    text: { en: 'What you always have at home stays off it', de: 'Was ihr immer da habt, bleibt weg' },
+    title: { en: 'From recipe to shopping list', de: 'Vom Rezept auf die Einkaufsliste' },
+    text: { en: 'Pudding leaves out what you always have at home', de: 'Was ihr immer dahabt, lässt Pudding weg' },
   },
   {
     capture: '6-cook',
     theme: 'custard',
-    title: { en: 'Cook step by step', de: 'Koch Schritt für Schritt' },
-    text: { en: 'In large type, with the ingredients of each step', de: 'In großer Schrift, mit den Zutaten für jeden Schritt' },
+    title: { en: 'Cook step by step', de: 'Schritt für Schritt kochen' },
+    text: { en: 'The screen stays on, with the ingredients in view', de: 'Das Display bleibt an, die Zutaten stehen dabei' },
   },
   {
     capture: '7-household',
     theme: 'cream',
-    title: { en: 'Invite everyone at home', de: 'Ladet alle zuhause ein' },
-    text: { en: 'With a link or a QR code. Or add them without the app', de: 'Per Link oder QR-Code. Oder fügt sie ohne App hinzu' },
+    title: { en: 'Invite everyone at home', de: 'Holt alle dazu' },
+    text: { en: 'By link or QR code, or as a guest without the app', de: 'Per Link oder QR-Code, oder als Gast ohne App' },
   },
 ];
 
-const tagline = { en: 'For everything at home', de: 'Für alles zuhause' };
+const tagline = { en: 'For everything at home', de: 'Damit zuhause alles läuft' };
 
 const fonts = `
   @font-face { font-family: Fredoka; font-weight: 500; src: url('${url('../font/Fredoka-Medium.ttf')}'); }
