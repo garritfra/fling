@@ -1,8 +1,8 @@
-Pudding ist für alles zuhause. Alle im Haushalt teilen sich eine Einkaufsliste, alle weiteren Listen und alle Rezepte.
+Damit zuhause alles läuft: Alle im Haushalt teilen sich eine Einkaufsliste, alle weiteren Listen und alle Rezepte.
 
 EINKAUFSLISTE
 • Schreib auf, was fehlt, z. B. „2 l Milch“. Pudding erkennt die Menge und den Artikel.
-• Sortiert, wie ihr durch den Laden geht, mit einer Ansicht pro Laden.
+• Sortiert nach eurem Weg durch den Laden, mit einer Ansicht pro Laden.
 • Schreib eine Notiz in Klammern dazu, z. B. „Avocado (reif, für heute Abend)“.
 • Funktioniert ohne Empfang und gleicht alles ab, sobald du wieder verbunden bist.
 • Sieh, was andere hinzugefügt haben, seit du zuletzt geschaut hast.
@@ -15,8 +15,8 @@ LISTEN FÜR ALLES ANDERE
 
 REZEPTE
 • Schreib eigene Rezepte auf oder importiere sie aus einem Link, einem kopierten Text oder einer Datei.
-• Ändere die Portionen, und alle Mengen passen sich an.
-• Setz die Zutaten auf die Einkaufsliste. Was ihr immer da habt, bleibt weg.
+• Wähle die Portionen, und Pudding rechnet die Mengen um.
+• Setz die Zutaten auf die Einkaufsliste. Was ihr immer dahabt, lässt Pudding weg.
 • Koch Schritt für Schritt, mit den Zutaten für jeden Schritt.
 • Teile ein Rezept mit einem Link, den alle öffnen können.
 

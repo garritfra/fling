@@ -125,7 +125,7 @@ export const de: Translations = {
   'join.text': 'Gib den Code ein, den du von einem Mitglied des Haushalts bekommen hast.',
   'join.submit': 'Beitreten',
   'signIn.failed': 'Anmeldung fehlgeschlagen',
-  'signIn.subtitle': 'Für alles zuhause',
+  'signIn.subtitle': 'Damit zuhause alles läuft',
   'signIn.google': 'Mit Google anmelden',
   'signIn.or': 'oder mit deiner E-Mail-Adresse',
   'signIn.email': 'E-Mail',
