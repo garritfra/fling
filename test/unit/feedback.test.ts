@@ -19,7 +19,7 @@ describe('Feedback as a GitHub issue', () => {
 
   it('builds an address from which GitHub reads the text again', () => {
     const url = new URL(feedbackUrl(info));
-    expect(url.origin + url.pathname).toBe('https://github.com/garritfra/fling/issues/new');
+    expect(url.origin + url.pathname).toBe('https://github.com/garritfra/pudding/issues/new');
     // GitHub answers 404 to users who may not set labels.
     expect(url.searchParams.has('labels')).toBe(false);
     expect(url.searchParams.get('body')).toBe(feedbackBody(info));
