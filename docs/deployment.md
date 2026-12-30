@@ -60,9 +60,11 @@ Run this once per stage, with `gcloud` signed in as an owner of the project.
 ```sh
 STAGE=dev                        # then again with: prod
 PROJECT_ID=sunny-emblem-184106   # then again with: fling-list
-REPO=garritfra/fling
+REPO=garritfra/pudding
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
 SA="github-deploy@$PROJECT_ID.iam.gserviceaccount.com"
+# How GitHub names this repository in its tokens: with the IDs of the owner and the repository, e.g. repo:owner@1/name@2
+SUBJECT=$(gh api "repos/$REPO/actions/oidc/customization/sub" --jq .sub_claim_prefix)
 
 gcloud services enable iamcredentials.googleapis.com sts.googleapis.com --project "$PROJECT_ID"
 
@@ -79,7 +81,7 @@ gcloud iam workload-identity-pools providers create-oidc fling --project "$PROJE
 gcloud iam service-accounts create github-deploy --project "$PROJECT_ID" --display-name "GitHub Actions deploy"
 gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT_ID" \
   --role roles/iam.workloadIdentityUser \
-  --member "principal://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/subject/repo:$REPO:environment:$STAGE"
+  --member "principal://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/subject/${SUBJECT}:environment:$STAGE"
 
 # What a deploy of rules, indexes and functions needs.
 for ROLE in firebase.viewer firebaserules.admin datastore.indexAdmin cloudfunctions.admin run.admin \

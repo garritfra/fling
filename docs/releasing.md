@@ -4,7 +4,7 @@
 
 `.github/workflows/android-apk.yml` builds a signed production APK (64-bit ARM) for every push to `main` and
 every version tag. Download it from the artifacts of the
-[latest run](https://github.com/garritfra/fling/actions/workflows/android-apk.yml); GitHub deletes artifacts
+[latest run](https://github.com/garritfra/pudding/actions/workflows/android-apk.yml); GitHub deletes artifacts
 after 90 days by default.
 
 - The APK is signed with the upload key, the Play Store version with the Play app signing key. Android does not

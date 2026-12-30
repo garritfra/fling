@@ -6,9 +6,9 @@
 
 **The shared shopping list and recipe book for your household.**
 
-[![CI](https://github.com/garritfra/fling/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/garritfra/fling/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/garritfra/fling)](https://github.com/garritfra/fling/releases)
-[![License: MIT](https://img.shields.io/github/license/garritfra/fling)](LICENSE)
+[![CI](https://github.com/garritfra/pudding/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/garritfra/pudding/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/garritfra/pudding)](https://github.com/garritfra/pudding/releases)
+[![License: MIT](https://img.shields.io/github/license/garritfra/pudding)](LICENSE)
 
 **[Get it on Google Play](https://play.google.com/store/apps/details?id=de.garritfra.fling)** ·
 **[Open it in your browser](https://fling-list.web.app)**
@@ -71,7 +71,7 @@ Pudding is available in English and German, with a light and a dark theme.
 Sign in with Google or an email address. Your household is created automatically, and you can invite others from the
 Household tab.
 
-Something is missing or broken? [Open an issue](https://github.com/garritfra/fling/issues), or use “Give feedback” in the
+Something is missing or broken? [Open an issue](https://github.com/garritfra/pudding/issues), or use “Give feedback” in the
 app’s settings. [`CHANGELOG.md`](CHANGELOG.md) lists what is new. A meal plan is next on the roadmap.
 
 ## Privacy
@@ -85,8 +85,8 @@ Pudding is built with [Expo](https://expo.dev) (React Native, TypeScript) and Fi
 need Node 22 and Java 25, but no Firebase account and no Android device:
 
 ```bash
-git clone https://github.com/garritfra/fling.git
-cd fling
+git clone https://github.com/garritfra/pudding.git
+cd pudding
 npm install
 npm --prefix functions ci
 npm run emulators                              # local Firebase, keep it running

@@ -94,7 +94,7 @@ You can also complain to a data protection authority, for example the one where 
 
 ## Changes
 
-If Pudding changes how it handles data, this policy is updated along with it. All earlier versions are [public on GitHub](https://github.com/garritfra/fling/commits/main/PRIVACY.md).
+If Pudding changes how it handles data, this policy is updated along with it. All earlier versions are [public on GitHub](https://github.com/garritfra/pudding/commits/main/PRIVACY.md).
 
 # Datenschutzerklärung
 
@@ -187,4 +187,4 @@ Du kannst dich auch bei einer Datenschutzbehörde beschweren, zum Beispiel an de
 
 ## Änderungen
 
-Wenn sich ändert, wie Pudding mit Daten umgeht, wird diese Erklärung angepasst. Alle früheren Fassungen sind [öffentlich auf GitHub](https://github.com/garritfra/fling/commits/main/PRIVACY.md).
+Wenn sich ändert, wie Pudding mit Daten umgeht, wird diese Erklärung angepasst. Alle früheren Fassungen sind [öffentlich auf GitHub](https://github.com/garritfra/pudding/commits/main/PRIVACY.md).

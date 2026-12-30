@@ -7,7 +7,7 @@ import type { Feedback } from '../../schema';
  * Both only contain technical details about the app and device, nothing from the household (no names, no ids). They
  * are always in English, like the rest of the repository, which is public.
  */
-export const FEEDBACK_REPOSITORY = 'garritfra/fling';
+export const FEEDBACK_REPOSITORY = 'garritfra/pudding';
 
 /** The security rules reject anything longer. */
 export const MAX_FEEDBACK_LENGTH = 5000;
