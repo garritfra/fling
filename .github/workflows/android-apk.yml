@@ -20,7 +20,7 @@ jobs:
       APP_VARIANT: production
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: ruby/setup-ruby@v1.349.0
+      - uses: ruby/setup-ruby@v1.353.0
         with:
           ruby-version: '3.4'
           bundler-cache: true
