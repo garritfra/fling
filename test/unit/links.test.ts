@@ -9,6 +9,7 @@ import {
   recipePath,
   screenPath,
   tokenFromUuid,
+  webHosts,
   type FlingLink,
 } from '../../src/lib/links';
 
@@ -39,6 +40,14 @@ describe('linkFromUrl', () => {
     expect(linkFromUrl(`/join/${token}`, hosts)).toEqual({ type: 'join', code: token });
     expect(linkFromUrl(`https://fling-list.web.app/l/${token}`, hosts)).toEqual({ type: 'joinList', token });
     expect(linkFromUrl(`https://fling-list.web.app/lists/${listId}`, hosts)).toEqual({ type: 'list', id: listId });
+  });
+
+  it('reads the links of every domain of the web app', () => {
+    const own = webHosts['fling-list'];
+    expect(own).toContain('fling-list.web.app');
+    for (const host of own) {
+      expect(linkFromUrl(`https://${host}/join/${token}`, own), host).toEqual({ type: 'join', code: token });
+    }
   });
 
   it('ignores everything else', () => {
