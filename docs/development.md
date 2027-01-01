@@ -118,7 +118,12 @@ into the function. Everything a user wrote goes through the `html` template, whi
 `src/ui/theme.ts`.
 
 - `src/lib/links.ts` knows all addresses. The domains per Firebase project are in `firebase/webHosts.json`. To move to
-  another domain, put it first and keep the old one, because links to it stay in use.
+  another domain, put it first and keep the old one, because links to it stay in use. `pudding.slashdev.space` is
+  temporary, so it comes second: its links work, but new ones do not use it.
+- Before a domain goes into that file, connect it to the Hosting site in the Firebase console and add it to the
+  authorized domains of Firebase Authentication (for signing in with Google). Only release the Android app once
+  `assetlinks.json` loads there: on Android 11 and older, one domain that fails the check affects the others too.
+- Do not redirect the old domain. Browsers keep sign-ins, guests of shared lists and offline data per domain.
 - The page of a list is only there for the preview in a chat. It leads on to the web app right away (`/shared-list/{token}`).
 - The Android app opens these links itself (`intentFilters` in `app.config.ts`). Android checks this against
   `https://<domain>/.well-known/assetlinks.json`, which Firebase Hosting creates from the SHA-256 fingerprints registered
