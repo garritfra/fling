@@ -22,7 +22,7 @@
     "@react-native-firebase/app": "~26.4.1",
     "@react-native-firebase/auth": "~26.4.1",
     "@react-native-firebase/crashlytics": "~26.4.1",
-    "@react-native-firebase/firestore": "~26.4.1",
+    "@react-native-firebase/firestore": "~27.2.0",
     "@react-native-google-signin/google-signin": "^17.0.0",
     "expo": "~58.1.4",
     "expo-application": "~58.1.2",
